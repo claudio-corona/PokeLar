@@ -1,5 +1,4 @@
-import {applyItemProfile,type ItemEffect} from './item-effects.ts';
-import type {State} from './roster.ts';
+import {applyItemProfile,loadItemTarget,type ItemEffect} from './item-effects.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 
 type Unit={unitIndex:number;usedCount:number;maxUses:number};
@@ -214,29 +213,9 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   if(pokemon!==null&&profile.effects.some(effect=>effect.type==='hunger')&&/^bacca/i.test(item.name.trim()))
     fail(409,'ITEM_USE_UNAVAILABLE','Le bacche con effetti aggiuntivi richiedono ancora la migrazione.');
 
-  const stateRow=await db.prepare(`SELECT r.state,r.revision,k.hour,k.effects,k.revision clockRevision,
-    h.hunger baseline,p.name pokemonName,t.name trainerName,
-    (SELECT coalesce(sum(w.amount),0) FROM locked_wounds w WHERE w.campaign=r.campaign AND w.pokemon=p.pokemon
-      AND (k.hour IS NULL OR w.expires>k.hour)) lockedWounds FROM roster r JOIN campaign_clock k USING(campaign)
-    JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
-    LEFT JOIN trainer_hunger_baseline h USING(campaign,trainer)
-    LEFT JOIN holders p ON p.campaign=r.campaign AND p.trainer=r.trainer AND p.pokemon=?
-    WHERE r.campaign=? AND r.trainer=?`).bind(pokemon,c,t)
-    .first<{state:string;revision:number;hour:number|null;effects:string;clockRevision:number;baseline:number|null;pokemonName:string|null;trainerName:string;lockedWounds:number}>();
-  if(!stateRow)fail(409,'ITEM_TARGET_UNAVAILABLE');
-  const state:State=JSON.parse(stateRow.state);
-  const target=pokemon===null?state.trainer:state.pokemon.find(entry=>entry.values.dbId===pokemon)?.values;
-  if(!target||pokemon!==null&&!stateRow.pokemonName)fail(409,'ITEM_TARGET_UNAVAILABLE');
+  const {stateRow,state,target,records,context}=await loadItemTarget(db,c,t,pokemon,item.name,manualWounds);
   if(pokemon===null&&target.hungerPercent===undefined&&profile.effects.some(effect=>effect.type==='hunger'))target.hungerPercent=stateRow.baseline;
-  const records=JSON.parse(stateRow.effects);
-  const {changes,scheduleChanged}=applyItemProfile(profile.effects,target,records,{
-    hour:stateRow.hour,trainer:Number(t),pokemon,name:stateRow.pokemonName??stateRow.trainerName,item:item.name,
-    lockedWounds:stateRow.lockedWounds,manualWounds,
-    healingBlocked:pokemon!==null&&records.some((record:Record<string,unknown>)=>
-      Number(record.pokemon_id)===pokemon&&record.state==='active'&&
-      (stateRow.hour===null||Number(record.expire_hour)>stateRow.hour)&&
-      JSON.parse(String(record.effect_json)).type==='healingBlock')
-  });
+  const {changes,scheduleChanged}=applyItemProfile(profile.effects,target,records,context);
   if(item.availableQuantity<1)fail(409,'ITEM_RESERVED','Nessuna unità libera.');
   ledger(item);
   if(item.units.length||item.maxUses){

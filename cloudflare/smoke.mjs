@@ -122,6 +122,19 @@ assert.equal((await call('2','items/use','POST',{...use,inventoryId:18,revision:
 assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE trainer=2").get().state).trainer.hungerPercent,65);
 const scheduled=JSON.parse(sql.prepare("SELECT effects FROM campaign_clock").get().effects).at(-1);
 assert.deepEqual([scheduled.state,scheduled.activate_hour,scheduled.expire_hour],['pending',10,18]);
+const restFood={...food,dbId:19,useRevision:'rest-v1',useProfile:{target:'trainer',effects:[
+  {type:'healing',amount:2,requiresRest:true,delayHours:1,requireConscious:true,normalDamageOnly:true,outsideBattleOnly:true}
+]}};
+await call('2','trainers/me/vitals','PATCH',{hpCurrent:2});
+sql.prepare("UPDATE bags SET items=?,token='rest-v1' WHERE trainer=2").run(JSON.stringify([restFood]));
+assert.equal((await call('2','items/use','POST',{...use,inventoryId:19,revision:'rest-v1',
+  requestId:'00000000-0000-4000-8000-000000000003'})).status,200);
+const rest=JSON.parse(sql.prepare("SELECT effects FROM campaign_clock").get().effects).at(-1);
+assert.equal(rest.state,'pending');
+assert.equal((await call('2','admin/campaign/rest/'+rest.id,'PUT')).status,403);
+assert.equal((await call('1','admin/campaign/rest/'+rest.id,'PUT')).status,200);
+assert.equal((await call('1','admin/campaign/rest/'+rest.id,'PUT')).status,200);
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE trainer=2").get().state).trainer.hpCurrent,4);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

@@ -1,8 +1,9 @@
-import {fail} from './auth.ts';
+import type {State} from './roster.ts';
+import {fail,type Member} from './auth.ts';
 
 export type ItemEffect={
   type:string; amount?:number; flag?:string; durationHours?:number; delayHours?:number; note?:string;
-  mode?:string; requireConscious?:boolean; requiresRest?:boolean;
+  mode?:string; requireConscious?:boolean; requiresRest?:boolean; normalDamageOnly?:boolean; outsideBattleOnly?:boolean;
 };
 type ActiveEffect=Record<string,unknown>;
 type Target={hpCurrent:number;hpMax:number;hpPercent?:number;potionStabilized?:boolean;willCurrent:number;willMax:number;hungerPercent?:number|null};
@@ -17,10 +18,12 @@ export function applyItemProfile(
   let nextId=records.reduce((max,record)=>Math.max(max,Number(record.id)||0),0)+1;
   for(const effect of effects){
     const delay=effect.delayHours??0;
-    if(effect.type==='satiety'||effect.type==='campaignFlag'){
+    const rest=effect.type==='healing'&&effect.requiresRest===true&&!context.manualWounds;
+    if(effect.type==='satiety'||effect.type==='campaignFlag'||rest){
       const {hour,trainer,pokemon,name,item}=context;
       if(hour===null)fail(409,'CLOCK_REQUIRED','Il Master deve prima impostare il tempo della campagna.');
-      const duration=effect.durationHours;
+      const duration=rest?1:effect.durationHours;
+      if(rest&&(delay!==1||!effect.requireConscious||!effect.normalDamageOnly||!effect.outsideBattleOnly))fail(409,'INVALID_ITEM_EFFECT');
       if(!Number.isSafeInteger(delay)||delay<0||typeof duration!=='number'||!Number.isSafeInteger(duration)||duration<1||
         !Number.isSafeInteger(hour+delay+duration))fail(409,'INVALID_ITEM_EFFECT');
       if(effect.type==='campaignFlag'&&(effect.flag!=='repelWildPokemon'||delay!==0||duration!==8))
@@ -34,20 +37,19 @@ export function applyItemProfile(
       if(active)active.expire_hour=Math.max(Number(active.expire_hour),expires);
       else records.push({
         id:nextId++,trainer_id:trainer,pokemon_id:pokemon,target_name:name,item_name:item,
-        state:delay?'pending':'active',activate_hour:activate,expire_hour:expires,processed_hour:delay?null:hour,
-        effect_json:JSON.stringify(effect)
+        state:delay?'pending':'active',activate_hour:activate,expire_hour:rest?null:expires,processed_hour:delay?null:hour,
+        effect_json:JSON.stringify(rest?{...effect,type:'restHealing'}:effect)
       });
       scheduleChanged=true;
-      changes.push(effect.type==='campaignFlag'?'Repellente attivo per 8 ore · promemoria del Master':'Effetto registrato: satiety');
+      changes.push(rest?'Cura in attesa di un’ora di riposo confermata dal Master':effect.type==='campaignFlag'?'Repellente attivo per 8 ore · promemoria del Master':'Effetto registrato: satiety');
       continue;
     }
-    if(delay!==0)fail(409,'ITEM_USE_UNAVAILABLE','Gli effetti differiti di questo tipo non sono ancora disponibili.');
+    if(delay!==0&&!(context.manualWounds&&effect.type==='healing'))fail(409,'ITEM_USE_UNAVAILABLE','Gli effetti differiti di questo tipo non sono ancora disponibili.');
     if(effect.type==='manual'&&typeof effect.note==='string'){
       manual.push('Consumo registrato. Risoluzione del Master: '+effect.note);
       continue;
     }
     if(effect.type==='healing'||effect.type==='revive'){
-      if(effect.requiresRest)fail(409,'ITEM_USE_UNAVAILABLE','La conferma del riposo richiede ancora la migrazione.');
       if(context.manualWounds){
         manual.push('Il Master risolve le ferite letali e la cura manualmente.');
         continue;
@@ -97,4 +99,64 @@ export function applyItemProfile(
   }
   if(!changes.length&&!manual.length)fail(409,'NO_ITEM_EFFECT','Nessun effetto applicabile alla scheda.');
   return {changes:[...changes,...manual],scheduleChanged};
+}
+
+
+export async function loadItemTarget(db:D1Database,c:string,t:string,pokemon:number|null,item:string,manualWounds=false){
+  const stateRow=await db.prepare(`SELECT r.state,r.revision,k.hour,k.effects,k.revision clockRevision,
+    h.hunger baseline,p.name pokemonName,t.name trainerName,
+    (SELECT coalesce(sum(w.amount),0) FROM locked_wounds w WHERE w.campaign=r.campaign AND w.pokemon=p.pokemon
+      AND (k.hour IS NULL OR w.expires>k.hour)) lockedWounds FROM roster r JOIN campaign_clock k USING(campaign)
+    JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
+    LEFT JOIN trainer_hunger_baseline h USING(campaign,trainer)
+    LEFT JOIN holders p ON p.campaign=r.campaign AND p.trainer=r.trainer AND p.pokemon=?
+    WHERE r.campaign=? AND r.trainer=?`).bind(pokemon,c,t)
+    .first<{state:string;revision:number;hour:number|null;effects:string;clockRevision:number;baseline:number|null;pokemonName:string|null;trainerName:string;lockedWounds:number}>();
+  if(!stateRow)fail(409,'ITEM_TARGET_UNAVAILABLE');
+  const state:State=JSON.parse(stateRow.state);
+  const target=pokemon===null?state.trainer:state.pokemon.find(entry=>entry.values.dbId===pokemon)?.values;
+  if(!target||pokemon!==null&&!stateRow.pokemonName)fail(409,'ITEM_TARGET_UNAVAILABLE');
+  const records:ActiveEffect[]=JSON.parse(stateRow.effects);
+  const context:Context={
+    hour:stateRow.hour,trainer:Number(t),pokemon,name:stateRow.pokemonName??stateRow.trainerName,item,
+    lockedWounds:stateRow.lockedWounds,manualWounds,
+    healingBlocked:pokemon!==null&&records.some((record:Record<string,unknown>)=>
+      Number(record.pokemon_id)===pokemon&&record.state==='active'&&
+      (stateRow.hour===null||Number(record.expire_hour)>stateRow.hour)&&
+      JSON.parse(String(record.effect_json)).type==='healingBlock')
+  };
+  return {stateRow,state,target,records,context};
+}
+
+export async function confirmRest(db:D1Database,m:Member,req:Request,id:number,notify:(tags:string[])=>void){
+  if(m.role!=='master')fail(403,'MASTER_ONLY');
+  if(req.method!=='PUT')fail(405,'METHOD');
+  const c=m.campaignId;
+  const found=await db.prepare(`SELECT e.value record FROM campaign_clock k,json_each(k.effects) e
+    WHERE k.campaign=? AND CAST(e.value->>'$.id' AS INTEGER)=?`).bind(c,id).first<{record:string}>();
+  if(!found)fail(404,'EFFECT_NOT_AVAILABLE');
+  const original:ActiveEffect=JSON.parse(found.record);
+  const trainer=Number(original.trainer_id),pokemon=original.pokemon_id==null?null:Number(original.pokemon_id);
+  const {stateRow,state,target,records,context}=await loadItemTarget(db,c,String(trainer),pokemon,String(original.item_name));
+  const effect=records.find(entry=>Number(entry.id)===id);
+  if(!effect)fail(404,'EFFECT_NOT_AVAILABLE');
+  const profile:ItemEffect=JSON.parse(String(effect.effect_json));
+  if(profile.type!=='restHealing')fail(409,'REST_NOT_REQUIRED');
+  if(effect.state==='resolved')return {changes:JSON.parse(String(effect.result_json))};
+  if(!['active','pending'].includes(String(effect.state))||context.hour===null)fail(409,'REST_UNAVAILABLE');
+  const {changes}=applyItemProfile([{...profile,type:'healing',requiresRest:false,delayHours:0}],target,records,context);
+  Object.assign(effect,{state:'resolved',processed_hour:Math.max(context.hour,Number(effect.activate_hour)),result_json:JSON.stringify(changes)});
+  const [clock]=await db.batch([
+    db.prepare(`UPDATE campaign_clock SET revision=revision+1,effects=? WHERE campaign=? AND revision=?
+      AND EXISTS(SELECT 1 FROM roster WHERE campaign=? AND trainer=? AND revision=?)
+      AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants p
+        ON p.campaign=b.campaign AND p.battle=b.id
+        WHERE b.campaign=? AND p.trainer=? AND b.status IN ('active','paused'))`)
+      .bind(JSON.stringify(records),c,stateRow.clockRevision,c,trainer,stateRow.revision,c,trainer),
+    db.prepare('UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND changes()=1')
+      .bind(JSON.stringify(state),c,trainer)
+  ]);
+  if(!clock.meta.changes)fail(409,'REST_CHANGED','La scheda è cambiata o il destinatario è in lotta. Aggiorna la regia.');
+  notify(['master',String(trainer)]);
+  return {changes};
 }

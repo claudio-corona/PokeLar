@@ -1,3 +1,4 @@
+import {confirmRest} from './item-effects.ts';
 import {battery,pokemonCenter,collectiveMeal,advanceClock,cancelCampaignEffects} from './battery.ts';
 import {saveTarget,readTarget} from './target.ts';
 import {devices,devicePath,projection} from './devices.ts';
@@ -81,6 +82,8 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   if(path==='/admin/campaign/feed')return ok(await collectiveMeal(db,m,req,notifyInventory));
   if(path==='/admin/campaign/time')return ok(await advanceClock(db,m,req,notifyInventory));
   if(path==='/admin/campaign/effects/cancel')return ok(await cancelCampaignEffects(db,m,req,notifyInventory));
+  const rest=/^\/admin\/campaign\/rest\/([1-9]\d*)$/u.exec(path);
+  if(rest&&Number.isSafeInteger(Number(rest[1])))return ok(await confirmRest(db,m,req,Number(rest[1]),notifyInventory));
   if((get&&path==='/trainers/me/device')||['/admin/campaign','/admin/campaign/battery-rate','/admin/campaign/battery-adjust'].includes(path))
     return ok(await battery(db,m,account.id,path,req));
   if(devicePath.test(path))return ok(await devices(db,m,account.id,path,req,notifyInventory));
