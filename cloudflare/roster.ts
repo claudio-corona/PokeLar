@@ -111,6 +111,19 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   Object.assign(trainer.trainerStatus,state.trainer);
   trainer.pokelarConfig=config(state.modules);
   trainer.members=await members(env.DB,m,id,state,inventory);
+  const meals=await env.DB.prepare(`SELECT j.value->>'$.id' id,j.value->>'$.pokemon_id' pokemon,
+    j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,j.value->>'$.expire_hour' expires
+    FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND j.value->>'$.worker_meal'=1
+    AND j.value->>'$.state'='active' AND j.value->>'$.expire_hour'>k.hour
+    AND ((j.value->>'$.pokemon_id' IS NULL AND j.value->>'$.trainer_id'=CAST(? AS INTEGER))
+      OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=j.value->>'$.pokemon_id'))`)
+    .bind(m.campaignId,id,id).all<{id:number;pokemon:number|null;item:string;effect:string;expires:number}>();
+  for(const meal of meals.results){
+    const target=meal.pokemon===null?trainer.trainerStatus:trainer.members.find(p=>p.dbId===meal.pokemon) as Fields|undefined;
+    if(!target)continue;
+    const existing=Array.isArray(target.campaignEffects)?target.campaignEffects:[];
+    target.campaignEffects=[...existing,{id:meal.id,item:meal.item,effect:JSON.parse(meal.effect),expires:meal.expires}];
+  }
   trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
   return {trainer};
 }

@@ -77,3 +77,42 @@ export async function pokemonCenter(db:D1Database,m:Member,req:Request,notify:(t
   notify(['master',...teams.results.map(r=>String(r.trainer))]);
   return {hour:clock.results[0].hour,pokemonCount:teams.results.reduce((total,row)=>total+row.n,0)};
 }
+
+export async function collectiveMeal(db:D1Database,m:Member,req:Request,notify:(tags:string[])=>void){
+  if(m.role!=='master')fail(403,'MASTER_ONLY');
+  if(req.method!=='PUT')fail(405,'METHOD');
+  const revision=(await req.json<{expectedRevision:number}>())?.expectedRevision;
+  if(!Number.isSafeInteger(revision))fail(400,'INVALID_REVISION');
+  const c=m.campaignId;
+  const [clock,teams]=await db.batch<{hour:number;trainer:number}>([
+    db.prepare(`UPDATE campaign_clock SET revision=revision+1,effects=(
+      WITH targets AS (
+        SELECT t.id trainer,t.name target_name,NULL pokemon FROM trainers t
+        WHERE t.campaign=campaign_clock.campaign AND t.trainerType='PG'
+        UNION ALL
+        SELECT h.trainer,h.name,h.pokemon FROM holders h JOIN trainers t
+        ON t.campaign=h.campaign AND t.id=h.trainer
+        WHERE h.campaign=campaign_clock.campaign AND t.trainerType='PG'
+      ), meal AS (
+        SELECT json_object('id',offset+row_number() OVER (ORDER BY trainer,pokemon),
+          'trainer_id',trainer,'pokemon_id',pokemon,'target_name',target_name,
+          'item_name','Pasto collettivo del Master','state','active',
+          'activate_hour',hour,'expire_hour',hour+8,'worker_meal',1,'effect_json',
+          '{"type":"satiety","durationHours":8,"delayHours":0}') value
+        FROM targets CROSS JOIN (
+          SELECT coalesce(max(value->>'$.id'),0) offset FROM json_each(campaign_clock.effects)
+        )
+      )
+      SELECT json_group_array(json(value)) FROM (
+        SELECT value FROM json_each(campaign_clock.effects) UNION ALL SELECT value FROM meal
+      )
+    ) WHERE campaign=? AND revision=? AND hour IS NOT NULL RETURNING hour`).bind(c,revision),
+    db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,'$.trainer.hungerPercent',100,'$.pokemon',
+      (SELECT json_group_array(json_set(value,'$.values.hungerPercent',100)) FROM json_each(roster.state,'$.pokemon')))
+      WHERE campaign=? AND changes()=1 AND trainer IN (SELECT id FROM trainers WHERE campaign=? AND trainerType='PG')
+      RETURNING trainer`).bind(c,c)
+  ]);
+  if(!clock.results.length)fail(409,'CLOCK_STALE','Imposta il tempo della campagna oppure ricarica la regia.');
+  notify(['master',...teams.results.map(r=>String(r.trainer))]);
+  return {hour:clock.results[0].hour};
+}
