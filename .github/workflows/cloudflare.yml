@@ -3,6 +3,11 @@ on:
   push:
     branches: [cloudflare]
   workflow_dispatch:
+    inputs:
+      publish_worker:
+        description: Pubblica il Worker di staging su workers.dev
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -30,10 +35,11 @@ jobs:
           php -l cloudflare/export.php
           npm run build:cloudflare
           npx --yes wrangler@4.50.0 deploy --dry-run
-      - name: Publish only with configured credentials
+      - name: Prepare D1 and optionally publish the Worker
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PUBLISH_WORKER: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_worker && 'yes' || 'no' }}
           IMPORT_INITIAL_DATA: ${{ github.event_name == 'workflow_dispatch' && vars.POKELAR_CF_INITIAL_IMPORT || 'no' }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then

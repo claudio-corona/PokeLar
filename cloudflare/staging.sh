@@ -53,4 +53,6 @@ if [[ "${IMPORT_INITIAL_DATA:-}" == "yes" ]]; then
 elif [[ "${IMPORT_INITIAL_DATA:-}" == stock ]]; then
   node cloudflare/import.mjs "$work/private" --stock
 fi
-"${wrangler[@]}" deploy
+if [[ "${PUBLISH_WORKER:-no}" == yes ]]; then
+  "${wrangler[@]}" deploy
+fi
