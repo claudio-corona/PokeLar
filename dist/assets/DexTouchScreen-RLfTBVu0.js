@@ -1,0 +1,1 @@
+export{J as DexTouchScreen}from"./App-DQXHl7-_.js";
