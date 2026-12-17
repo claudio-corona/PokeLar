@@ -126,6 +126,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
         const result=await campaignClient.scoped<{items:BorsaItem[];token:string;teamVersion:number}>('/api/trainers/me/inventory');
         if(!active||revision!==inventoryRevision.current)return;
         if(result.teamVersion!==teamVersion.current){
+          invalidateCloudMasterCache();
           await refreshTrainer();
           return;
         }

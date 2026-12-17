@@ -1,3 +1,4 @@
+import {devices,devicePath,projection,config,type Module} from './devices.ts';
 import {gift,slots} from './team.ts';
 import {inventory,inventoryPath,bag} from './inventory.ts';
 import {rules} from './rules.ts';
@@ -73,6 +74,12 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   const notifyInventory=(tags:string[])=>{
     ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
   };
+  if(devicePath.test(path))return ok(await devices(db,m,account.id,path,req,notifyInventory));
+  if(get&&path.startsWith('/master/modules/')&&path!=='/master/modules/DEX'){
+    const moduleId=path.slice('/master/modules/'.length).toUpperCase();
+    const {moduleResponses}=await projection(db,m,moduleId);
+    return ok({moduleId,...moduleResponses[moduleId]??{tiers:{},lastUpdated:''}});
+  }
   if(inventoryPath.test(path)){
     const {data,tags}=await inventory(db,m,account.id,path,req);
     notifyInventory(tags);
@@ -110,7 +117,17 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
     if(resource){
       const obj=await env.MEDIA.get(resource.object_key);
       if(!obj)fail(503,'RESOURCE_MISSING');
-      if(scan||m.role==="trainer"&&["/master/bootstrap","/master/modules/DEX"].includes(path))return ok(await dexView(db,m,obj,scan?req:undefined));
+      if(path==='/master/bootstrap'){
+        const data=m.role==='master'?await obj.json<object>():await dexView(db,m,obj);
+        return ok({...data,...await projection(db,m)});
+      }
+      if(path==='/trainers/me/device'&&m.trainerId){
+        const row=await db.prepare("SELECT state->'modules' modules FROM roster WHERE campaign=? AND trainer=?")
+          .bind(m.campaignId,m.trainerId).first<{modules:string}>();
+        if(!row)fail(404,'TRAINER_NOT_AVAILABLE');
+        return ok({...await obj.json<object>(),accessLevel:config(JSON.parse(row.modules) as Module[]).accessLevel??null});
+      }
+      if(scan||m.role==='trainer'&&path==='/master/modules/DEX')return ok(await dexView(db,m,obj,scan?req:undefined));
       if(path==='/admin/trainers'&&m.role==='master'){
         const data=await obj.json<{trainers:{id:number;hp_current:number;will_current:number}[]}>();
         const rows=await db.prepare(`SELECT trainer,json_extract(state,'$.trainer.hpCurrent') hp,

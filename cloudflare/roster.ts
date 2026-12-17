@@ -1,3 +1,4 @@
+import {config,type Module} from './devices.ts';
 import {members} from './team.ts';
 import {bag,reorder,snapshot,changeEquipment} from './inventory.ts';
 import {entries} from './dex.ts';
@@ -9,7 +10,7 @@ type Pokemon=Vitals&{dbId:number;hpPercent:number;potionStabilized:boolean;isRes
 type Entry={values:Pokemon;mega:boolean;transferBlock:string|null;healingBlock:number|null;porygon:boolean};
 export type State={
   trainer:Vitals&{publicNotes:string|null;porygonInsideIds:string[]};
-  modules:{moduleId:string;enabled:boolean;equippedSlot:number|null}[];
+  modules:Module[];
   pokemon:Entry[];
 };
 type Fields=Record<string,unknown>;
@@ -108,9 +109,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   const [inventory,pokedexUpdates]=await Promise.all([bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id)]);
   Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
-  const slots=['','',''];
-  for(const mod of state.modules)if(mod.equippedSlot)slots[mod.equippedSlot-1]=mod.moduleId==='ROCKET'?'NERO':mod.moduleId;
-  trainer.pokelarConfig.installedSlots=slots;
+  trainer.pokelarConfig=config(state.modules);
   trainer.members=await members(env.DB,m,id,state,inventory);
   trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
   return {trainer};

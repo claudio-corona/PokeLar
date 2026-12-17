@@ -204,6 +204,7 @@ foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub
 if(!$audioOnly){
     require __DIR__.'/stock.php';
     require __DIR__.'/team.php';
+    require __DIR__.'/devices.php';
 }
 $db->rollBack();
 if($defer)touch("$dir/deferred");

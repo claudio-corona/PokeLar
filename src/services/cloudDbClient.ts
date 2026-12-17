@@ -166,7 +166,7 @@ export async function fetchMasterModuleFromCloudDb(
 } | null> {
   if (!getBackendSessionToken()) return null;
   const upper = moduleId.toUpperCase();
-  if (upper !== 'DEX' && !forceRefresh && bootstrapSession === getBackendSessionToken() && cachedBootstrap && Date.now() - cachedBootstrapAt < 8_000) {
+  if (import.meta.env?.VITE_CF_SYNC !== '1' && upper !== 'DEX' && !forceRefresh && bootstrapSession === getBackendSessionToken() && cachedBootstrap && Date.now() - cachedBootstrapAt < 8_000) {
     const mod = cachedBootstrap.moduleResponses[upper];
     if (mod) {
       return { tiers: mod.tiers, lastUpdated: mod.lastUpdated || '' };

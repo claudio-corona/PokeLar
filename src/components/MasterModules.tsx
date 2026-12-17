@@ -108,7 +108,7 @@ function ModuleConfiguration({ definition, configured, saved }: { definition: Mo
           <input className={masterField} value={typeof scanFolder === 'string' ? scanFolder : ''}
             onChange={event => {
               const folder = event.target.value;
-              setDraft({ ...draft, config: folder ? { ...otherConfig, scanFolder: folder } : otherConfig });
+              setDraft({ ...draft, config: { ...otherConfig, scanFolder: folder } });
             }} />
         </label>}
         <div className="sm:col-span-2">

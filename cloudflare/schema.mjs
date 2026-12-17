@@ -2,7 +2,8 @@ import {readFileSync,readdirSync} from 'node:fs';
 export const groups={
   stock:['teaching_items','teaching_moves','rules','bags'],
   equipment:['held_catalog','holders','reservations'],
-  team:['team_settings','profiles']
+  team:['team_settings','profiles'],
+  devices:['module_defs','responses']
 };
 export function migrate(db){
   db.exec('PRAGMA foreign_keys=ON');

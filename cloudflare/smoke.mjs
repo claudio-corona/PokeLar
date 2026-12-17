@@ -12,6 +12,7 @@ const DB={
     let params=[];
     return {
       bind(...args){params=args;return this;},
+      run(){return query.run(...params);},
       first(){return query.get(...params)??null;},
       all(){return {results:query.all(...params),meta:{changes:sql.prepare("SELECT changes() n").get().n}};}
     };
@@ -56,7 +57,7 @@ assert.equal((await call('2','sync/ticket')).status,200);
 sql.exec("INSERT INTO resources VALUES ('master','2','1:1:1','/media/asset/2','test','text/plain')");
 assert.equal(await (await call('2','media/asset/2')).text(),'test');
 assert.notEqual((await call('3','media/asset/2')).status,200);
-const state={trainer:{hpCurrent:3,hpMax:6,willCurrent:3,willMax:4},modules:[{moduleId:'ROCKET',enabled:true,equippedSlot:null}],
+const state={trainer:{hpCurrent:3,hpMax:6,willCurrent:3,willMax:4},modules:[{id:8,moduleId:'ROCKET',name:'NERO',level:2,enabled:true,equippedSlot:null}],
   pokemon:[{mega:false,healingBlock:40,values:{dbId:7,hpCurrent:2,hpMax:4,willCurrent:1,willMax:2}}]};
 sql.prepare("INSERT INTO roster VALUES ('master',2,0,?)").run(JSON.stringify(state));
 assert.equal((await call('2','trainers/me/vitals','PATCH',{hpCurrent:20,hpMax:20})).status,200);
@@ -75,7 +76,7 @@ const send=quantity=>call('2','trainers/me/inventory/7/transfer','POST',{quantit
 assert.equal((await send(1)).status,200);
 assert.equal((await send(1)).status,409);
 assert.equal((await (await call('3','trainers/me/inventory')).json()).items[0].quantity,1);
-sql.prepare("INSERT INTO roster VALUES ('master',3,0,?)").run(JSON.stringify({...state,pokemon:[]}));
+sql.prepare("INSERT INTO roster VALUES ('master',3,0,?)").run(JSON.stringify({...state,pokemon:[],modules:[]}));
 sql.exec("INSERT INTO holders VALUES ('master',2,7,'Demo',NULL)");
 sql.exec("INSERT INTO profiles VALUES ('master',7,1,0,'{}','private')");
 const give=()=>call('2','trainers/me/pokemon/7/gift','POST',{targetTrainerId:3,slotNumber:2});
@@ -83,6 +84,20 @@ assert.equal((await give()).status,200);
 assert.equal((await give()).status,404);
 assert.equal(sql.prepare('SELECT trainer FROM holders WHERE pokemon=7').get().trainer,3);
 assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available.includes(2),false);
+sql.prepare("INSERT INTO module_defs VALUES ('master','ROCKET',?)").run(JSON.stringify({
+  moduleId:'ROCKET',displayName:'NERO',isSecret:true,isEnabled:true,sortOrder:1,config:{}
+}));
+const response={moduleId:'ROCKET',successes:1,title:'Pubblica',notes:'private'};
+assert.equal((await call('2','admin/responses','POST',response)).status,403);
+assert.equal((await call('1','admin/responses','POST',response)).status,200);
+assert.equal((await call('1','admin/responses','POST',{...response,trainerId:2,title:'Personale'})).status,200);
+const tiers=async id=>(await (await call(id,'master/modules/ROCKET')).json()).tiers;
+assert.equal((await tiers('2'))[1].title,'Personale');
+assert.equal((await tiers('2'))[1].notes,null);
+assert.equal((await tiers('3'))[1],undefined);
+assert.equal((await call('2','trainers/me/modules/8/transfer','POST',{targetTrainerId:3})).status,200);
+assert.equal((await tiers('2'))[1],undefined);
+assert.equal((await tiers('3'))[1].title,'Pubblica');
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
