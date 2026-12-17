@@ -3,6 +3,7 @@ export const groups={
   stock:['teaching_items','teaching_moves','rules','bags'],
   equipment:['held_catalog','holders','reservations'],
   team:['team_settings','profiles'],
+  dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };
 export function migrate(db){

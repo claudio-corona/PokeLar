@@ -1,3 +1,4 @@
+import {readTarget} from './target.ts';
 import {fail,type Member} from './auth.ts';
 
 export async function entries(db:D1Database,c:string,t:string,id?:number){
@@ -47,35 +48,22 @@ export async function modules(db:D1Database,m:Member,email:string,req:Request,pa
   return {trainerId:Number(t),entry:(await entries(db,c,t,id))[0]};
 }
 
-type Target={authorizedDexLevel:number;speciesId:number|null;pokemonName:string;lastUpdated:string;currentHp?:number};
-type Bootstrap={dexTarget:Target|null;lastUpdated?:string;moduleId?:string};
-export async function dexView(db:D1Database,m:Member,file:R2ObjectBody,req?:Request){
+export async function dexView(db:D1Database,m:Member,req?:Request){
   const c=m.campaignId,t=m.trainerId;
-  if(!t)fail(403,'TRAINER_REQUIRED');
-  const data=await file.json<Bootstrap>();
-  const row=await db.prepare(`SELECT revision,json_extract(state,'$.modules') modules FROM roster r
-    JOIN trainers t ON t.id=r.trainer AND t.campaign=r.campaign WHERE r.campaign=? AND r.trainer=? AND t.powered=1`)
-    .bind(c,t).first<{revision:number;modules:string}>();
-  if(!row)fail(403,'DEVICE_OFF');
-  const installed:{moduleId:string;enabled:boolean;equippedSlot:number|null;level:number}[]=JSON.parse(row.modules);
-  const level=(key:string)=>installed.find(mod=>mod.moduleId===key&&mod.enabled&&mod.equippedSlot)?.level??0;
-  const d=data.dexTarget;
-  if(!d||!Number.isInteger(d.authorizedDexLevel)||d.authorizedDexLevel<1||d.authorizedDexLevel>level('DEX')){
-    if(req)fail(409,'NO_ACCESSIBLE_TARGET','Verifica il modulo DEX e il bersaglio del Master.');
-    data.dexTarget=null;
-    if(data.moduleId==='DEX')data.lastUpdated='';
-    return data;
-  }
-  if(!level('MED'))delete d.currentHp;
-  if(!req)return data;
+  const {dexTarget:d,revision}=await readTarget(db,m);
+  if(!req)return {moduleId:'DEX',dexTarget:d,lastUpdated:d?.lastUpdated??''};
+  if(!t||m.role!=='trainer')fail(403,'TRAINER_REQUIRED');
+  if(!d)fail(409,'NO_ACCESSIBLE_TARGET','Verifica il modulo DEX e il bersaglio del Master.');
   const b=await req.json<Record<string,unknown>>();
   if(!b||typeof b!=='object')fail(400,'INVALID_SCAN');
   if('presenceKey' in b)fail(409,'LOCATION_REQUIRED','Scansione contestuale non ancora disponibile.');
   if((b.pokemonName??d.pokemonName)!==d.pokemonName||(b.speciesId??d.speciesId)!==d.speciesId||
     (b.lastUpdated??d.lastUpdated)!==d.lastUpdated)fail(409,'TARGET_CHANGED');
   const ops=[db.prepare(`INSERT INTO dex_scans(campaign,trainer,species,name,level)
-    SELECT ?,?,?,?,? FROM roster WHERE campaign=? AND trainer=? AND revision=?`)
-    .bind(c,t,d.speciesId,d.pokemonName,d.authorizedDexLevel,c,t,row.revision)];
+    SELECT ?,?,?,?,? FROM roster WHERE campaign=? AND trainer=? AND revision=?
+      AND EXISTS(SELECT 1 FROM dex_targets WHERE campaign=? AND target->>'$.lastUpdated'=?)
+      AND EXISTS(SELECT 1 FROM trainers WHERE campaign=? AND id=? AND powered=1)`)
+    .bind(c,t,d.speciesId,d.pokemonName,d.authorizedDexLevel,c,t,revision,c,d.lastUpdated,c,t)];
   if(d.speciesId!=null)ops.push(db.prepare(`INSERT INTO pokedex(campaign,trainer,species,seen,caught)
     SELECT ?,?,?,1,0 WHERE changes()=1 ON CONFLICT(campaign,trainer,species) DO UPDATE SET seen=1`).bind(c,t,d.speciesId));
   if(!(await db.batch(ops))[0].meta.changes)fail(409,'ROSTER_STALE');
