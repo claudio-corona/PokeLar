@@ -1,4 +1,4 @@
-import {battery} from './battery.ts';
+import {battery,pokemonCenter} from './battery.ts';
 import {saveTarget,readTarget} from './target.ts';
 import {devices,devicePath,projection} from './devices.ts';
 import {gift,slots} from './team.ts';
@@ -76,6 +76,7 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   const notifyInventory=(tags:string[])=>{
     ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
   };
+  if(path==='/admin/campaign/center')return ok(await pokemonCenter(db,m,req,notifyInventory));
   if((get&&path==='/trainers/me/device')||['/admin/campaign','/admin/campaign/battery-rate','/admin/campaign/battery-adjust'].includes(path))
     return ok(await battery(db,m,account.id,path,req));
   if(devicePath.test(path))return ok(await devices(db,m,account.id,path,req,notifyInventory));

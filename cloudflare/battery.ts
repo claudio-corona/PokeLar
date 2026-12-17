@@ -53,3 +53,27 @@ export async function battery(db:D1Database,m:Member,actor:string,path:string,re
   if(result.actor!==actor||result.fingerprint!==fingerprint)fail(409,'REQUEST_REUSED');
   return {changes:JSON.parse(String(result.adjustments)),duplicate:!insert.meta.changes};
 }
+
+export async function pokemonCenter(db:D1Database,m:Member,req:Request,notify:(tags:string[])=>void){
+  if(m.role!=='master')fail(403,'MASTER_ONLY');
+  if(req.method!=='PUT')fail(405,'METHOD');
+  const revision=(await req.json<{expectedRevision:number}>())?.expectedRevision;
+  if(!Number.isSafeInteger(revision))fail(400,'INVALID_REVISION');
+  const c=m.campaignId;
+  // changes() binds healing to the clock update in this same D1 transaction.
+  const [clock,teams]=await db.batch<{hour:number|null;trainer:number;n:number}>([
+    db.prepare(`UPDATE campaign_clock SET revision=revision+1 WHERE campaign=? AND revision=?
+      AND NOT EXISTS(SELECT 1 FROM audio_encounters WHERE campaign=? AND status IN ('active','paused'))
+      RETURNING hour`).bind(c,revision,c),
+    db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,'$.pokemon',
+        (SELECT json_group_array(json_set(j.value,
+          '$.values.hpCurrent',j.value->>'$.values.hpMax','$.values.hpPercent',100,
+          '$.values.statusCondition','Sano','$.values.potionStabilized',json('false')))
+          FROM json_each(roster.state,'$.pokemon') j))
+      WHERE campaign=? AND changes()=1 AND trainer IN (SELECT id FROM trainers WHERE campaign=? AND trainerType='PG')
+      RETURNING trainer,json_array_length(state,'$.pokemon') n`).bind(c,c)
+  ]);
+  if(!clock.results.length)fail(409,'CENTER_UNAVAILABLE','Verifica che non ci siano lotte attive o sospese e aggiorna la campagna.');
+  notify(['master',...teams.results.map(r=>String(r.trainer))]);
+  return {hour:clock.results[0].hour,pokemonCount:teams.results.reduce((total,row)=>total+row.n,0)};
+}
