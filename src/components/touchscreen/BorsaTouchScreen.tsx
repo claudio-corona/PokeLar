@@ -305,6 +305,7 @@ export function BorsaTouchScreen({
   };
 
   const handleOpenTransferModal = (item: EnrichedBorsaItem | OwnedPokelarModule) => {
+    if ('moduleId' in item && item.moduleId === 'ACCESS') return;
     setTransferModalItem(item);
     setTransferQty(1);
     setTransferError(null);
@@ -315,6 +316,7 @@ export function BorsaTouchScreen({
   const handleConfirmTransfer = async () => {
     if (!transferModalItem || isTransferring) return;
     if ('moduleId' in transferModalItem) {
+      if (transferModalItem.moduleId === 'ACCESS') return;
       setIsTransferring(true);
       setTransferError(null);
       try {
@@ -742,8 +744,8 @@ export function BorsaTouchScreen({
           <p className="font-mono text-[10px] text-slate-400">{entry.moduleId} · Livello {entry.level}
             {entry.equippedSlot != null && ` · Installato nello slot ${entry.equippedSlot}`}</p>
         </div>
-        <button type="button" className={silphRadioAction} aria-label={`Trasferisci ${entry.name}`}
-          onClick={() => handleOpenTransferModal(entry)}><ArrowRightLeft size={13} /> Trasferisci</button>
+        {entry.moduleId === 'ACCESS' ? <span className="text-[10px] font-medium text-slate-400">Non trasferibile</span> : <button type="button" className={silphRadioAction} aria-label={`Trasferisci ${entry.name}`}
+          onClick={() => handleOpenTransferModal(entry)}><ArrowRightLeft size={13} /> Trasferisci</button>}
       </article>)}
       {/* Items List */}
       <div className="space-y-2">
