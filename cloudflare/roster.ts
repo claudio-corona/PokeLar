@@ -1,3 +1,4 @@
+import {projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {defenseModeJoin,isDefensiveTrait,projectDefense,type DefensiveTraits} from './defensive-traits.ts';
 import {config,type Module} from './devices.ts';
 import {members} from './team.ts';
@@ -7,10 +8,10 @@ import {fail,membershipSQL,type Env,type Member} from './auth.ts';
 
 type Vitals={hpCurrent:number;willCurrent:number;hpMax:number;willMax:number};
 type Pokemon=Vitals&{dbId:number;hpPercent:number;potionStabilized:boolean;isReserve:boolean;slotNumber:number;
-  hungerPercent:number|null;happiness?:number;notes:string|null;statusCondition:string};
+  hungerPercent:number|null;happiness?:number;progression?:ItemProgression;notes:string|null;statusCondition:string};
 type Entry={values:Pokemon;mega:boolean;transferBlock:string|null;healingBlock:number|null;porygon:boolean};
 export type State={
-  trainer:Vitals&{publicNotes:string|null;porygonInsideIds:string[];hungerPercent?:number|null};
+  trainer:Vitals&{publicNotes:string|null;porygonInsideIds:string[];progression?:ItemProgression;hungerPercent?:number|null};
   modules:Module[];
   pokemon:Entry[];
 };
@@ -107,21 +108,25 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   const obj=await env.MEDIA.get(key.object_key);
   if(!obj)fail(503,'RESOURCE_MISSING');
   const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
-  const [inventory,pokedexUpdates,clock,effects,defenses]=await Promise.all([
+  const [inventory,pokedexUpdates,clock,effects,defenses,progressions]=await Promise.all([
     bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
     env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
     env.DB.prepare(`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
     j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,CAST(j.value->>'$.expire_hour' AS INTEGER) expires
     FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND (json_extract(j.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
       OR json_extract(j.value->>'$.effect_json','$.type') IN ('campaignTrait','rareCandy')
-        AND json_extract(j.value->>'$.effect_json','$.stat') IN ('defense','specialDefense','baseHp','willMax'))
+        AND json_extract(j.value->>'$.effect_json','$.stat') IN ('defense','specialDefense','baseHp','willMax','tough','cool','beauty','cute','clever','str','dex','spe','vit','ins'))
     AND j.value->>'$.state'='active' AND (k.hour IS NULL OR j.value->>'$.expire_hour' IS NULL OR CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour)
     AND ((j.value->>'$.pokemon_id' IS NULL AND CAST(j.value->>'$.trainer_id' AS INTEGER)=CAST(? AS INTEGER))
       OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=CAST(j.value->>'$.pokemon_id' AS INTEGER)))`)
     .bind(m.campaignId,id,id).all<{id:number;pokemon:number|null;item:string;effect:string;expires:number|null}>(),
     env.DB.prepare(`SELECT d.* FROM defensive_traits d ${defenseModeJoin}
       JOIN holders h ON h.campaign=d.campaign AND h.pokemon=d.pokemon WHERE d.campaign=? AND h.trainer=?`)
-      .bind(m.campaignId,id).all<DefensiveTraits & {pokemon:number}>()
+      .bind(m.campaignId,id).all<DefensiveTraits & {pokemon:number}>(),
+    env.DB.prepare(`SELECT kind,subject,profile FROM item_progression p WHERE p.campaign=? AND
+      ((p.kind='trainer' AND p.subject=?) OR (p.kind='pokemon' AND EXISTS(
+         SELECT 1 FROM holders h WHERE h.campaign=p.campaign AND h.trainer=? AND h.pokemon=p.subject)))`)
+      .bind(m.campaignId,id,id).all<{kind:string;subject:number;profile:string}>()
   ]);
   Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
@@ -133,7 +138,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
       if(Array.isArray(target.campaignEffects)){
         target.campaignEffects=target.campaignEffects.filter(record=>
           !['satiety','healingBlock','campaignFlag'].includes(record.effect?.type) && !isDefensiveTrait(record.effect??{})
-          && !(['campaignTrait','rareCandy'].includes(record.effect?.type)&&['baseHp','willMax'].includes(record.effect?.stat)));
+          && !(['campaignTrait','rareCandy'].includes(record.effect?.type)&&['baseHp','willMax',...itemProgressionKeys].includes(record.effect?.stat)));
       }
     }
   }
@@ -148,6 +153,36 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
     if(!target)continue;
     const active=Array.isArray(target.campaignEffects)?target.campaignEffects.map(record=>record.effect):[];
     target.derived={...target.derived as Fields,...projectDefense(base,active)};
+  }
+  for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
+    const baseline=progressions.results.find(row=>
+      target===trainer.trainerStatus?row.kind==='trainer':row.kind==='pokemon'&&row.subject===target.dbId);
+    const progression=(target.progression??(baseline?JSON.parse(baseline.profile):undefined)) as ItemProgression|undefined;
+    if(!progression)continue;
+    const active=Array.isArray(target.campaignEffects)?target.campaignEffects.map(record=>record.effect):[];
+    const pokemon=target!==trainer.trainerStatus;
+    target.socialStats={...target.socialStats as Fields,...projectItemTraits(progression,active,'social',pokemon)};
+    const attributes=projectItemTraits(progression,active,'attributes',pokemon);
+    const stats={...target.stats as Fields},baseStats={...target.baseStats as Fields};
+    const derived={...target.derived as Fields};
+    for(const [key,related] of [['str',['physicalClash']],['dex',['initiative','evasion']],['spe',['specialClash']],['vit',[]],['ins',['moveLimit']]] as const){
+      const field=pokemon?key:trainerAttributeFields[key],value=attributes[key];
+      if(typeof value!=='number')continue;
+      const previous=typeof stats[field]==='number'?stats[field]:value;
+      stats[field]=value;
+      baseStats[field]=progression.attributes[key];
+      for(const name of related){
+        if(typeof derived[name]==='number')derived[name]+=value-previous;
+      }
+    }
+    target.stats=stats;
+    target.baseStats=baseStats;
+    if(typeof target.hpMax==='number')derived.maxHp=target.hpMax;
+    if(typeof target.willMax==='number')derived.maxWill=target.willMax;
+    target.derived=derived;
+    target.baseSocialStats={...target.baseSocialStats as Fields,...progression.social};
+    target.pendingProgression=progression.pending;
+    delete target.progression;
   }
   trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
   return {trainer};

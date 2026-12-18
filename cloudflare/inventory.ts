@@ -8,7 +8,7 @@ type Item={
   availableQuantity:number;equippedTo:{pokemonId:number;name:string}[];isStackable:boolean;name:string;
   units:Unit[];usedCount:number;maxUses:number|null;
   consumable?:boolean;useRevision?:string|null;medicine?:{kind:string;capacity?:number;target:string;note?:string};
-  useProfile?:{target:string;effects:ItemEffect[]};
+  useProfile?:{target:string;rule?:string;effects?:ItemEffect[]};
 };
 type Bag={trainer:number;token:string;items:Item[]};
 type Fields=Record<string,unknown>;
@@ -188,11 +188,11 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
     fail(400,'INVALID_ITEM_TARGET');
   const pokemon=typeof pokemonId==='number'?pokemonId:null;
   const units=body.units??1;
-  if(typeof units!=='number'||!Number.isSafeInteger(units)||units<1||units>2147483647||body.rareStat!=null)
+  if(typeof units!=='number'||!Number.isSafeInteger(units)||units<1||units>2147483647||(body.rareStat!=null&&typeof body.rareStat!=='string'))
     fail(409,'ITEM_USE_UNAVAILABLE','Questa modalità di utilizzo non è ancora disponibile su Cloudflare.');
   const c=m.campaignId,t=m.trainerId,key=requestId.toLowerCase();
   const manualWounds=body.manualWounds===true;
-  const fingerprint=await hash(JSON.stringify(units!==1?[inventoryId,revision,pokemon,manualWounds,units]:manualWounds?[inventoryId,revision,pokemon,true]:
+  const fingerprint=await hash(JSON.stringify(body.rareStat!=null?[inventoryId,revision,pokemon,manualWounds,units,body.rareStat]:units!==1?[inventoryId,revision,pokemon,manualWounds,units]:manualWounds?[inventoryId,revision,pokemon,true]:
     pokemon===null?[inventoryId,revision]:[inventoryId,revision,pokemon]));
   const loadReceipt=()=>db.prepare('SELECT actor,fingerprint,result FROM worker_item_use_receipts WHERE campaign=? AND trainer=? AND request=?')
     .bind(c,t,key).first<{actor:string;fingerprint:string;result:string}>();
@@ -207,11 +207,12 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   const item=current.items.find(entry=>entry.dbId===inventoryId);
   if(!item||item.useRevision!==revision)stale();
   const profile=item.useProfile, medicine=item.medicine;
+  const rare=profile?.rule==='rareCandy';
   const potion=medicine?.kind==='potion';
   const drink=medicine?.kind==='drink';
   const full=medicine?.kind==='full';
   const curative=medicine?.kind==='cure';
-  if(!item.itemId||!item.consumable||medicine&&!potion&&!drink&&!full&&!curative||!medicine&&!profile?.effects?.length)
+  if(!item.itemId||!item.consumable||medicine&&!potion&&!drink&&!full&&!curative||!medicine&&!rare&&!profile?.effects?.length)
     fail(409,'ITEM_USE_UNAVAILABLE','Questo strumento non è ancora utilizzabile su Cloudflare.');
   if(![pokemon===null?'trainer':'pokemon','either'].includes(medicine?.target??profile!.target))
     fail(409,'INVALID_ITEM_TARGET','Bersaglio incompatibile.');
@@ -219,6 +220,12 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
 
   const {stateRow,state,target,records,context}=await loadItemTarget(db,c,t,pokemon,item.name,manualWounds);
   const effects=[...(profile?.effects??[])];
+  if(rare){
+    if(pokemon===null||typeof body.rareStat!=='string'||
+      !['str','dex','vit','spe','ins','tough','cool','beauty','cute','clever','defense','specialDefense'].includes(body.rareStat))
+      fail(409,'INVALID_ITEM_EFFECT','Scegli un attributo o tratto per la Caramella Rara.');
+    effects.push({type:'rareCandy',stat:body.rareStat,amount:1});
+  }else if(body.rareStat!=null)fail(400,'INVALID_ITEM_EFFECT');
   if(pokemon!==null&&effects.some(effect=>effect.type==='hunger')){
     const berry=berryEffects(item.name);
     if(berry.hp&&!effects.some(effect=>effect.type==='healing'))effects.push({type:'healing',amount:berry.hp,requireConscious:true});

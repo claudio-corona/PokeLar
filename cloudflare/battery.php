@@ -54,3 +54,29 @@ foreach($db->query("SELECT p.* FROM trainer_pokemon p JOIN campaign_config c ON 
             $limit('defense','vit'),$limit('specialDefense',$mode==='tabletop'?'vit':'ins')]);
     }
 }
+foreach(['trainer'=>'trainers','pokemon'=>'trainer_pokemon'] as $kind=>$table){
+    $owner=$kind==='pokemon'?'p.trainer_id':'p.id';
+    foreach($db->query("SELECT p.* FROM $table p JOIN campaign_config c ON c.id=p.campaign_id
+        JOIN trainers t ON t.id=$owner AND t.campaign_id=c.id AND t.is_archived=0
+        WHERE c.status IN ('active','archived')") as $subject){
+        $isPokemon=$kind==='pokemon';
+        $species=$isPokemon?pokelar_progression_species($db,(int)$subject['species_id']):[];
+        $traits=$isPokemon?pokelar_pokemon_traits($subject,$species):pokelar_trainer_traits($subject,[]);
+        $progress=pokelar_progression_state($subject);
+        $rank=pokelar_rank_index($subject['rank_label']);
+        $modeVitals=[];
+        foreach(['tabletop','separate','separate_hp_limit'] as $mode){
+            $raw=$isPokemon?pokelar_pokemon_derived($subject,$species,$mode):
+                pokelar_derived($traits['attributes'],[],$subject['rank_label'],4,$mode);
+            $limits=$isPokemon?pokelar_json_decode_array($subject['attr_limits_json']??null)+
+                pokelar_json_decode_array($species['attr_limits_json']??null):[];
+            $hpAttribute=$isPokemon&&$mode==='separate_hp_limit'&&($limits['ins']??0)>($limits['vit']??0)?'ins':'vit';
+            $modeVitals[$mode]=['hp'=>$raw['maxHp'],'will'=>$raw['maxWill'],'hpAttribute'=>$hpAttribute];
+        }
+        row('item_progression',[$subject['campaign_id'],$kind,$subject['id'],json_encode([
+            'rank'=>$rank,'attributes'=>$traits['attributes'],'social'=>$traits['social'],'vitals'=>$modeVitals,
+            'pending'=>$progress['pending'],'allocated'=>$progress['allocated'],
+            'limits'=>pokelar_progression_limits($progress,$traits,$species,$isPokemon?$subject:null,$rank)
+        ],JSON_THROW_ON_ERROR)]);
+    }
+}

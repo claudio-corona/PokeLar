@@ -126,17 +126,34 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
   const hour=body.day*24+body.phase*8;
   if(!Number.isSafeInteger(hour))fail(400,'INVALID_CLOCK');
   const c=m.campaignId;
-  const [changed,reason,trainers]=await db.batch<{hour:number;trainer:number;reason:string}>([
-    db.prepare(`UPDATE campaign_clock SET hour=?1,revision=revision+1
+  const current=await db.prepare('SELECT hour,effects FROM campaign_clock WHERE campaign=?').bind(c)
+    .first<{hour:number|null;effects:string}>();
+  const checkpoints=new Set<number>();
+  if(current?.hour!=null&&hour>current.hour){
+    const from=current.hour;
+    for(const entry of JSON.parse(current.effects)){
+      if(entry.state!=='pending'&&entry.state!=='active')continue;
+      const effect=JSON.parse(entry.effect_json);
+      if(effect.type!=='campaignTrait'||!['baseHp','willMax','vit','ins'].includes(effect.stat))continue;
+      for(const event of [entry.state==='pending'?entry.activate_hour:null,entry.expire_hour]){
+        const at=Number(event);
+        if(Number.isSafeInteger(at)&&at>from&&at<hour)checkpoints.add(at);
+      }
+    }
+  }
+  if(checkpoints.size>90)fail(409,'CLOCK_EVENTS_LIMIT','Dividi l’avanzamento in intervalli più brevi.');
+  const steps=[...checkpoints].sort((a,b)=>a-b).concat(hour);
+  const [changed,...tail]=await db.batch<{hour:number;trainer:number;reason:string}>([
+    db.prepare(`UPDATE campaign_clock SET hour=?4,revision=revision+1
       WHERE campaign=?2 AND revision=?3 AND (hour IS NULL OR (?1>hour AND ?1-hour<=8760 AND rate IS NOT NULL))
       AND NOT EXISTS(SELECT 1 FROM audio_encounters WHERE campaign=?2 AND status IN ('active','paused'))
       AND (hour IS NULL OR NOT EXISTS(
         SELECT 1 FROM json_each(effects) e
         WHERE (e.value->>'$.state'='pending' AND CAST(e.value->>'$.activate_hour' AS INTEGER)<=?1
             AND NOT (coalesce(json_extract(e.value->>'$.effect_json','$.type'),'')='campaignTrait'
-              AND (coalesce(json_extract(e.value->>'$.effect_json','$.stat'),'') IN ('defense','specialDefense')
+              AND (coalesce(json_extract(e.value->>'$.effect_json','$.stat'),'') IN ('defense','specialDefense','tough','cool','beauty','cute','clever','str','dex','spe','vit','ins')
                 OR json_extract(e.value->>'$.effect_json','$.stat') IN ('baseHp','willMax')
-                   AND json_extract(e.value->>'$.effect_json','$.amount')>0))
+                   AND json_extract(e.value->>'$.effect_json','$.amount')<>0))
             AND (coalesce(json_extract(e.value->>'$.effect_json','$.type'),'') NOT IN ('satiety','restHealing')
               OR NOT EXISTS(SELECT 1 FROM trainers t WHERE t.campaign=?2 AND t.id=CAST(e.value->>'$.trainer_id' AS INTEGER))
               OR (e.value->>'$.pokemon_id' IS NOT NULL AND NOT EXISTS(
@@ -144,15 +161,19 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
            OR (e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER) BETWEEN hour AND ?1
                AND coalesce(json_extract(e.value->>'$.effect_json','$.type'),'') NOT IN ('satiety','healingBlock','campaignFlag')
                AND NOT (coalesce(json_extract(e.value->>'$.effect_json','$.type'),'')='campaignTrait'
-                 AND (coalesce(json_extract(e.value->>'$.effect_json','$.stat'),'') IN ('defense','specialDefense')
+                 AND (coalesce(json_extract(e.value->>'$.effect_json','$.stat'),'') IN ('defense','specialDefense','tough','cool','beauty','cute','clever','str','dex','spe','vit','ins')
                    OR json_extract(e.value->>'$.effect_json','$.stat') IN ('baseHp','willMax')
-                     AND json_extract(e.value->>'$.effect_json','$.amount')>0)))))
-      RETURNING hour`).bind(hour,c,body.expectedRevision),
+                     AND json_extract(e.value->>'$.effect_json','$.amount')<>0)))))
+      RETURNING hour`).bind(hour,c,body.expectedRevision,steps[0]),
+    ...steps.slice(1).map((next,index)=>db.prepare(`UPDATE campaign_clock SET hour=?
+      WHERE campaign=? AND revision=? AND hour=? AND changes()=1 RETURNING hour`)
+      .bind(next,c,body.expectedRevision+1,steps[index])),
     db.prepare(`SELECT CASE WHEN revision<>?1 THEN 'stale' WHEN hour=?2 THEN 'same'
       WHEN hour>?2 THEN 'back' WHEN ?2-hour>8760 THEN 'range' ELSE 'blocked' END reason
       FROM campaign_clock WHERE campaign=?3`).bind(body.expectedRevision,hour,c),
     db.prepare('SELECT trainer FROM roster WHERE campaign=?').bind(c)
   ]);
+  const [reason,trainers]=tail.slice(-2);
   if(!changed.results.length){
     switch(reason.results[0]?.reason){
       case 'same': return {hour};
@@ -183,9 +204,9 @@ export async function cancelCampaignEffects(db:D1Database,m:Member,req:Request,n
         AND e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER)>hour
         AND (json_extract(e.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
           OR json_extract(e.value->>'$.effect_json','$.type')='campaignTrait'
-            AND (json_extract(e.value->>'$.effect_json','$.stat') IN ('defense','specialDefense')
+            AND (json_extract(e.value->>'$.effect_json','$.stat') IN ('defense','specialDefense','tough','cool','beauty','cute','clever','str','dex','spe','vit','ins')
               OR json_extract(e.value->>'$.effect_json','$.stat') IN ('baseHp','willMax')
-                AND json_extract(e.value->>'$.effect_json','$.amount')>0))
+                AND json_extract(e.value->>'$.effect_json','$.amount')<>0))
     ) RETURNING hour`).bind(JSON.stringify(ids),m.campaignId,ids.length),
     db.prepare('UPDATE roster SET revision=revision+1 WHERE campaign=? AND changes()=1 RETURNING trainer')
       .bind(m.campaignId)

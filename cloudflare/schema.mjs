@@ -9,6 +9,7 @@ export const groups={
   defenseTraits:['defensive_traits'],
   vitalsTraits:['vital_traits'],
   happiness:['pokemon_happiness_baseline'],
+  itemProgression:['item_progression'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };
