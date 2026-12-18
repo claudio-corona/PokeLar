@@ -41,10 +41,11 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
     context?sceneLinks(db,member,context,visible):[]
   ]);
   const mode=policy?.mode??'locked';
+  const presences=context?scenePresences(member,context,visible,plan):[];
   return {
-    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view)])),
+    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences])),
     current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
-    movementMode:mode,location,map,presences:[],pois:[],links:links.map(link=>link.view),squad:[],requests:requests.results,loot:[],
+    movementMode:mode,location,map,presences,pois:[],links:links.map(link=>link.view),squad:[],requests:requests.results,loot:[],
     dexLevel:0,dexMed:false
   };
 }
@@ -202,23 +203,69 @@ async function currentPlayerMap(db:D1Database,member:Member){
 
 type SceneContext={location:number;revision:number;snapshot:string|null};
 type SceneLink=Record<string,string|number|null>;
-type SceneVisibility={viewer_trainer_id:number;link_id?:number;map_id?:number;visibility?:string;map_visited?:number};
+type SceneVisibility={viewer_trainer_id:number;link_id?:number;map_id?:number;position_id?:number;
+  visibility?:string;map_visited?:number;identity_known?:number;identity_masked?:number;anonymous_kind_override?:string};
+type SceneSubject={id:number;name:string;trainer_type?:string};
 type MovementState={
   revision:number;
-  positions:{trainer_id?:number;location_id:number;map_id:number|null;revision:number;x:number|null;y:number|null;movement_mode_override?:string|null}[];
+  positions:{id?:number;public_key?:string;default_visibility?:string;anonymous_kind?:string;trainer_id?:number|null;pokemon_id?:number|null;pokemon_mode?:string|null;location_id:number|null;
+    map_id:number|null;revision:number;x:number|null;y:number|null;movement_mode_override?:string|null}[];
+  trainers?:SceneSubject[];
+  pokemon?:SceneSubject[];
   links?:SceneLink[];
   visibility?:SceneVisibility[];
   areas:{map_id:number;location_id:number;polygon_json:string}[];
 };
+
+function scenePresences(member:Member,context:SceneContext,map:SceneMapRow|null,plan:ReturnType<typeof scenePlan>){
+  if(!context.snapshot)return [];
+  const state=JSON.parse(context.snapshot) as MovementState;
+  const labels={person:'Persona sconosciuta',pokemon:'Pokémon sconosciuto',presence:'Presenza sconosciuta'};
+  const overrides=new Map((state.visibility??[])
+    .filter(row=>row.position_id!=null&&String(row.viewer_trainer_id)===member.trainerId)
+    .map(row=>[Number(row.position_id),row]));
+  const people=new Map((state.trainers??[]).map(row=>[Number(row.id),row]));
+  const pokemon=new Map((state.pokemon??[]).map(row=>[Number(row.id),row]));
+  type Marker={publicKey:string;x:number|null;y:number|null;label:string}&(
+    {visibility:'unknown';anonymousKind:keyof typeof labels}|{visibility:'identified';subjectKind:'pg'|'png'|'pokemon'});
+  return state.positions.flatMap<Marker>(position=>{
+    if(Number(position.location_id)!==context.location||String(position.trainer_id)===member.trainerId||
+      position.pokemon_mode==='ball'||(position.map_id==null?null:Number(position.map_id))!==(map?.id??null))return [];
+    const key=position.public_key;
+    if(!key||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key))return [];
+    const x=position.x==null?null:Number(position.x),y=position.y==null?null:Number(position.y);
+    if((x!==null||y!==null)&&(x===null||y===null||!map||!plan||!maskAllows({x,y},map.width,map.height,plan.full,plan.areas)))return [];
+    const acl=overrides.get(Number(position.id));
+    const visibility=acl?.visibility??position.default_visibility;
+    if(visibility!=='unknown'&&visibility!=='identified')return [];
+    const marker={publicKey:key,x,y};
+    if(Number(acl?.identity_masked)===1||visibility==='unknown'&&Number(acl?.identity_known)!==1){
+      const kind=acl?.anonymous_kind_override??position.anonymous_kind;
+      const anonymousKind=kind==='person'||kind==='pokemon'?kind:'presence';
+      return [{...marker,visibility:'unknown',anonymousKind,label:labels[anonymousKind]}];
+    }
+    const subject=position.trainer_id!=null?people.get(Number(position.trainer_id)):pokemon.get(Number(position.pokemon_id));
+    if(!subject?.name)return [];
+    const subjectKind=position.trainer_id==null?'pokemon':subject.trainer_type==='PG'?'pg':'png';
+    return [{...marker,visibility:'identified',subjectKind,label:subject.name}];
+  });
+}
+
+const followingPokemon=`
+  SELECT h.pokemon, EXISTS(SELECT 1 FROM roster r JOIN json_each(r.state,'$.pokemon') team
+    ON CAST(team.value->>'$.values.dbId' AS INTEGER)=h.pokemon
+    WHERE r.campaign=h.campaign AND r.trainer=h.trainer AND coalesce(team.value->>'$.values.isReserve',0)=0) eligible
+  FROM holders h JOIN json_each(s.data,'$.positions') follower
+    ON CAST(follower.value->>'$.pokemon_id' AS INTEGER)=h.pokemon
+  WHERE h.campaign=p.campaign AND h.trainer=p.trainer AND follower.value->>'$.pokemon_mode'='follow'
+  ORDER BY h.pokemon`;
 
 const movementGuard=`
   coalesce(p.movement_override,s.data->>'$.mode') IN ('free','request')
   AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a
     ON a.campaign=b.campaign AND a.battle=b.id
     WHERE b.campaign=p.campaign AND a.trainer=p.trainer AND b.status IN ('active','paused'))
-  AND NOT EXISTS(SELECT 1 FROM holders h JOIN json_each(s.data,'$.positions') follower
-    ON CAST(follower.value->>'$.pokemon_id' AS INTEGER)=h.pokemon
-    WHERE h.campaign=p.campaign AND h.trainer=p.trainer AND follower.value->>'$.pokemon_mode'='follow')`;
+  AND NOT EXISTS(SELECT 1 FROM (${followingPokemon}) WHERE eligible=0)`;
 
 async function movePolicy(db:D1Database,member:Member,map:SceneContext){
   if(!map.snapshot)return null;
@@ -282,7 +329,31 @@ async function sceneLinks(db:D1Database,member:Member,context:SceneContext,map:S
 }
 
 type MovementPlan={map:SceneContext;state:MovementState;destination:{location:number;mapId:number|null;x:number|null;y:number|null};
-  linkId:number|null;level:number;needsApproval:boolean};
+  linkId:number|null;level:number;needsApproval:boolean;followers:string};
+
+async function placeTrainer(db:D1Database,member:Member,map:SceneContext,state:MovementState,dest:MovementPlan['destination']){
+  const owner=state.positions.find(p=>String(p.trainer_id)===member.trainerId);
+  if(!owner||Number(owner.revision)!==map.revision||!Number.isSafeInteger(Number(state.revision)))
+    fail(409,'POSITION_CHANGED');
+
+  const row=await db.prepare(`SELECT (
+      SELECT json_group_array(json_object('pokemon',pokemon,'eligible',eligible)) FROM (${followingPokemon})
+    ) followers FROM scene_positions p JOIN scene_master_state s USING(campaign)
+    WHERE p.campaign=? AND p.trainer=? AND s.data=?`)
+    .bind(member.campaignId,member.trainerId,map.snapshot).first<{followers:string}>();
+  if(!row)fail(409,'POSITION_CHANGED');
+  const results=JSON.parse(row.followers) as {pokemon:number;eligible:number}[];
+  const ids=new Set(results.map(row=>Number(row.pokemon)));
+  if(results.some(row=>!row.eligible)||ids.size!==results.length)fail(409,'MOVEMENT_UNAVAILABLE');
+  const followers=state.positions.filter(p=>p.pokemon_mode==='follow'&&ids.has(Number(p.pokemon_id)));
+  if(followers.length!==ids.size||followers.some(p=>!Number.isSafeInteger(Number(p.revision))))fail(409,'POSITION_CHANGED');
+
+  for(const position of [owner,...followers]){
+    Object.assign(position,{location_id:dest.location,map_id:dest.mapId,x:dest.x,y:dest.y,revision:Number(position.revision)+1});
+  }
+  state.revision=Number(state.revision)+1;
+  return [...ids].join(',');
+}
 
 async function planTransfer(db:D1Database,member:Member,expectedRevision:number,id:number):Promise<MovementPlan>{
   const context=await movementContext(db,member);
@@ -325,11 +396,8 @@ async function planTransfer(db:D1Database,member:Member,expectedRevision:number,
     if(visit)visit.map_visited=1;
     else (state.visibility??=[]).push({map_id:destination.mapId,viewer_trainer_id:Number(member.trainerId),map_visited:1});
   }
-  const position=state.positions.find(p=>String(p.trainer_id)===member.trainerId);
-  if(!position||Number(position.revision)!==context.revision)fail(409,'POSITION_CHANGED');
-  Object.assign(position,{location_id:destination.location,map_id:destination.mapId,x:destination.x,y:destination.y,revision:context.revision+1});
-  state.revision++;
-  return {map:context,state,destination,linkId:id,level:entry.view.minAccessLevel,
+  const followers=await placeTrainer(db,member,context,state,destination);
+  return {map:context,state,destination,followers,linkId:id,level:entry.view.minAccessLevel,
     needsApproval:Number(link.requires_master_approval)===1||!!String(link.requirements_note??'').trim()};
 }
 
@@ -349,11 +417,9 @@ async function planMove(db:D1Database,member:Member,expectedRevision:number,targ
     }catch{fail(403,'ACTION_DENIED');}
     if(!inRoom)fail(403,'ACTION_DENIED');
   }
-  const position=state.positions.find(p=>String(p.trainer_id)===member.trainerId);
-  if(!position||!Number.isSafeInteger(Number(state.revision)))fail(409,'POSITION_CHANGED');
-  Object.assign(position,{x:target.x,y:target.y,revision:map.revision+1});
-  state.revision=Number(state.revision)+1;
-  return {map,state,destination:{location:map.location,...target},linkId:null,level:0,needsApproval:false};
+  const destination={location:map.location,...target};
+  const followers=await placeTrainer(db,member,map,state,destination);
+  return {map,state,destination,followers,linkId:null,level:0,needsApproval:false};
 }
 
 function movementStatements(db:D1Database,member:Member,plan:Awaited<ReturnType<typeof planMove>>,
@@ -372,6 +438,7 @@ function movementStatements(db:D1Database,member:Member,plan:Awaited<ReturnType<
 
 const positionGuard=(free:boolean)=>`EXISTS(SELECT 1 FROM scene_positions p JOIN scene_master_state s USING(campaign)
   WHERE p.campaign=? AND p.trainer=? AND p.location=? AND p.revision=? AND s.data=? AND ${movementGuard}
+  AND coalesce((SELECT group_concat(pokemon) FROM (${followingPokemon})), '')=?
   ${free?"AND coalesce(p.movement_override,s.data->>'$.mode')='free'":''})`;
 
 export async function playerMove(db:D1Database,member:Member,account:string,request:Request){
@@ -409,7 +476,7 @@ export async function playerMove(db:D1Database,member:Member,account:string,requ
     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${positionGuard(free)} AND ${activeTrainer} AND ${accessGuard}
     ON CONFLICT(campaign,trainer,account,request_key) DO NOTHING`)
     .bind(...scope,fingerprint,free?'applied':'pending',member.revision,dest.location,dest.mapId,dest.x,dest.y,map.revision,plan.linkId,
-      member.campaignId,member.trainerId,map.location,map.revision,map.snapshot,
+      member.campaignId,member.trainerId,map.location,map.revision,map.snapshot,plan.followers,
       member.campaignId,account,member.trainerId,member.revision,...accessBindings(member,plan.level));
   if(free)await db.batch(movementStatements(db,member,plan,insert));
   else await insert.run();
@@ -452,7 +519,7 @@ export async function resolveMove(db:D1Database,member:Member,id:number,request:
     !await movePolicy(db,viewer,map))return finish('cancelled');
   const update=db.prepare(`UPDATE scene_move_receipts SET status='applied' WHERE campaign=? AND id=? AND status='pending'
     AND ${positionGuard(false)} AND ${activeTrainer} AND ${accessGuard}`)
-    .bind(c,id,c,row.trainer,map.location,map.revision,map.snapshot,...identity,...accessBindings(viewer,plan.level));
+    .bind(c,id,c,row.trainer,map.location,map.revision,map.snapshot,plan.followers,...identity,...accessBindings(viewer,plan.level));
   await db.batch(movementStatements(db,viewer,plan,update));
   const result=await read();
   if(result?.status==='pending')fail(409,'REQUEST_CONFLICT','La scena è cambiata. Aggiorna la regia.');

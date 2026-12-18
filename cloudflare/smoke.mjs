@@ -192,14 +192,24 @@ const pastImage=past.map.imageUrl.replace('/api/','');
 assert.equal((await call('2',pastImage)).status,200);
 setVisit('hidden');
 assert.equal((await call('2',pastImage)).status,404);
+sql.exec(`INSERT INTO holders VALUES ('master',2,8,'Compagno',NULL);
+  UPDATE roster SET state=json_insert(state,'$.pokemon[#]',json('{"values":{"dbId":8,"isReserve":false}}'))
+  WHERE campaign='master' AND trainer=2`);
+const follower={id:2,pokemon_id:8,pokemon_mode:'follow',location_id:1,map_id:1,revision:1,x:0.5,y:0.5,
+  public_key:crypto.randomUUID(),default_visibility:'identified',anonymous_kind:'pokemon'};
+const stationary={...follower,id:3,pokemon_id:9,pokemon_mode:'stay',public_key:crypto.randomUUID(),default_visibility:'hidden'};
 sql.prepare("UPDATE scene_master_state SET data=? WHERE campaign='master'")
-  .run(JSON.stringify({revision:1,mode:'free',positions:[position],visibility:[],areas:[]}));
+  .run(JSON.stringify({revision:1,mode:'free',positions:[position,follower,stationary],areas:[],
+    pokemon:[{id:8,name:'Compagno'},{id:9,name:'Nascosto'}],
+    visibility:[{position_id:2,viewer_trainer_id:2,identity_masked:1}]}));
 assert.equal((await (await call('2','locations/me')).json()).movementMode,'free');
 const move={type:'move',requestKey:crypto.randomUUID(),expectedPositionRevision:1,target:{mapId:1,x:0.25,y:0.75}};
 const result=await (await call('2','locations/actions','POST',move)).json();
 assert.equal(result.status,'applied');
 assert.equal((await (await call('2','locations/actions','POST',move)).json()).requestId,result.requestId);
 const moved=await (await call('2','locations/me')).json();
+assert.deepEqual(moved.presences,[{publicKey:follower.public_key,x:0.25,y:0.75,visibility:'unknown',
+  anonymousKind:'pokemon',label:'Pokémon sconosciuto'}]);
 assert.deepEqual(moved.current,{locationId:1,mapId:1,x:0.25,y:0.75,positionRevision:2});
 assert.equal((await call('2','locations/actions','POST',{...move,requestKey:crypto.randomUUID()})).status,409);
 const modeChange=await call('1','admin/location-live','POST',{type:'movement',viewerId:null,mode:'request',expectedRevision:2});
@@ -232,6 +242,10 @@ assert.equal(passage.status,'pending');
 assert.equal((await (await call('1','admin/location-live/requests/'+passage.requestId,'PATCH',{decision:'approve'})).json()).status,'applied');
 const arrived=await (await call('2','locations/me')).json();
 assert.deepEqual([arrived.current.locationId,arrived.current.mapId,arrived.links[0].id],[2,null,1]);
+const finalPositions=(await (await call('1','admin/location-live')).json()).positions;
+assert.deepEqual(finalPositions.slice(1).map(p=>[p.location_id,p.map_id,p.x,p.y,p.revision]),[
+  [2,null,null,null,4],[1,1,0.5,0.5,1]
+]);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
