@@ -153,6 +153,30 @@ assert.equal(cured.hpCurrent,cured.hpMax);
 assert.equal(cured.statusCondition,'Sano');
 const healingBlock=JSON.parse(sql.prepare("SELECT effects FROM campaign_clock").get().effects).at(-1);
 assert.deepEqual([healingBlock.pokemon_id,healingBlock.expire_hour],[7,24]);
+sql.prepare("INSERT INTO location_directory VALUES ('master',1,0,?,NULL)").run(JSON.stringify({
+  name:'Sala',is_published:1,is_secret:0,discovery_blocked:0
+}));
+sql.exec("INSERT INTO scene_positions VALUES ('master',2,1,1,NULL)");
+sql.prepare("INSERT INTO scene_maps VALUES ('master',1,1,10,?)").run(JSON.stringify({
+  name:'Planimetria',width_px:8,height_px:8,initial_visibility:'full',default_visible:1
+}));
+sql.exec("INSERT INTO scene_player_maps VALUES ('master',1,'masked-test','image/png')");
+const position={trainer_id:2,location_id:1,map_id:1,revision:1,x:0.5,y:0.5};
+const sceneData=(areas=[])=>JSON.stringify({positions:[position],visibility:[],areas});
+sql.prepare("INSERT INTO scene_master_state VALUES ('master',?)").run(sceneData());
+const authorized=await (await call('2','locations/me')).json();
+assert.equal(authorized.map.id,1);
+const sceneImage=authorized.map.imageUrl.replace('/api/','');
+assert.equal((await call('2',sceneImage)).status,200);
+assert.equal((await call('3',sceneImage)).status,404);
+sql.prepare("UPDATE scene_master_state SET data=? WHERE campaign='master'").run(sceneData([
+  {id:1,map_id:1,location_id:1,discovery_blocked:0,default_visible:0}
+]));
+assert.equal((await call('2',sceneImage)).status,404);
+assert.deepEqual((await (await call('2','locations/map-history')).json()).maps,[]);
+sql.exec(`UPDATE roster SET state=json_insert(state,'$.modules[#]',json('{"moduleId":"MAP","enabled":true,"level":1,"equippedSlot":1}'))
+  WHERE trainer=2`);
+assert.equal((await (await call('2','locations/map-history')).json()).maps[0].id,1);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

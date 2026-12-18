@@ -1,4 +1,4 @@
-import {locationDirectory,masterMapAsset,masterScene,playerLocation} from './locations.ts';
+import {locationDirectory,masterMapAsset,masterScene,playerLocation,playerMapRoute} from './locations.ts';
 import {confirmRest} from './item-effects.ts';
 import {battery,pokemonCenter,collectiveMeal,advanceClock,cancelCampaignEffects} from './battery.ts';
 import {saveTarget,readTarget} from './target.ts';
@@ -79,6 +79,8 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
     ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
   };
   if(path==='/locations/published'||path==='/admin/locations')return ok(await locationDirectory(db,m,path,req));
+  if(/^\/locations\/(?:me\/image\/[a-f0-9]{64}|map-history(?:\/[1-9]\d{0,14}(?:\/image\/[a-f0-9]{64})?)?)$/.test(path))
+    return playerMapRoute(db,env.MEDIA,m,path,req);
   if(path==='/locations/me')return ok(await playerLocation(db,m,req));
   if(path==='/admin/location-live')return ok(await masterScene(db,m,req));
   const mapAsset=get&&/^\/media\/asset\/([1-9]\d{0,14})$/.exec(path);

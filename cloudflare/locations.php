@@ -41,10 +41,13 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
     $maps=$db->prepare('SELECT id,location_id,name,asset_id,width_px,height_px,default_visible,initial_visibility,sort_order
         FROM location_maps WHERE campaign_id=? ORDER BY sort_order,id');
     $maps->execute([$scope]);
-    $assets=[];
+    $assets=[];$byAsset=[];
     foreach($maps as $map){
         row('scene_maps',[$scope,$map['id'],$map['location_id'],$map['asset_id'],json_encode($map,JSON_THROW_ON_ERROR)]);
-        if($map['asset_id']!==null)$assets[(int)$map['asset_id']]=true;
+        if($map['asset_id']!==null){
+            $assets[(int)$map['asset_id']]=true;
+            $byAsset[(int)$map['asset_id']][]=$map;
+        }
     }
     if(!$noFiles){
         $archiveAlias=$db->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
@@ -59,8 +62,15 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
             $size=filesize($path);
             if(!$size||$size>5*1024*1024)continue;
             $bytes=file_get_contents($path,false,null,0,5*1024*1024+1);
-            if($bytes!==false&&strlen($bytes)===$size)
-                row('scene_map_assets',[$scope,$id,blob($bytes),$asset['mime_type']]);
+            if($bytes===false||strlen($bytes)!==$size)continue;
+            row('scene_map_assets',[$scope,$id,blob($bytes),$asset['mime_type']]);
+            if(!extension_loaded('gd'))continue;
+            require_once $api.'locations_engine/MapRedaction.php';
+            foreach($byAsset[$id] as $map){
+                if(!$map['width_px']||!$map['height_px'])continue;
+                $png=\Pokelar\Locations\MapPngRenderer::render($bytes,(int)$map['width_px'],(int)$map['height_px'],'full',[]);
+                row('scene_player_maps',[$scope,$map['id'],blob($png),'image/png']);
+            }
         }
     }
     $master=[];
