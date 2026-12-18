@@ -217,6 +217,21 @@ assert.equal((await (await call('1',approvalPath,'PATCH',{decision:'approve'})).
 const approved=await (await call('2','locations/me')).json();
 assert.equal(approved.current.positionRevision,3);
 assert.equal(approved.requests[0].status,'applied');
+sql.prepare("INSERT INTO location_directory VALUES ('master',2,1,?,NULL)").run(JSON.stringify({
+  name:'Laboratorio',is_published:1,is_secret:0,discovery_blocked:0
+}));
+const link={id:1,name:'Corridoio',from_location_id:1,from_map_id:1,to_location_id:2,is_bidirectional:1,
+  default_visible:1,access_state:'available',requires_master_approval:1,min_access_level:0};
+sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.links',json(?)) WHERE campaign='master'")
+  .run(JSON.stringify([link,{...link,id:2,controller_poi_id:7}]));
+const accessScene=await (await call('2','locations/me')).json();
+assert.deepEqual(accessScene.links.map(l=>l.accessState),['available','blocked']);
+const transfer={type:'transfer',linkId:1,requestKey:crypto.randomUUID(),expectedPositionRevision:3};
+const passage=await (await call('2','locations/actions','POST',transfer)).json();
+assert.equal(passage.status,'pending');
+assert.equal((await (await call('1','admin/location-live/requests/'+passage.requestId,'PATCH',{decision:'approve'})).json()).status,'applied');
+const arrived=await (await call('2','locations/me')).json();
+assert.deepEqual([arrived.current.locationId,arrived.current.mapId,arrived.links[0].id],[2,null,1]);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

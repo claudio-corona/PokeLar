@@ -33,16 +33,18 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
     ?{x:visible.x,y:visible.y}:{x:null,y:null};
   const map=visible?{...publicMap(visible),obscured:!visible.rendered_for_scene,
     imageUrl:'/api/locations/me/image/'+await mapVersion(member,visible,'scene')}:null;
-  const [policy,requests]=await Promise.all([
-    visible&&member.status==='active'?movePolicy(db,member,visible):null,
-    db.prepare(`SELECT id,'move' type,status FROM scene_move_receipts
-      WHERE campaign=? AND trainer=? ORDER BY id DESC LIMIT 100`).bind(member.campaignId,member.trainerId).all()
+  const context=row?(visible??await movementContext(db,member)):null;
+  const [policy,requests,links]=await Promise.all([
+    context&&member.status==='active'?movePolicy(db,member,context):null,
+    db.prepare(`SELECT id,CASE WHEN link_id IS NULL THEN 'move' ELSE 'transfer' END type,status FROM scene_move_receipts
+      WHERE campaign=? AND trainer=? ORDER BY id DESC LIMIT 100`).bind(member.campaignId,member.trainerId).all(),
+    context?sceneLinks(db,member,context,visible):[]
   ]);
   const mode=policy?.mode??'locked';
   return {
-    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results])),
+    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view)])),
     current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
-    movementMode:mode,location,map,presences:[],pois:[],links:[],squad:[],requests:requests.results,loot:[],
+    movementMode:mode,location,map,presences:[],pois:[],links:links.map(link=>link.view),squad:[],requests:requests.results,loot:[],
     dexLevel:0,dexMed:false
   };
 }
@@ -57,7 +59,8 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
       .bind(scope).all<{data:string}>(),
     db.prepare('SELECT data FROM scene_maps WHERE campaign=? ORDER BY map').bind(scope).all<{data:string}>(),
     db.prepare('SELECT id,name,trainerType trainer_type FROM trainers WHERE campaign=? ORDER BY name,id').bind(scope).all(),
-    db.prepare(`SELECT id,trainer requester_trainer_id,'move' action_type,status,target_location target_location_id,
+    db.prepare(`SELECT id,trainer requester_trainer_id,CASE WHEN link_id IS NULL THEN 'move' ELSE 'transfer' END action_type,
+      status,link_id,target_location target_location_id,
       target_map target_map_id,target_x,target_y FROM scene_move_receipts
       WHERE campaign=? AND status='pending' ORDER BY id`).bind(scope).all()
   ]);
@@ -197,9 +200,14 @@ async function currentPlayerMap(db:D1Database,member:Member){
   return (await playerMaps(db,member))[0]??null;
 }
 
+type SceneContext={location:number;revision:number;snapshot:string|null};
+type SceneLink=Record<string,string|number|null>;
+type SceneVisibility={viewer_trainer_id:number;link_id?:number;map_id?:number;visibility?:string;map_visited?:number};
 type MovementState={
   revision:number;
-  positions:{trainer_id?:number;location_id:number;map_id:number;revision:number;x:number;y:number;movement_mode_override?:string|null}[];
+  positions:{trainer_id?:number;location_id:number;map_id:number|null;revision:number;x:number|null;y:number|null;movement_mode_override?:string|null}[];
+  links?:SceneLink[];
+  visibility?:SceneVisibility[];
   areas:{map_id:number;location_id:number;polygon_json:string}[];
 };
 
@@ -212,7 +220,7 @@ const movementGuard=`
     ON CAST(follower.value->>'$.pokemon_id' AS INTEGER)=h.pokemon
     WHERE h.campaign=p.campaign AND h.trainer=p.trainer AND follower.value->>'$.pokemon_mode'='follow')`;
 
-async function movePolicy(db:D1Database,member:Member,map:SceneMapRow){
+async function movePolicy(db:D1Database,member:Member,map:SceneContext){
   if(!map.snapshot)return null;
   return db.prepare(`SELECT coalesce(p.movement_override,s.data->>'$.mode') mode
     FROM scene_positions p JOIN scene_master_state s USING(campaign)
@@ -226,10 +234,106 @@ const activeTrainer=`EXISTS(SELECT 1 FROM (${membershipSQL}) a
 type MoveStatus='pending'|'applied'|'rejected'|'cancelled';
 type MoveRequest={
   id:number;trainer:number;account:string;status:MoveStatus;context_revision:string;
-  target_location:number;target_map:number;target_x:number;target_y:number;position_revision:number;
+  target_location:number;target_map:number|null;target_x:number|null;target_y:number|null;position_revision:number;link_id:number|null;
 };
 
-async function planMove(db:D1Database,member:Member,expectedRevision:number,target:{mapId:number;x:number;y:number}){
+async function movementContext(db:D1Database,member:Member){
+  return db.prepare(`SELECT p.location,p.revision,s.data snapshot
+    FROM scene_positions p JOIN scene_master_state s USING(campaign)
+    JOIN location_directory d USING(campaign,location) LEFT JOIN scene_location_acl a USING(campaign,trainer,location)
+    WHERE p.campaign=? AND p.trainer=? AND ${roomAllowed('d','a')}`)
+    .bind(member.campaignId,member.trainerId).first<SceneContext>();
+}
+
+const accessLevels=`SELECT m.value->>'$.level' level FROM roster r JOIN trainers t
+  ON t.campaign=r.campaign AND t.id=r.trainer JOIN json_each(r.state,'$.modules') m
+  WHERE r.campaign=? AND r.trainer=? AND t.powered=1 AND m.value->>'$.moduleId'='ACCESS'
+    AND m.value->>'$.enabled'=1 AND m.value->>'$.equippedSlot' IS NULL
+    AND m.value->>'$.level' BETWEEN 1 AND 3`;
+const accessGuard=`(?=0 OR EXISTS(SELECT 1 FROM (${accessLevels}) WHERE level>=?))`;
+const accessBindings=(member:Member,level:number)=>[level,member.campaignId,member.trainerId,level];
+
+async function sceneLinks(db:D1Database,member:Member,context:SceneContext,map:SceneMapRow|null){
+  if(!context.snapshot)return [];
+  const state=JSON.parse(context.snapshot) as MovementState;
+  const plan=map?scenePlan(map):null;
+  const candidates=(state.links??[]).filter(link=>Number(link.from_location_id)===context.location||
+    Number(link.is_bidirectional)===1&&Number(link.to_location_id)===context.location);
+  const permissions=candidates.some(link=>Number(link.min_access_level)>0)
+    ?await db.prepare(`SELECT max(level) level FROM (${accessLevels})`).bind(member.campaignId,member.trainerId).first<{level:number|null}>()
+    :null;
+  const links=[];
+  for(const link of candidates){
+    const from=Number(link.from_location_id)===context.location;
+    const visibility=state.visibility?.find(v=>Number(v.link_id)===Number(link.id)&&String(v.viewer_trainer_id)===member.trainerId);
+    if(!(visibility?.visibility?visibility.visibility==='identified':Number(link.default_visible)===1))continue;
+    const side=from?'from':'to',other=from?'to':'from';
+    const sourceMap=link[side+'_map_id'],sourceX=link[side+'_x'],sourceY=link[side+'_y'];
+    if(sourceMap!=null&&Number(sourceMap)!==map?.id)continue;
+    const x=sourceX==null?null:Number(sourceX),y=sourceY==null?null:Number(sourceY);
+    if((x!==null||y!==null)&&(!plan||!map||x===null||y===null||!maskAllows({x,y},map.width,map.height,plan.full,plan.areas)))continue;
+    const level=Number(link.min_access_level??0);
+    const accessDenied=!Number.isInteger(level)||level<0||level>(permissions?.level??0);
+    const available=!accessDenied&&link.controller_poi_id==null&&link.access_state==='available';
+    links.push({link,other,view:{id:Number(link.id),name:String(link.name),x,y,minAccessLevel:level,accessDenied,
+      accessState:available?'available':'blocked'}});
+  }
+  return links;
+}
+
+type MovementPlan={map:SceneContext;state:MovementState;destination:{location:number;mapId:number|null;x:number|null;y:number|null};
+  linkId:number|null;level:number;needsApproval:boolean};
+
+async function planTransfer(db:D1Database,member:Member,expectedRevision:number,id:number):Promise<MovementPlan>{
+  const context=await movementContext(db,member);
+  if(!context?.snapshot)fail(403,'ACTION_DENIED');
+  if(context.revision!==expectedRevision)fail(409,'POSITION_CHANGED');
+  const current=await currentPlayerMap(db,member);
+  if(current&&current.snapshot!==context.snapshot)fail(409,'POSITION_CHANGED');
+  const entry=(await sceneLinks(db,member,context,current&&scenePlan(current)?current:null)).find(link=>link.view.id===id);
+  if(!entry)fail(403,'ACTION_DENIED');
+  if(entry.view.accessDenied)fail(403,'ACCESS_LEVEL_REQUIRED');
+  if(entry.view.accessState!=='available')fail(409,'LINK_BLOCKED');
+  const {link,other}=entry;
+  const mapValue=link[other+'_map_id'],xValue=link[other+'_x'],yValue=link[other+'_y'];
+  const destination={location:Number(link[other+'_location_id']),mapId:mapValue==null?null:Number(mapValue),
+    x:xValue==null?null:Number(xValue),y:yValue==null?null:Number(yValue)};
+  const state=JSON.parse(context.snapshot) as MovementState;
+  const room=await db.prepare(`SELECT 1 FROM location_directory d LEFT JOIN scene_location_acl a
+    ON a.campaign=d.campaign AND a.location=d.location AND a.trainer=?
+    WHERE d.campaign=? AND d.location=? AND ${roomAllowed('d','a')}`)
+    .bind(member.trainerId,member.campaignId,destination.location).first();
+  if(!room)fail(403,'ACTION_DENIED');
+  if((destination.x===null)!==(destination.y===null)||destination.mapId===null&&destination.x!==null)
+    fail(409,'INVALID_MAP_CONTEXT');
+  if(destination.mapId!==null){
+    const row=await db.prepare('SELECT data FROM scene_maps WHERE campaign=? AND location=? AND map=?')
+      .bind(member.campaignId,destination.location,destination.mapId).first<{data:string}>();
+    if(!row)fail(409,'INVALID_MAP_CONTEXT');
+    const map=JSON.parse(row.data);
+    const visit=state.visibility?.find(v=>Number(v.map_id)===destination.mapId&&String(v.viewer_trainer_id)===member.trainerId);
+    if(!(visit?.visibility?visit.visibility==='identified':Number(map.default_visible)===1))fail(403,'ACTION_DENIED');
+    if(destination.x!==null&&destination.y!==null){
+      const areas=state.areas.filter(area=>Number(area.map_id)===destination.mapId&&Number(area.location_id)!==destination.location);
+      let valid=false;
+      try{
+        valid=maskAllows({x:destination.x,y:destination.y},Number(map.width_px),Number(map.height_px),true,
+          areas.map(area=>({polygon:JSON.parse(area.polygon_json),visible:false})));
+      }catch{fail(409,'INVALID_MAP_CONTEXT');}
+      if(!valid)fail(409,'INVALID_MAP_CONTEXT');
+    }
+    if(visit)visit.map_visited=1;
+    else (state.visibility??=[]).push({map_id:destination.mapId,viewer_trainer_id:Number(member.trainerId),map_visited:1});
+  }
+  const position=state.positions.find(p=>String(p.trainer_id)===member.trainerId);
+  if(!position||Number(position.revision)!==context.revision)fail(409,'POSITION_CHANGED');
+  Object.assign(position,{location_id:destination.location,map_id:destination.mapId,x:destination.x,y:destination.y,revision:context.revision+1});
+  state.revision++;
+  return {map:context,state,destination,linkId:id,level:entry.view.minAccessLevel,
+    needsApproval:Number(link.requires_master_approval)===1||!!String(link.requirements_note??'').trim()};
+}
+
+async function planMove(db:D1Database,member:Member,expectedRevision:number,target:{mapId:number;x:number;y:number}):Promise<MovementPlan>{
   const map=await currentPlayerMap(db,member);
   if(!map||map.id!==target.mapId||!map.snapshot)fail(403,'ACTION_DENIED');
   if(map.revision!==expectedRevision)fail(409,'POSITION_CHANGED');
@@ -249,7 +353,7 @@ async function planMove(db:D1Database,member:Member,expectedRevision:number,targ
   if(!position||!Number.isSafeInteger(Number(state.revision)))fail(409,'POSITION_CHANGED');
   Object.assign(position,{x:target.x,y:target.y,revision:map.revision+1});
   state.revision=Number(state.revision)+1;
-  return {map,state};
+  return {map,state,destination:{location:map.location,...target},linkId:null,level:0,needsApproval:false};
 }
 
 function movementStatements(db:D1Database,member:Member,plan:Awaited<ReturnType<typeof planMove>>,
@@ -259,8 +363,8 @@ function movementStatements(db:D1Database,member:Member,plan:Awaited<ReturnType<
     requestGuard,
     db.prepare(`UPDATE scene_master_state SET data=? WHERE campaign=? AND data=? AND changes()=1`)
       .bind(JSON.stringify(state),member.campaignId,map.snapshot),
-    db.prepare('UPDATE scene_positions SET revision=revision+1 WHERE campaign=? AND trainer=? AND changes()=1')
-      .bind(member.campaignId,member.trainerId),
+    db.prepare('UPDATE scene_positions SET location=?,revision=revision+1 WHERE campaign=? AND trainer=? AND changes()=1')
+      .bind(plan.destination.location,member.campaignId,member.trainerId),
     db.prepare(`UPDATE scene_move_receipts SET status='cancelled'
       WHERE campaign=? AND trainer=? AND status='pending' AND changes()=1`).bind(member.campaignId,member.trainerId)
   ];
@@ -274,15 +378,17 @@ export async function playerMove(db:D1Database,member:Member,account:string,requ
   if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
   if(request.method!=='POST')fail(405,'METHOD');
   const body=await request.json().catch(()=>null) as {type?:string;requestKey?:string;expectedPositionRevision?:number;
-    target?:{mapId:number;x:number;y:number}}|null;
+    target?:{mapId:number;x:number;y:number};linkId?:number}|null;
   if(!body)fail(400,'INVALID_ACTION');
-  if(body.type!=='move')fail(501,'LOCATION_ACTION_UNAVAILABLE');
-  const {requestKey,expectedPositionRevision,target}=body;
+  if(body.type!=='move'&&body.type!=='transfer')fail(501,'LOCATION_ACTION_UNAVAILABLE');
+  const {requestKey,expectedPositionRevision,target,linkId}=body;
+  const transfer=body.type==='transfer';
   if(typeof requestKey!=='string'||!/^[a-f0-9-]{36}$/i.test(requestKey)||!Number.isSafeInteger(expectedPositionRevision)||
-    !Number.isSafeInteger(target?.mapId)||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))
+    (transfer?!Number.isSafeInteger(linkId)||Number(linkId)<1:
+      !Number.isSafeInteger(target?.mapId)||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y)))
     fail(400,'INVALID_ACTION');
   const scope=[member.campaignId,member.trainerId,account,requestKey];
-  const fingerprint=await hash(JSON.stringify([expectedPositionRevision,target.mapId,target.x,target.y]));
+  const fingerprint=await hash(JSON.stringify(transfer?[expectedPositionRevision,'transfer',linkId]:[expectedPositionRevision,target!.mapId,target!.x,target!.y]));
   const existing=async()=>{
     const row=await db.prepare(`SELECT id,fingerprint,status,context_revision FROM scene_move_receipts
       WHERE campaign=? AND trainer=? AND account=? AND request_key=?`).bind(...scope).first<{id:number;fingerprint:string;status:MoveStatus;context_revision:string|null}>();
@@ -292,18 +398,19 @@ export async function playerMove(db:D1Database,member:Member,account:string,requ
   const duplicate=await existing();
   if(duplicate)return duplicate;
 
-  const plan=await planMove(db,member,expectedPositionRevision!,target);
+  const plan=transfer?await planTransfer(db,member,expectedPositionRevision!,linkId!):await planMove(db,member,expectedPositionRevision!,target!);
   const {map}=plan;
   const policy=await movePolicy(db,member,map);
   if(!policy)fail(409,'MOVEMENT_UNAVAILABLE');
-  const free=policy.mode==='free';
+  const free=policy.mode==='free'&&!plan.needsApproval;
+  const dest=plan.destination;
   const insert=db.prepare(`INSERT INTO scene_move_receipts
-    (campaign,trainer,account,request_key,fingerprint,status,context_revision,target_location,target_map,target_x,target_y,position_revision)
-    SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE ${positionGuard(free)} AND ${activeTrainer}
+    (campaign,trainer,account,request_key,fingerprint,status,context_revision,target_location,target_map,target_x,target_y,position_revision,link_id)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${positionGuard(free)} AND ${activeTrainer} AND ${accessGuard}
     ON CONFLICT(campaign,trainer,account,request_key) DO NOTHING`)
-    .bind(...scope,fingerprint,free?'applied':'pending',member.revision,map.location,map.id,target.x,target.y,map.revision,
+    .bind(...scope,fingerprint,free?'applied':'pending',member.revision,dest.location,dest.mapId,dest.x,dest.y,map.revision,plan.linkId,
       member.campaignId,member.trainerId,map.location,map.revision,map.snapshot,
-      member.campaignId,account,member.trainerId,member.revision);
+      member.campaignId,account,member.trainerId,member.revision,...accessBindings(member,plan.level));
   if(free)await db.batch(movementStatements(db,member,plan,insert));
   else await insert.run();
   const receipt=await existing();
@@ -332,16 +439,20 @@ export async function resolveMove(db:D1Database,member:Member,id:number,request:
   if(!await db.prepare(`SELECT 1 WHERE ${activeTrainer}`).bind(...identity).first())return finish('cancelled');
   let plan:Awaited<ReturnType<typeof planMove>>;
   try{
-    plan=await planMove(db,viewer,row.position_revision,{mapId:row.target_map,x:row.target_x,y:row.target_y});
+    plan=row.link_id===null
+      ?await planMove(db,viewer,row.position_revision,{mapId:row.target_map!,x:row.target_x!,y:row.target_y!})
+      :await planTransfer(db,viewer,row.position_revision,row.link_id);
   }catch(error){
     if(error instanceof Response&&[403,409].includes(error.status))return finish('cancelled');
     throw error;
   }
   const {map}=plan;
-  if(map.location!==row.target_location||!await movePolicy(db,viewer,map))return finish('cancelled');
+  const dest=plan.destination;
+  if(dest.location!==row.target_location||dest.mapId!==row.target_map||dest.x!==row.target_x||dest.y!==row.target_y||
+    !await movePolicy(db,viewer,map))return finish('cancelled');
   const update=db.prepare(`UPDATE scene_move_receipts SET status='applied' WHERE campaign=? AND id=? AND status='pending'
-    AND ${positionGuard(false)} AND ${activeTrainer}`)
-    .bind(c,id,c,row.trainer,map.location,map.revision,map.snapshot,...identity);
+    AND ${positionGuard(false)} AND ${activeTrainer} AND ${accessGuard}`)
+    .bind(c,id,c,row.trainer,map.location,map.revision,map.snapshot,...identity,...accessBindings(viewer,plan.level));
   await db.batch(movementStatements(db,viewer,plan,update));
   const result=await read();
   if(result?.status==='pending')fail(409,'REQUEST_CONFLICT','La scena è cambiata. Aggiorna la regia.');
