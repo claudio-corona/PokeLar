@@ -246,6 +246,20 @@ const finalPositions=(await (await call('1','admin/location-live')).json()).posi
 assert.deepEqual(finalPositions.slice(1).map(p=>[p.location_id,p.map_id,p.x,p.y,p.revision]),[
   [2,null,null,null,4],[1,1,0.5,0.5,1]
 ]);
+const pokemonOrder=(id,command,revision)=>call('2','locations/actions','POST',
+  {type:'pokemon_command',requestKey:crypto.randomUUID(),pokemonId:id,command,expectedPositionRevision:revision});
+assert.equal((await pokemonOrder(7,'recall',4)).status,403);
+const recall=await (await pokemonOrder(8,'recall',4)).json();
+assert.equal(recall.status,'pending');
+assert.equal((await (await call('1','admin/location-live/requests/'+recall.requestId,'PATCH',{decision:'approve'})).json()).status,'applied');
+const recalled=await (await call('2','locations/me')).json();
+assert.equal(recalled.current.positionRevision,4);
+assert.deepEqual(recalled.squad.map(p=>[p.pokemonId,p.mode,p.positionRevision]),[[8,'ball',5]]);
+assert.equal((await pokemonOrder(8,'release',4)).status,409);
+const release=await (await pokemonOrder(8,'release',5)).json();
+assert.equal(release.status,'pending');
+assert.equal((await (await call('1','admin/location-live/requests/'+release.requestId,'PATCH',{decision:'approve'})).json()).status,'applied');
+assert.equal((await (await call('2','locations/me')).json()).squad[0].mode,'follow');
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
