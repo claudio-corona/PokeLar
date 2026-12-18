@@ -29,6 +29,10 @@ foreach($db->query("SELECT p.* FROM trainer_pokemon p JOIN campaign_config c ON 
     $species=pokelar_progression_species($db,(int)$pokemon['species_id']);
     $projected=pokelar_campaign_project($db,$pokemon,true);
     $projected['_campaignDerived']=[];
+    if(is_numeric($pokemon['happiness'])){
+        $score=max(0,min(5,(int)$pokemon['happiness']));
+        row('pokemon_happiness_baseline',[$scope,$pokemon['id'],$score]);
+    }
     foreach(['tabletop','separate','separate_hp_limit'] as $mode){
         $derived=pokelar_pokemon_derived($projected,$species,$mode);
         if($derived['maxHp']>0&&$derived['maxWill']!==null)

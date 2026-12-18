@@ -7,7 +7,7 @@ import {fail,membershipSQL,type Env,type Member} from './auth.ts';
 
 type Vitals={hpCurrent:number;willCurrent:number;hpMax:number;willMax:number};
 type Pokemon=Vitals&{dbId:number;hpPercent:number;potionStabilized:boolean;isReserve:boolean;slotNumber:number;
-  hungerPercent:number|null;notes:string|null;statusCondition:string};
+  hungerPercent:number|null;happiness?:number;notes:string|null;statusCondition:string};
 type Entry={values:Pokemon;mega:boolean;transferBlock:string|null;healingBlock:number|null;porygon:boolean};
 export type State={
   trainer:Vitals&{publicNotes:string|null;porygonInsideIds:string[];hungerPercent?:number|null};

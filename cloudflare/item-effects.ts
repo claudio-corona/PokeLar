@@ -8,7 +8,7 @@ export type ItemEffect={
   mode?:string; condition?:string; requireConscious?:boolean; requiresRest?:boolean; normalDamageOnly?:boolean; outsideBattleOnly?:boolean;
 };
 type ActiveEffect=Record<string,unknown>;
-type Target={hpCurrent:number;hpMax:number;hpPercent?:number;statusCondition?:string;potionStabilized?:boolean;willCurrent:number;willMax:number;hungerPercent?:number|null};
+type Target={hpCurrent:number;hpMax:number;hpPercent?:number;statusCondition?:string;happiness?:number;potionStabilized?:boolean;willCurrent:number;willMax:number;hungerPercent?:number|null};
 type VitalTraits={hp:number;will:number;hp_base:number|null;hp_limit:number|null;will_limit:number|null};
 type Context={vitals:VitalTraits|null;hour:number|null;trainer:number;pokemon:number|null;name:string;item:string;lockedWounds:number;healingBlocked:boolean;manualWounds:boolean;defenses:DefensiveTraits|null};
 
@@ -35,9 +35,9 @@ export function applyItemProfile(
     if(vital){
       const base=effect.stat==='baseHp'?context.vitals?.hp_base:context.vitals?.will;
       const limit=effect.stat==='baseHp'?context.vitals?.hp_limit:context.vitals?.will_limit;
-      if(context.pokemon===null||typeof base!=='number'||delay!==0||typeof effect.amount!=='number'||
+      if(context.pokemon===null||typeof base!=='number'||typeof effect.amount!=='number'||
         !Number.isSafeInteger(effect.amount)||effect.amount<=0)fail(409,'ITEM_USE_UNAVAILABLE','Bonus ai vitali non disponibile.');
-      if(effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
+      if(delay===0&&effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
         fail(409,'TRAIT_LIMIT','Controlla il limite del parametro prima di usare la vitamina.');
     }
     if(effect.type==='satiety'||effect.type==='campaignFlag'||rest||defense||vital){
@@ -111,10 +111,10 @@ export function applyItemProfile(
       }
       continue;
     }
-    if(effect.type!=='hunger'&&effect.type!=='will')fail(409,'ITEM_USE_UNAVAILABLE','Il profilo contiene effetti non ancora disponibili.');
-    const field=effect.type==='hunger'?'hungerPercent':'willCurrent';
-    const max=effect.type==='hunger'?100:target.willMax;
-    const label=effect.type==='hunger'?'Sazietà (%)':'Volontà';
+    if(effect.type!=='hunger'&&effect.type!=='will'&&effect.type!=='happinessScore')fail(409,'ITEM_USE_UNAVAILABLE','Il profilo contiene effetti non ancora disponibili.');
+    const field=effect.type==='hunger'?'hungerPercent':effect.type==='happinessScore'?'happiness':'willCurrent';
+    const max=effect.type==='hunger'?100:effect.type==='happinessScore'?5:target.willMax;
+    const label=effect.type==='hunger'?'Sazietà (%)':effect.type==='happinessScore'?'Felicità':'Volontà';
     const saved=target[field],amount=effect.amount;
     if(typeof saved!=='number'||!Number.isSafeInteger(saved)||!Number.isSafeInteger(max)||max<0)
       fail(409,'UNSET_ITEM_TARGET',label+' non impostata sulla scheda.');
@@ -133,18 +133,20 @@ export function applyItemProfile(
 
 export async function loadItemTarget(db:D1Database,c:string,t:string,pokemon:number|null,item:string,manualWounds=false){
   const stateRow=await db.prepare(`SELECT r.state,r.revision,k.hour,k.effects,k.revision clockRevision,
-    h.hunger baseline,p.name pokemonName,t.name trainerName,
+    h.hunger baseline,p.name pokemonName,t.name trainerName,j.score happiness,
     (SELECT coalesce(sum(w.amount),0) FROM locked_wounds w WHERE w.campaign=r.campaign AND w.pokemon=p.pokemon
       AND (k.hour IS NULL OR w.expires>k.hour)) lockedWounds FROM roster r JOIN campaign_clock k USING(campaign)
     JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
     LEFT JOIN trainer_hunger_baseline h USING(campaign,trainer)
     LEFT JOIN holders p ON p.campaign=r.campaign AND p.trainer=r.trainer AND p.pokemon=?
+    LEFT JOIN pokemon_happiness_baseline j ON j.campaign=p.campaign AND j.pokemon=p.pokemon
     WHERE r.campaign=? AND r.trainer=?`).bind(pokemon,c,t)
-    .first<{state:string;revision:number;hour:number|null;effects:string;clockRevision:number;baseline:number|null;pokemonName:string|null;trainerName:string;lockedWounds:number}>();
+    .first<{state:string;revision:number;hour:number|null;effects:string;clockRevision:number;baseline:number|null;pokemonName:string|null;trainerName:string;lockedWounds:number;happiness:number|null}>();
   if(!stateRow)fail(409,'ITEM_TARGET_UNAVAILABLE');
   const state:State=JSON.parse(stateRow.state);
   const target=pokemon===null?state.trainer:state.pokemon.find(entry=>entry.values.dbId===pokemon)?.values;
   if(!target||pokemon!==null&&!stateRow.pokemonName)fail(409,'ITEM_TARGET_UNAVAILABLE');
+  if(pokemon!==null&&stateRow.happiness!==null&&!('happiness' in target))Object.assign(target,{happiness:stateRow.happiness});
   const records:ActiveEffect[]=JSON.parse(stateRow.effects);
   const defenses=pokemon===null?null:await db.prepare(
     `SELECT d.* FROM defensive_traits d ${defenseModeJoin} WHERE d.campaign=? AND d.pokemon=?`
