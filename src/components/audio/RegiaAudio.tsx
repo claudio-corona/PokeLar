@@ -1,5 +1,5 @@
 import {subscribePoll} from '../../services/visiblePoll';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type DragEvent } from 'react';
 import {
   Music2,
   Volume2,
@@ -15,6 +15,9 @@ import {
   SlidersHorizontal,
   Users,
   Headphones,
+  FolderOpen,
+  FolderPlus,
+  Pencil,
   Upload,
   Star,
   Trash2,
@@ -797,6 +800,30 @@ async function upload(client: BoundCampaignClient, file: File) {
     },
   };
 }
+const ALL_FOLDERS = '*';
+const TRACK_DRAG = 'application/x-pokelar-audio-tracks';
+
+function folderRows(folders: State['folders']) {
+  const rows: { id: string; name: string; path: string; depth: number }[] = [];
+  const children = new Map<string, string[]>();
+  for (const [id, folder] of Object.entries(folders)) {
+    const parent = folders[folder.parent] ? folder.parent : '';
+    children.set(parent, [...(children.get(parent) ?? []), id]);
+  }
+  const seen = new Set<string>();
+  function visit(parent: string, prefix: string, depth: number) {
+    for (const id of (children.get(parent) ?? []).sort((a, b) => folders[a].name.localeCompare(folders[b].name, 'it'))) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const name = folders[id].name, path = prefix ? prefix + ' / ' + name : name;
+      rows.push({ id, name, path, depth });
+      visit(id, path, depth + 1);
+    }
+  }
+  visit('', '', 0);
+  return rows;
+}
+
 function Library() {
   const a = useAudio(),
     s = a.data.state;
@@ -804,23 +831,96 @@ function Library() {
     [category, filter] = useState(''),
     [fav, star] = useState(false),
     [loading, progress] = useState('');
+  const [folder, chooseFolder] = useState(ALL_FOLDERS);
+  const [folderEdit, editFolder] = useState<'new' | 'rename' | null>(null);
+  const [folderName, nameFolder] = useState('');
+  const [selected, selectTracks] = useState<string[]>([]);
+  const [destination, setDestination] = useState('');
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [id, select] = useState(''),
     [v, set] = useState<Track>();
   const change = (x: Partial<Track>) => set({ ...v!, ...x });
   const options = [...new Set([...categories, ...Object.values(s.tracks).map((t) => t.category)])];
+  const rows = folderRows(s.folders);
+  const active = folder === ALL_FOLDERS || s.folders[folder] ? folder : '';
+  const global = !!q.trim();
+  const locked = a.busy || !!loading;
+  const entries = Object.entries(s.tracks);
+  const counts = new Map<string, number>();
+  for (const [, track] of entries) {
+    const key = track.folderId || '';
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const visible = entries.filter(([, t]) =>
+    (global || active === ALL_FOLDERS || (t.folderId || '') === active) &&
+    (!fav || t.favorite) && (!category || t.category === category) &&
+    (t.name + ' ' + t.tags).toLowerCase().includes(q.trim().toLowerCase())
+  );
+  const checked = visible.filter(([k]) => selected.includes(k)).map(([k]) => k);
+  const folderPath = (key?: string) => rows.find(r => r.id === key)?.path ?? 'Senza cartella';
+  const resetSelection = () => selectTracks([]);
   useEffect(() => () => a.desk.preview(''), [a.desk]);
+
+  function openFolder(key: string) {
+    chooseFolder(key);
+    query('');
+    resetSelection();
+    editFolder(null);
+  }
+  async function saveFolder() {
+    const name = folderName.trim();
+    if (!name || locked) return;
+    if (folderEdit === 'rename' && s.folders[active]) {
+      if (await a.save(doc => { if (doc.folders[active]) doc.folders[active].name = name; })) editFolder(null);
+    } else if (folderEdit === 'new') {
+      const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+      if (await a.save(doc => { doc.folders[key] = { name, parent: doc.folders[active] ? active : '' }; })) openFolder(key);
+    }
+  }
+  async function removeFolder() {
+    if (!s.folders[active] || locked) return;
+    const parent = s.folders[active].parent;
+    if (!confirm('Eliminare la cartella? Le tracce e le sottocartelle saranno spostate al livello superiore. Nessun file audio verrà cancellato.')) return;
+    if (await a.save(doc => {
+      const current = doc.folders[active];
+      if (!current) return;
+      for (const child of Object.values(doc.folders)) if (child.parent === active) child.parent = current.parent;
+      for (const t of Object.values(doc.tracks)) if (t.folderId === active) t.folderId = current.parent;
+      delete doc.folders[active];
+    })) openFolder(parent);
+  }
+  async function moveTracks(ids: string[], to: string) {
+    if (locked || !ids.length || (to && !s.folders[to])) return;
+    if (await a.save(doc => {
+      if (to && !doc.folders[to]) return;
+      for (const key of ids) if (doc.tracks[key]) doc.tracks[key].folderId = to;
+    })) resetSelection();
+  }
+  function dragOver(e: DragEvent, key: string) {
+    if (locked || !e.dataTransfer.types.includes(TRACK_DRAG)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDropTarget(key);
+  }
+  function drop(e: DragEvent, key: string) {
+    e.preventDefault();
+    setDropTarget(null);
+    if (locked) return;
+    try {
+      const ids: unknown = JSON.parse(e.dataTransfer.getData(TRACK_DRAG));
+      if (Array.isArray(ids) && ids.every(x => typeof x === 'string')) void moveTracks(ids, key);
+    } catch { /* Ignore external or invalid drag data. */ }
+  }
   async function files(batch: File[]) {
     const errors: string[] = [];
+    const target = active === ALL_FOLDERS ? '' : active;
     for (const [i, file] of batch.entries()) {
       progress(i + 1 + '/' + batch.length + ' · ' + file.name);
       try {
         const added = await upload(a.client, file);
-        if (
-          !(await a.save((doc) => {
-            doc.tracks[added.id] = added.track;
-          }))
-        )
-          throw Error('Salvataggio non riuscito');
+        if (!(await a.save(doc => {
+          doc.tracks[added.id] = { ...added.track, folderId: doc.folders[target] ? target : '' };
+        }))) throw Error('Salvataggio non riuscito');
       } catch (e) {
         errors.push(file.name + ' · ' + String(e));
       }
@@ -828,100 +928,120 @@ function Library() {
     progress('');
     if (errors.length) a.warn(errors.join(' · '));
   }
+  function folderButton(key: string, title: string, count: number, depth = 0) {
+    const selected = active === key && !global;
+    return (
+      <button key={key} type="button" aria-pressed={selected}
+        className={menu(selected) + ' w-full min-w-0 justify-start text-left ' + (dropTarget === key ? ' ring-2 ring-cyan-400' : '')}
+        style={{ paddingLeft: 8 + Math.min(depth, 5) * 10 }}
+        title={key && key !== ALL_FOLDERS ? folderPath(key) : title}
+        onClick={() => openFolder(key)}
+        onDragOver={key === ALL_FOLDERS ? undefined : e => dragOver(e, key)}
+        onDragLeave={() => setDropTarget(null)}
+        onDrop={key === ALL_FOLDERS ? undefined : e => drop(e, key)}>
+        <FolderOpen size={14} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className="ml-auto shrink-0 text-[10px]">{count}</span>
+      </button>
+    );
+  }
   return (
-    <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
-      <Section title={'Libreria · ' + Object.keys(s.tracks).length} icon={Headphones}>
+    <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(260px,1fr)]">
+      <Section title={'Libreria · ' + entries.length} icon={Headphones}>
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            className={field + ' min-w-36 flex-1'}
-            placeholder="Cerca traccia o tag"
-            value={q}
-            onChange={(e) => query(e.target.value)}
-          />
-          <select
-            aria-label="Categoria"
-            className={field + ' max-w-44'}
-            value={category}
-            onChange={(e) => filter(e.target.value)}
-          >
+          <input type="search" aria-label="Cerca in tutta la libreria" className={field + ' w-full sm:min-w-36 sm:w-auto sm:flex-1'}
+            placeholder="Cerca in tutta la libreria" value={q}
+            onChange={e => { query(e.target.value); resetSelection(); }} />
+          <select aria-label="Categoria" className={field + ' max-w-44'} value={category}
+            onChange={e => { filter(e.target.value); resetSelection(); }}>
             <option value="">Tutte le categorie</option>
-            {options.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
+            {options.map(x => <option key={x}>{x}</option>)}
           </select>
-          <button className={menu(fav)} onClick={() => star(!fav)}>
+          <button className={menu(fav)} onClick={() => { star(!fav); resetSelection(); }}>
             <Star size={14} /> Preferiti
           </button>
-          <label className={silphAction + ' cursor-pointer'}>
+          <label className={silphAction + ' cursor-pointer'} title={'Destinazione: ' + folderPath(active)}>
             <Upload size={15} /> Carica file
-            <input
-              hidden
-              type="file"
-              multiple
-              accept=".wav,.mp3,.ogg"
-              disabled={!!loading || a.busy}
-              onChange={(e) => {
-                void files(Array.from(e.target.files || []));
-                e.target.value = '';
-              }}
-            />
+            <input hidden type="file" multiple accept=".wav,.mp3,.ogg" disabled={locked}
+              aria-label="Carica file audio"
+              onChange={e => { void files(Array.from(e.target.files || [])); e.target.value = ''; }} />
           </label>
         </div>
         <p className="font-mono text-xs text-slate-400">{loading || 'MP3 · WAV · OGG · fino a 64 MB per file'}</p>
-        {Object.entries(s.tracks)
-          .filter(
-            ([, t]) =>
-              (!fav || t.favorite) &&
-              (!category || t.category === category) &&
-              (t.name + ' ' + t.tags).toLowerCase().includes(q.toLowerCase()),
-          )
-          .map(([k, t]) => (
-            <div key={k} className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-2">
-              <button
-                className={menu(t.favorite)}
-                aria-label="Preferito"
-                onClick={() => {
-                  void a.save((doc) => {
-                    doc.tracks[k].favorite = !t.favorite;
-                  });
-                  if (k === id) change({ favorite: !t.favorite });
-                }}
-              >
-                <Star size={14} />
+        <div className="grid min-w-0 items-start gap-3 md:grid-cols-[minmax(155px,0.65fr)_minmax(0,2fr)]">
+          <nav aria-label="Cartelle musicali" className="min-w-0 space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2">
+            <div className="flex flex-wrap gap-1">
+              <button className={btn} disabled={locked || rows.length >= 1000}
+                onClick={() => { editFolder('new'); nameFolder(''); }}>
+                <FolderPlus size={14} /> Nuova cartella
               </button>
-              <button
-                className="min-w-32 flex-1 text-left"
-                onClick={() => {
-                  select(k);
-                  set(t);
-                }}
-              >
-                <b className="block truncate">{t.name}</b>
-                <span className="text-slate-400">
-                  {t.category} · {duration(t.duration)} · {t.tags}
-                </span>
-              </button>
-              <button className={btn} onClick={() => a.desk.preview(k)}>
-                <Headphones size={14} /> Anteprima
-              </button>
-              <button
-                className={silphSecondary}
-                onClick={() => {
-                  select(k);
-                  set(t);
-                }}
-              >
-                Modifica
-              </button>
+              {!!s.folders[active] && <>
+                <button className={silphSecondary} title="Rinomina cartella" aria-label="Rinomina cartella" disabled={locked}
+                  onClick={() => { editFolder('rename'); nameFolder(s.folders[active].name); }}><Pencil size={14} /></button>
+                <button className={silphSecondary} title="Elimina cartella" aria-label="Elimina cartella" disabled={locked}
+                  onClick={() => void removeFolder()}><Trash2 size={14} /></button>
+              </>}
             </div>
-          ))}
-        <button className={silphSecondary} onClick={() => a.desk.preview('')}>
-          <Square size={13} /> Ferma anteprima locale
-        </button>
+            {folderEdit && <form className="space-y-2" onSubmit={e => { e.preventDefault(); void saveFolder(); }}>
+              <label className="block text-slate-300">{folderEdit === 'new' ? (s.folders[active] ? 'Nuova sottocartella' : 'Nome nuova cartella') : 'Nuovo nome'}
+                <input autoFocus aria-label="Nome cartella" className={field} maxLength={100} value={folderName} onChange={e => nameFolder(e.target.value)} />
+              </label>
+              <div className="flex flex-wrap gap-1">
+                <button className={btn} type="submit" disabled={locked || !folderName.trim()}>Salva cartella</button>
+                <button className={silphSecondary} type="button" onClick={() => editFolder(null)}>Annulla</button>
+              </div>
+            </form>}
+            <div className="space-y-1 max-h-[50vh] overflow-y-auto">
+              {folderButton(ALL_FOLDERS, 'Tutte le tracce', entries.length)}
+              {folderButton('', 'Senza cartella', counts.get('') || 0)}
+              {rows.map(r => folderButton(r.id, r.name, counts.get(r.id) || 0, r.depth))}
+            </div>
+          </nav>
+          <div className="min-w-0 space-y-2">
+            <p className="break-words font-mono text-cyan-300">{global ? 'Risultati in tutta la libreria' : active === ALL_FOLDERS ? 'Tutte le tracce' : folderPath(active)} · {visible.length}</p>
+            {!!visible.length && <label className="flex items-center gap-2 text-slate-300">
+              <input type="checkbox" checked={checked.length === visible.length}
+                onChange={e => selectTracks(e.target.checked ? visible.map(([k]) => k) : [])} />
+              Seleziona tutte le tracce visibili
+            </label>}
+            {!!checked.length && <div className="flex flex-wrap items-center gap-2">
+              <span>{checked.length} selezionate</span>
+              <select aria-label="Cartella di destinazione" className={field + ' min-w-0 flex-1'}
+                value={s.folders[destination] ? destination : ''} onChange={e => setDestination(e.target.value)}>
+                <option value="">Senza cartella</option>
+                {rows.map(r => <option key={r.id} value={r.id}>{r.path}</option>)}
+              </select>
+              <button className={btn} disabled={locked} onClick={() => void moveTracks(checked, s.folders[destination] ? destination : '')}>Sposta</button>
+            </div>}
+            {!visible.length && <p className="text-slate-400">Nessuna traccia.</p>}
+            {visible.map(([k, t]) => (
+              <div key={k} className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-2"
+                draggable={!locked} onDragStart={e => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData(TRACK_DRAG, JSON.stringify(checked.includes(k) ? checked : [k]));
+                }} onDragEnd={() => setDropTarget(null)}>
+                <input type="checkbox" aria-label={'Seleziona ' + t.name} checked={checked.includes(k)}
+                  onChange={e => selectTracks(prev => e.target.checked ? [...prev, k] : prev.filter(x => x !== k))} />
+                <button className={menu(t.favorite)} aria-label={'Preferito: ' + t.name} disabled={locked}
+                  onClick={async () => {
+                    if (await a.save(doc => { if (doc.tracks[k]) doc.tracks[k].favorite = !t.favorite; }) && k === id && v)
+                      set(prev => prev ? { ...prev, favorite: !t.favorite } : prev);
+                  }}><Star size={14} /></button>
+                <button className="min-w-0 flex-1 text-left" onClick={() => { select(k); set(t); }}>
+                  <b className="block break-words">{t.name}</b>
+                  <span className="text-slate-400 break-words">{t.category} · {duration(t.duration)}{t.tags && ' · ' + t.tags}</span>
+                  {(global || active === ALL_FOLDERS) && <span className="block break-words text-slate-400">{folderPath(t.folderId)}</span>}
+                </button>
+                <button className={btn} onClick={() => a.desk.preview(k)}><Headphones size={14} /> Anteprima</button>
+                <button className={silphSecondary} onClick={() => { select(k); set(t); }}>Modifica</button>
+              </div>
+            ))}
+            <button className={silphSecondary} onClick={() => a.desk.preview('')}><Square size={13} /> Ferma anteprima locale</button>
+          </div>
+        </div>
       </Section>
       <Section title="Dettagli traccia" icon={Disc3}>
-        {v ? (
+        {v && s.tracks[id] ? (
           <>
             {(['name', 'category', 'tags'] as const).map((k) => (
               <label key={k} className="block">
@@ -944,11 +1064,14 @@ function Library() {
             <div className="flex gap-2">
               <button
                 className={btn}
-                disabled={!v.name.trim() || !v.category.trim() || !!loading}
+                disabled={!v.name.trim() || !v.category.trim() || locked}
                 onClick={async () => {
                   if (
                     await a.save((doc) => {
-                      doc.tracks[id] = v;
+                      if (doc.tracks[id]) doc.tracks[id] = {
+                        ...doc.tracks[id], name: v.name, category: v.category, tags: v.tags,
+                        volume: v.volume, loop: v.loop, fadeIn: v.fadeIn, fadeOut: v.fadeOut,
+                      };
                     })
                   )
                     set(undefined);
@@ -958,6 +1081,7 @@ function Library() {
               </button>
               <button
                 className={silphSecondary}
+                disabled={locked}
                 onClick={async () => {
                   if (
                     confirm('Eliminare la traccia e rimuoverla da tutte le associazioni?') &&
