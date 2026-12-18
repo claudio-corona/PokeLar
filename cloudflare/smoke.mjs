@@ -192,6 +192,16 @@ const pastImage=past.map.imageUrl.replace('/api/','');
 assert.equal((await call('2',pastImage)).status,200);
 setVisit('hidden');
 assert.equal((await call('2',pastImage)).status,404);
+sql.prepare("UPDATE scene_master_state SET data=? WHERE campaign='master'")
+  .run(JSON.stringify({revision:1,mode:'free',positions:[position],visibility:[],areas:[]}));
+assert.equal((await (await call('2','locations/me')).json()).movementMode,'free');
+const move={type:'move',requestKey:crypto.randomUUID(),expectedPositionRevision:1,target:{mapId:1,x:0.25,y:0.75}};
+const result=await (await call('2','locations/actions','POST',move)).json();
+assert.equal(result.status,'applied');
+assert.equal((await (await call('2','locations/actions','POST',move)).json()).requestId,result.requestId);
+const moved=await (await call('2','locations/me')).json();
+assert.deepEqual(moved.current,{locationId:1,mapId:1,x:0.25,y:0.75,positionRevision:2});
+assert.equal((await call('2','locations/actions','POST',{...move,requestKey:crypto.randomUUID()})).status,409);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
