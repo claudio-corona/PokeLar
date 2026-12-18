@@ -1,3 +1,4 @@
+import {maskAllows,redactMapPng,type MaskArea} from './map-mask.ts';
 import {fail,hash,type Member} from './auth.ts';
 
 export async function locationDirectory(db:D1Database,member:Member,path:string,request:Request){
@@ -25,12 +26,16 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   const room=row?JSON.parse(row.room) as {public_name?:string;name:string;description:string}:null;
   const location=row&&room?{id:row.location,name:room.public_name||room.name,description:room.description}:null;
   const candidate=row?await currentPlayerMap(db,member):null;
-  const visible=candidate?.rendered_for_scene&&candidate.location===row?.location&&candidate.revision===row?.revision?candidate:null;
-  const map=visible?{...publicMap(visible),obscured:false,
+  const visible=candidate&&candidate.location===row?.location&&candidate.revision===row?.revision&&scenePlan(candidate)?candidate:null;
+  const plan=visible?scenePlan(visible):null;
+  const point=visible&&plan&&visible.x!=null&&visible.y!=null&&
+    maskAllows({x:visible.x,y:visible.y},visible.width,visible.height,plan.full,plan.areas)
+    ?{x:visible.x,y:visible.y}:{x:null,y:null};
+  const map=visible?{...publicMap(visible),obscured:!visible.rendered_for_scene,
     imageUrl:'/api/locations/me/image/'+await mapVersion(member,visible,'scene')}:null;
   return {
     version:await hash(JSON.stringify([row?.revision??null,location,map])),
-    current:row?{locationId:row.location,mapId:visible?.id??null,x:visible?.x??null,y:visible?.y??null,positionRevision:row.revision}:null,
+    current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
     movementMode:'locked',location,map,presences:[],pois:[],links:[],squad:[],requests:[],loot:[],
     dexLevel:0,dexMed:false
   };
@@ -64,7 +69,7 @@ export async function masterMapAsset(db:D1Database,bucket:R2Bucket,member:Member
     'x-content-type-options':'nosniff'}});
 }
 
-type SceneMapRow={id:number;name:string;width:number;height:number;object_key:string;rendered_for_scene:number;x:number|null;y:number|null;revision:number;location:number};
+type SceneMapRow={id:number;name:string;width:number;height:number;object_key:string;rendered_for_scene:number;coverage:string;mask_areas:string;x:number|null;y:number|null;revision:number;location:number};
 
 const roomAllowed=(directory:string,acl:string)=>`
   CAST(json_extract(${directory}.master_view,'$.is_published') AS INTEGER)=1
@@ -88,7 +93,20 @@ async function currentPlayerMap(db:D1Database,member:Member){
           AND ${roomAllowed('room','ra')}
           AND coalesce(CAST(va.value->>'$.discovery_blocked_override' AS INTEGER),CAST(g.value->>'$.discovery_blocked' AS INTEGER))=0
           AND coalesce(va.value->>'$.visibility'='identified',CAST(g.value->>'$.default_visible' AS INTEGER)=1)=1))
-      THEN 1 ELSE 0 END rendered_for_scene
+      THEN 1 ELSE 0 END rendered_for_scene,m.data->>'$.initial_visibility' coverage,
+    (SELECT json_group_array(json_object(
+      'polygon',g.value->>'$.polygon_json',
+      'visible',CASE WHEN EXISTS(
+        SELECT 1 FROM location_directory room
+        LEFT JOIN scene_location_acl ra ON ra.campaign=room.campaign AND ra.trainer=p.trainer AND ra.location=room.location
+        LEFT JOIN json_each(s.data,'$.visibility') va ON CAST(va.value->>'$.viewer_trainer_id' AS INTEGER)=p.trainer
+          AND CAST(va.value->>'$.area_id' AS INTEGER)=CAST(g.value->>'$.id' AS INTEGER)
+        WHERE room.campaign=p.campaign AND room.location=CAST(g.value->>'$.location_id' AS INTEGER)
+          AND ${roomAllowed('room','ra')}
+          AND coalesce(CAST(va.value->>'$.discovery_blocked_override' AS INTEGER),CAST(g.value->>'$.discovery_blocked' AS INTEGER))=0
+          AND coalesce(va.value->>'$.visibility'='identified',CAST(g.value->>'$.default_visible' AS INTEGER)=1)=1)
+        THEN 1 ELSE 0 END))
+      FROM json_each(s.data,'$.areas') g WHERE CAST(g.value->>'$.map_id' AS INTEGER)=m.map) mask_areas
   FROM scene_positions p JOIN location_directory d USING(campaign,location)
   LEFT JOIN scene_location_acl a USING(campaign,trainer,location)
   JOIN scene_master_state s USING(campaign)
@@ -113,9 +131,22 @@ async function mapEquipped(db:D1Database,member:Member){
     .bind(member.campaignId,member.trainerId).first();
 }
 
+function scenePlan(map:SceneMapRow):{full:boolean;areas:MaskArea[]}|null{
+  if(map.rendered_for_scene)return {full:true,areas:[]};
+  const full=map.coverage==='full';
+  try{
+    const rows=JSON.parse(map.mask_areas) as {polygon:string;visible:number}[];
+    const areas=rows.map(row=>({polygon:JSON.parse(row.polygon),visible:row.visible===1})) as MaskArea[];
+    if(!full&&!areas.some(area=>area.visible))return null;
+    // Validate every polygon before returning an image link or coordinates.
+    maskAllows({x:0,y:0},map.width,map.height,full,areas);
+    return {full,areas};
+  }catch{return null;}
+}
+
 const publicMap=(map:SceneMapRow)=>({id:map.id,name:map.name,width:map.width,height:map.height});
 const mapVersion=(member:Member,map:SceneMapRow,scope:string)=>hash(JSON.stringify([
-  member.campaignId,member.trainerId,member.revision,scope,map.id,map.object_key
+  member.campaignId,member.trainerId,member.revision,scope,map.id,map.object_key,scope==='scene'?[map.coverage,map.mask_areas]:null
 ]));
 
 export async function playerMapRoute(db:D1Database,bucket:R2Bucket,member:Member,path:string,request:Request){
@@ -130,12 +161,19 @@ export async function playerMapRoute(db:D1Database,bucket:R2Bucket,member:Member
   const map=await currentPlayerMap(db,member);
   if(history&&path==='/locations/map-history')
     return Response.json({ok:true,equipped:true,maps:map?[{...publicMap(map),current:true}]:[]});
-  if(!map||!history&&!map.rendered_for_scene)fail(404,'MAP_NOT_AVAILABLE');
+  if(!map)fail(404,'MAP_NOT_AVAILABLE');
+  const plan=history?null:scenePlan(map);
+  if(!history&&!plan)fail(404,'MAP_NOT_AVAILABLE');
   const prefix=history?'/locations/map-history/'+map.id:'/locations/me';
   const version=await mapVersion(member,map,history?'MAP':'scene');
   if(history&&path===prefix)return Response.json({ok:true,map:{...publicMap(map),current:true,imageUrl:'/api'+prefix+'/image/'+version}});
   if(path!==prefix+'/image/'+version)fail(404,'MAP_NOT_AVAILABLE');
   const object=await bucket.get(map.object_key);
   if(!object)fail(404,'MAP_NOT_AVAILABLE');
-  return new Response(object.body,{headers:{'content-type':'image/png','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+  let body:BodyInit|null=object.body;
+  if(plan&&!map.rendered_for_scene){
+    try{body=await redactMapPng(await object.arrayBuffer(),map.width,map.height,plan.full,plan.areas);}
+    catch{fail(404,'MAP_NOT_AVAILABLE');}
+  }
+  return new Response(body,{headers:{'content-type':'image/png','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 }
