@@ -33,11 +33,16 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
     ?{x:visible.x,y:visible.y}:{x:null,y:null};
   const map=visible?{...publicMap(visible),obscured:!visible.rendered_for_scene,
     imageUrl:'/api/locations/me/image/'+await mapVersion(member,visible,'scene')}:null;
-  const mode=visible&&member.status==='active'&&await moveSnapshot(db,member,visible)?'free':'locked';
+  const [policy,requests]=await Promise.all([
+    visible&&member.status==='active'?movePolicy(db,member,visible):null,
+    db.prepare(`SELECT id,'move' type,status FROM scene_move_receipts
+      WHERE campaign=? AND trainer=? ORDER BY id DESC LIMIT 100`).bind(member.campaignId,member.trainerId).all()
+  ]);
+  const mode=policy?.mode??'locked';
   return {
-    version:await hash(JSON.stringify([row?.revision??null,location,map,mode])),
+    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results])),
     current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
-    movementMode:mode,location,map,presences:[],pois:[],links:[],squad:[],requests:[],loot:[],
+    movementMode:mode,location,map,presences:[],pois:[],links:[],squad:[],requests:requests.results,loot:[],
     dexLevel:0,dexMed:false
   };
 }
@@ -46,15 +51,62 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   if(request.method!=='GET')fail(501,'LOCATION_WRITE_UNAVAILABLE');
   const scope=member.campaignId;
-  const [state,locations,maps]=await Promise.all([
+  const [state,locations,maps,trainers,requests]=await Promise.all([
     db.prepare('SELECT data FROM scene_master_state WHERE campaign=?').bind(scope).first<{data:string}>(),
     db.prepare('SELECT master_view data FROM location_directory WHERE campaign=? ORDER BY sort_order,location DESC')
       .bind(scope).all<{data:string}>(),
-    db.prepare('SELECT data FROM scene_maps WHERE campaign=? ORDER BY map').bind(scope).all<{data:string}>()
+    db.prepare('SELECT data FROM scene_maps WHERE campaign=? ORDER BY map').bind(scope).all<{data:string}>(),
+    db.prepare('SELECT id,name,trainerType trainer_type FROM trainers WHERE campaign=? ORDER BY name,id').bind(scope).all(),
+    db.prepare(`SELECT id,trainer requester_trainer_id,'move' action_type,status,target_location target_location_id,
+      target_map target_map_id,target_x,target_y FROM scene_move_receipts
+      WHERE campaign=? AND status='pending' ORDER BY id`).bind(scope).all()
   ]);
   if(!state)fail(409,'RUNTIME_NOT_READY','Regia Luoghi non predisposta per questa campagna.');
-  return {...JSON.parse(state.data),locations:locations.results.map(row=>JSON.parse(row.data)),
-    maps:maps.results.map(row=>JSON.parse(row.data)),entities:[],requests:[],loot:[]};
+  const scene=JSON.parse(state.data);
+  return {...scene,locations:locations.results.map(row=>JSON.parse(row.data)),
+    maps:maps.results.map(row=>JSON.parse(row.data)),entities:[],trainers:trainers.results,pokemon:scene.pokemon??[],requests:requests.results,loot:[]};
+}
+
+export async function setMovementMode(db:D1Database,member:Member,request:Request){
+  if(member.role!=='master')fail(403,'MASTER_ONLY');
+  const body=await request.json().catch(()=>null) as {type?:string;viewerId?:number|null;mode?:string|null;expectedRevision?:number}|null;
+  if(body?.type!=='movement')fail(501,'LOCATION_WRITE_UNAVAILABLE');
+  const {viewerId,mode,expectedRevision}=body;
+  if(!Number.isSafeInteger(expectedRevision)||
+    (viewerId!==null&&(!Number.isSafeInteger(viewerId)||Number(viewerId)<=0))||
+    (mode===null?viewerId===null:!['free','request','locked'].includes(String(mode))))
+    fail(400,'INVALID_MODE');
+
+  const c=member.campaignId;
+  const row=await db.prepare('SELECT data FROM scene_master_state WHERE campaign=?').bind(c).first<{data:string}>();
+  if(!row)fail(409,'RUNTIME_NOT_READY');
+  const state=JSON.parse(row.data) as MovementState & {mode:string};
+  if(state.revision!==expectedRevision)fail(409,'SCENE_CHANGED');
+  const subjects=await db.prepare(`SELECT p.trainer FROM scene_positions p JOIN trainers t
+    ON t.campaign=p.campaign AND t.id=p.trainer
+    WHERE p.campaign=? AND t.trainerType='PG' AND (? IS NULL OR p.trainer=?)`).bind(c,viewerId,viewerId)
+    .all<{trainer:number}>();
+  if(viewerId!==null&&!subjects.results.length)fail(409,'NOT_PLACED');
+  const affected=new Set(subjects.results.map(subject=>String(subject.trainer)));
+  for(const position of state.positions){
+    if(affected.has(String(position.trainer_id)))position.movement_mode_override=viewerId===null?null:mode!;
+  }
+  if(viewerId===null)state.mode=mode!;
+  state.revision++;
+  const statements=[
+    db.prepare('UPDATE scene_master_state SET data=? WHERE campaign=? AND data=?')
+      .bind(JSON.stringify(state),c,row.data),
+    db.prepare(`UPDATE scene_positions SET movement_override=? WHERE campaign=?
+      AND trainer IN (SELECT id FROM trainers WHERE campaign=? AND trainerType='PG' AND (? IS NULL OR id=?))
+      AND changes()=1`).bind(viewerId===null?null:mode,c,c,viewerId,viewerId)
+  ];
+  if((mode??state.mode)==='locked'&&affected.size){
+    statements.push(db.prepare(`UPDATE scene_move_receipts SET status='cancelled'
+      WHERE campaign=? AND status='pending' AND (? IS NULL OR trainer=?) AND changes()>0`).bind(c,viewerId,viewerId));
+  }
+  const [updated]=await db.batch(statements);
+  if(!updated.meta.changes)fail(409,'SCENE_CHANGED');
+  return {revision:state.revision};
 }
 
 export async function masterMapAsset(db:D1Database,bucket:R2Bucket,member:Member,asset:number){
@@ -147,12 +199,12 @@ async function currentPlayerMap(db:D1Database,member:Member){
 
 type MovementState={
   revision:number;
-  positions:{trainer_id?:number;location_id:number;map_id:number;revision:number;x:number;y:number}[];
+  positions:{trainer_id?:number;location_id:number;map_id:number;revision:number;x:number;y:number;movement_mode_override?:string|null}[];
   areas:{map_id:number;location_id:number;polygon_json:string}[];
 };
 
 const movementGuard=`
-  coalesce(p.movement_override,s.data->>'$.mode')='free'
+  coalesce(p.movement_override,s.data->>'$.mode') IN ('free','request')
   AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a
     ON a.campaign=b.campaign AND a.battle=b.id
     WHERE b.campaign=p.campaign AND a.trainer=p.trainer AND b.status IN ('active','paused'))
@@ -160,38 +212,27 @@ const movementGuard=`
     ON CAST(follower.value->>'$.pokemon_id' AS INTEGER)=h.pokemon
     WHERE h.campaign=p.campaign AND h.trainer=p.trainer AND follower.value->>'$.pokemon_mode'='follow')`;
 
-async function moveSnapshot(db:D1Database,member:Member,map:SceneMapRow){
+async function movePolicy(db:D1Database,member:Member,map:SceneMapRow){
   if(!map.snapshot)return null;
-  return db.prepare(`SELECT s.data FROM scene_positions p JOIN scene_master_state s USING(campaign)
+  return db.prepare(`SELECT coalesce(p.movement_override,s.data->>'$.mode') mode
+    FROM scene_positions p JOIN scene_master_state s USING(campaign)
     WHERE p.campaign=? AND p.trainer=? AND p.location=? AND p.revision=? AND s.data=? AND ${movementGuard}`)
-    .bind(member.campaignId,member.trainerId,map.location,map.revision,map.snapshot).first<{data:string}>();
+    .bind(member.campaignId,member.trainerId,map.location,map.revision,map.snapshot).first<{mode:'free'|'request'}>();
 }
 
-export async function playerMove(db:D1Database,member:Member,account:string,request:Request){
-  if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
-  if(request.method!=='POST')fail(405,'METHOD');
-  const body=await request.json().catch(()=>null) as {type?:string;requestKey?:string;expectedPositionRevision?:number;
-    target?:{mapId:number;x:number;y:number}}|null;
-  if(!body)fail(400,'INVALID_ACTION');
-  if(body.type!=='move')fail(501,'LOCATION_ACTION_UNAVAILABLE');
-  const {requestKey,expectedPositionRevision,target}=body;
-  if(typeof requestKey!=='string'||!/^[a-f0-9-]{36}$/i.test(requestKey)||!Number.isSafeInteger(expectedPositionRevision)||
-    !Number.isSafeInteger(target?.mapId)||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))
-    fail(400,'INVALID_ACTION');
-  const scope=[member.campaignId,member.trainerId,account,requestKey];
-  const fingerprint=await hash(JSON.stringify([expectedPositionRevision,target.mapId,target.x,target.y]));
-  const existing=async()=>{
-    const row=await db.prepare(`SELECT id,fingerprint FROM scene_move_receipts
-      WHERE campaign=? AND trainer=? AND account=? AND request_key=?`).bind(...scope).first<{id:number;fingerprint:string}>();
-    if(row&&row.fingerprint!==fingerprint)fail(409,'REQUEST_KEY_CONFLICT');
-    return row?{status:'applied',requestId:row.id}:null;
-  };
-  const duplicate=await existing();
-  if(duplicate)return duplicate;
+const activeTrainer=`EXISTS(SELECT 1 FROM (${membershipSQL}) a
+  WHERE a.campaignId=? AND a.account=? AND a.trainerId=? AND a.role='trainer' AND a.status='active' AND a.revision=?)`;
 
+type MoveStatus='pending'|'applied'|'rejected'|'cancelled';
+type MoveRequest={
+  id:number;trainer:number;account:string;status:MoveStatus;context_revision:string;
+  target_location:number;target_map:number;target_x:number;target_y:number;position_revision:number;
+};
+
+async function planMove(db:D1Database,member:Member,expectedRevision:number,target:{mapId:number;x:number;y:number}){
   const map=await currentPlayerMap(db,member);
   if(!map||map.id!==target.mapId||!map.snapshot)fail(403,'ACTION_DENIED');
-  if(map.revision!==expectedPositionRevision)fail(409,'POSITION_CHANGED');
+  if(map.revision!==expectedRevision)fail(409,'POSITION_CHANGED');
   const plan=scenePlan(map);
   if(!plan||!maskAllows(target,map.width,map.height,plan.full,plan.areas))fail(403,'ACTION_DENIED');
   const state=JSON.parse(map.snapshot) as MovementState;
@@ -208,24 +249,103 @@ export async function playerMove(db:D1Database,member:Member,account:string,requ
   if(!position||!Number.isSafeInteger(Number(state.revision)))fail(409,'POSITION_CHANGED');
   Object.assign(position,{x:target.x,y:target.y,revision:map.revision+1});
   state.revision=Number(state.revision)+1;
-  const [updated]=await db.batch([
-    db.prepare(`UPDATE scene_master_state SET data=? WHERE campaign=? AND data=?
-      AND EXISTS(SELECT 1 FROM scene_positions p JOIN scene_master_state s USING(campaign)
-        WHERE p.campaign=scene_master_state.campaign AND p.trainer=? AND p.location=? AND p.revision=? AND ${movementGuard})
-      AND EXISTS(SELECT 1 FROM (${membershipSQL}) a
-        WHERE a.account=? AND a.campaignId=scene_master_state.campaign AND a.trainerId=? AND a.role='trainer' AND a.status='active' AND a.revision=?)
-      AND NOT EXISTS(SELECT 1 FROM scene_move_receipts WHERE campaign=? AND trainer=? AND account=? AND request_key=?)`)
-      .bind(JSON.stringify(state),member.campaignId,map.snapshot,member.trainerId,map.location,map.revision,
-        account,member.trainerId,member.revision,...scope),
+  return {map,state};
+}
+
+function movementStatements(db:D1Database,member:Member,plan:Awaited<ReturnType<typeof planMove>>,
+  requestGuard:D1PreparedStatement){
+  const {map,state}=plan;
+  return [
+    requestGuard,
+    db.prepare(`UPDATE scene_master_state SET data=? WHERE campaign=? AND data=? AND changes()=1`)
+      .bind(JSON.stringify(state),member.campaignId,map.snapshot),
     db.prepare('UPDATE scene_positions SET revision=revision+1 WHERE campaign=? AND trainer=? AND changes()=1')
       .bind(member.campaignId,member.trainerId),
-    db.prepare(`INSERT INTO scene_move_receipts(campaign,trainer,account,request_key,fingerprint)
-      SELECT ?,?,?,?,? WHERE changes()=1`).bind(...scope,fingerprint)
-  ]);
+    db.prepare(`UPDATE scene_move_receipts SET status='cancelled'
+      WHERE campaign=? AND trainer=? AND status='pending' AND changes()=1`).bind(member.campaignId,member.trainerId)
+  ];
+}
+
+const positionGuard=(free:boolean)=>`EXISTS(SELECT 1 FROM scene_positions p JOIN scene_master_state s USING(campaign)
+  WHERE p.campaign=? AND p.trainer=? AND p.location=? AND p.revision=? AND s.data=? AND ${movementGuard}
+  ${free?"AND coalesce(p.movement_override,s.data->>'$.mode')='free'":''})`;
+
+export async function playerMove(db:D1Database,member:Member,account:string,request:Request){
+  if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
+  if(request.method!=='POST')fail(405,'METHOD');
+  const body=await request.json().catch(()=>null) as {type?:string;requestKey?:string;expectedPositionRevision?:number;
+    target?:{mapId:number;x:number;y:number}}|null;
+  if(!body)fail(400,'INVALID_ACTION');
+  if(body.type!=='move')fail(501,'LOCATION_ACTION_UNAVAILABLE');
+  const {requestKey,expectedPositionRevision,target}=body;
+  if(typeof requestKey!=='string'||!/^[a-f0-9-]{36}$/i.test(requestKey)||!Number.isSafeInteger(expectedPositionRevision)||
+    !Number.isSafeInteger(target?.mapId)||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))
+    fail(400,'INVALID_ACTION');
+  const scope=[member.campaignId,member.trainerId,account,requestKey];
+  const fingerprint=await hash(JSON.stringify([expectedPositionRevision,target.mapId,target.x,target.y]));
+  const existing=async()=>{
+    const row=await db.prepare(`SELECT id,fingerprint,status,context_revision FROM scene_move_receipts
+      WHERE campaign=? AND trainer=? AND account=? AND request_key=?`).bind(...scope).first<{id:number;fingerprint:string;status:MoveStatus;context_revision:string|null}>();
+    if(row&&(row.fingerprint!==fingerprint||row.context_revision!==null&&row.context_revision!==member.revision))fail(409,'REQUEST_KEY_CONFLICT');
+    return row?{status:row.status,requestId:row.id}:null;
+  };
+  const duplicate=await existing();
+  if(duplicate)return duplicate;
+
+  const plan=await planMove(db,member,expectedPositionRevision!,target);
+  const {map}=plan;
+  const policy=await movePolicy(db,member,map);
+  if(!policy)fail(409,'MOVEMENT_UNAVAILABLE');
+  const free=policy.mode==='free';
+  const insert=db.prepare(`INSERT INTO scene_move_receipts
+    (campaign,trainer,account,request_key,fingerprint,status,context_revision,target_location,target_map,target_x,target_y,position_revision)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE ${positionGuard(free)} AND ${activeTrainer}
+    ON CONFLICT(campaign,trainer,account,request_key) DO NOTHING`)
+    .bind(...scope,fingerprint,free?'applied':'pending',member.revision,map.location,map.id,target.x,target.y,map.revision,
+      member.campaignId,member.trainerId,map.location,map.revision,map.snapshot,
+      member.campaignId,account,member.trainerId,member.revision);
+  if(free)await db.batch(movementStatements(db,member,plan,insert));
+  else await insert.run();
   const receipt=await existing();
   if(receipt)return receipt;
-  if(!updated.meta.changes)fail(409,'MOVEMENT_UNAVAILABLE','Spostamento non disponibile. Aggiorna la scena.');
-  fail(500,'MOVE_RECEIPT_MISSING');
+  fail(409,'MOVEMENT_UNAVAILABLE','Spostamento non disponibile. Aggiorna la scena.');
+}
+
+export async function resolveMove(db:D1Database,member:Member,id:number,request:Request){
+  if(member.role!=='master')fail(403,'MASTER_ONLY');
+  if(request.method!=='PATCH')fail(405,'METHOD');
+  const body=await request.json().catch(()=>null) as {decision?:string}|null;
+  if(!body?.decision||!['approve','reject','cancel'].includes(body.decision))fail(400,'INVALID_DECISION');
+  const c=member.campaignId;
+  const read=()=>db.prepare('SELECT * FROM scene_move_receipts WHERE campaign=? AND id=?')
+    .bind(c,id).first<MoveRequest>();
+  const row=await read();
+  if(!row)fail(404,'REQUEST_NOT_FOUND');
+  if(row.status!=='pending')return {status:row.status,requestId:id};
+  const finish=async(status:'cancelled'|'rejected')=>{
+    await db.prepare("UPDATE scene_move_receipts SET status=? WHERE campaign=? AND id=? AND status='pending'").bind(status,c,id).run();
+    return {status:(await read())!.status,requestId:id};
+  };
+  if(body.decision!=='approve')return finish(body.decision==='reject'?'rejected':'cancelled');
+  const viewer:Member={...member,role:'trainer',trainerId:String(row.trainer),revision:row.context_revision};
+  const identity=[c,row.account,viewer.trainerId,row.context_revision];
+  if(!await db.prepare(`SELECT 1 WHERE ${activeTrainer}`).bind(...identity).first())return finish('cancelled');
+  let plan:Awaited<ReturnType<typeof planMove>>;
+  try{
+    plan=await planMove(db,viewer,row.position_revision,{mapId:row.target_map,x:row.target_x,y:row.target_y});
+  }catch(error){
+    if(error instanceof Response&&[403,409].includes(error.status))return finish('cancelled');
+    throw error;
+  }
+  const {map}=plan;
+  if(map.location!==row.target_location||!await movePolicy(db,viewer,map))return finish('cancelled');
+  const update=db.prepare(`UPDATE scene_move_receipts SET status='applied' WHERE campaign=? AND id=? AND status='pending'
+    AND ${positionGuard(false)} AND ${activeTrainer}`)
+    .bind(c,id,c,row.trainer,map.location,map.revision,map.snapshot,...identity);
+  await db.batch(movementStatements(db,viewer,plan,update));
+  const result=await read();
+  if(result?.status==='pending')fail(409,'REQUEST_CONFLICT','La scena è cambiata. Aggiorna la regia.');
+  return {status:result!.status,requestId:id};
 }
 
 async function mapEquipped(db:D1Database,member:Member){

@@ -1,4 +1,4 @@
-import {locationDirectory,masterMapAsset,masterScene,playerLocation,playerMapRoute,playerMove} from './locations.ts';
+import {locationDirectory,masterMapAsset,masterScene,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
 import {confirmRest} from './item-effects.ts';
 import {battery,pokemonCenter,collectiveMeal,advanceClock,cancelCampaignEffects} from './battery.ts';
 import {saveTarget,readTarget} from './target.ts';
@@ -83,7 +83,9 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
     return playerMapRoute(db,env.MEDIA,m,path,req);
   if(path==='/locations/actions')return ok(await playerMove(db,m,account.id,req));
   if(path==='/locations/me')return ok(await playerLocation(db,m,req));
-  if(path==='/admin/location-live')return ok(await masterScene(db,m,req));
+  const moveRequest=/^\/admin\/location-live\/requests\/([1-9]\d{0,14})$/.exec(path);
+  if(moveRequest)return ok(await resolveMove(db,m,Number(moveRequest[1]),req));
+  if(path==='/admin/location-live')return ok(await (req.method==='POST'?setMovementMode(db,m,req):masterScene(db,m,req)));
   const mapAsset=get&&/^\/media\/asset\/([1-9]\d{0,14})$/.exec(path);
   if(mapAsset){const image=await masterMapAsset(db,env.MEDIA,m,Number(mapAsset[1]));if(image)return image;}
   if(path==='/items/use')return ok(await useItem(db,m,account.id,req,notifyInventory));
