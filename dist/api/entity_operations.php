@@ -31,22 +31,34 @@ function pokelar_entity_interaction_config(mixed $raw):array{
     if(!is_array($raw)||!array_is_list($raw)||count($raw)>6)throw new DomainException('Interazioni non valide.',400);
     $out=[];$seen=[];
     foreach($raw as $a){
-        if(!is_array($a)||array_diff(array_keys($a),['type','label','mode','limit','level','pool','difficulty','itemId','quantity','subject','puzzles','skill']))throw new DomainException('Interazione non valida.',400);
+        if(!is_array($a)||array_diff(array_keys($a),['type','label','mode','limit','level','pool','difficulty','itemId','quantity','subject','puzzles','skill','attribute']))throw new DomainException('Interazione non valida.',400);
         $type=$a['type']??null;$mode=$a['mode']??null;$label=$a['label']??null;$limit=$a['limit']??null;$level=$a['level']??1;
         $pool=$a['pool']??null;$difficulty=$a['difficulty']??null;$item=$a['itemId']??null;$qty=$a['quantity']??($item===null?0:1);$subject=$a['subject']??'trainer';
         if(!in_array($type,['ACCESS','REPAIR','SCAN','TRACE','NERO','PORYGON'],true)||isset($seen[$type])||!in_array($mode,['simple','test','minigame'],true)||
             !is_string($label)||trim($label)===''||mb_strlen($label)>160||
             ($limit!==null&&(!is_int($limit)||$limit<1||$limit>1000))||!is_int($level)||$level<1||$level>3||($type==='PORYGON'&&$level!==1)||
-            ($mode==='test'&&(!is_int($pool)||$pool<1||$pool>50||!is_int($difficulty)||$difficulty<1||$difficulty>50))||
+            ($mode==='test'&&(($type!=='PORYGON'||$pool!==null)&&(!is_int($pool)||$pool<1||$pool>50)||!is_int($difficulty)||$difficulty<1||$difficulty>50))||
             ($mode!=='test'&&($pool!==null||$difficulty!==null))||
             ($item!==null&&(!is_int($item)||$item<1||!is_int($qty)||$qty<1||$qty>100))||
             ($item===null&&$qty!==0)||!in_array($subject,['trainer','physical'],true)||($subject==='physical'&&$type!=='ACCESS'))
             throw new DomainException('Parametri interazione non validi.',400);
         $puzzles=$mode==='minigame'&&isset($a['puzzles'])?pokelar_puzzle_config($a['puzzles']):[];
         if($mode!=='minigame'&&!empty($a['puzzles']))throw new DomainException('Minigiochi non previsti.',400);
-        $skill=in_array($type,['ACCESS','PORYGON'],true)?null:($a['skill']??($type==='REPAIR'?'crafts':'alert'));
-        if($skill!==null&&!in_array($skill,pokelar_progression_skill_keys(false),true))throw new DomainException('Skill allenatore non valida.',400);
-        $seen[$type]=true;$out[]=['type'=>$type,'label'=>trim($label),'mode'=>$mode,'limit'=>$limit,'level'=>$level,'pool'=>$pool,'difficulty'=>$difficulty,'itemId'=>$item,'quantity'=>$qty,'subject'=>$subject,...($skill!==null?['skill'=>$skill]:[]),...($puzzles?['puzzles'=>$puzzles]:[])];
+        $attribute=null;
+        if($type==='PORYGON'){
+            // Old PORYGON test configs used a fixed pool. Read them with the
+            // default Intuito + Allerta, never using the old fixed number.
+            $pool=null;
+            $skill=$mode==='test'?($a['skill']??'alert'):null;
+            $attribute=$mode==='test'?($a['attribute']??'ins'):null;
+            if($skill!==null&&!in_array($skill,pokelar_progression_skill_keys(true),true))throw new DomainException('Skill Pokémon non valida.',400);
+            if($attribute!==null&&(!is_string($attribute)||!array_key_exists($attribute,pokelar_entity_pokemon_attributes())))throw new DomainException('Attributo Pokémon non valido.',400);
+        }else{
+            if(isset($a['attribute']))throw new DomainException('Attributo non previsto.',400);
+            $skill=$type==='ACCESS'?null:($a['skill']??($type==='REPAIR'?'crafts':'alert'));
+            if($skill!==null&&!in_array($skill,pokelar_progression_skill_keys(false),true))throw new DomainException('Skill allenatore non valida.',400);
+        }
+        $seen[$type]=true;$out[]=['type'=>$type,'label'=>trim($label),'mode'=>$mode,'limit'=>$limit,'level'=>$level,'pool'=>$pool,'difficulty'=>$difficulty,'itemId'=>$item,'quantity'=>$qty,'subject'=>$subject,...($skill!==null?['skill'=>$skill]:[]),...($attribute!==null?['attribute'=>$attribute]:[]),...($puzzles?['puzzles'=>$puzzles]:[])];
     }return $out;
 }
 function pokelar_entity_interaction_category(string $category,string $type):bool{
@@ -60,7 +72,8 @@ function pokelar_entity_interaction_level(PDO $pdo,array $ctx,array $a):bool{
     $tid=(int)$ctx['trainerId'];$scope=$ctx['campaignId'];
     if(!pokelar_device_powered($pdo,$tid,$scope))return false;
     $level=pokelar_entity_module_level($pdo,$tid,$scope,$a['type']);
-    return $level >= $a['level'];
+    return $level >= $a['level']&&($a['type']!=='PORYGON'||!isset($a['rollPokemonId'])||
+        in_array($a['rollPokemonId'],pokelar_entity_hosted_porygon_ids($pdo,$tid,$scope),true));
 }
 function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
     if(!pokelar_entity_operations_ready($pdo))return [];
@@ -70,8 +83,14 @@ function pokelar_entity_visible_actions(PDO $pdo,array $ctx,array $e):array{
         try{$a=pokelar_machine_interaction($pdo,$scope,$e,$a);}catch(DomainException){continue;}
         $public=array_intersect_key($a,array_flip(['type','label','mode','subject','quantity']));
         if($a['mode']==='test'){
-            $public+=pokelar_entity_test_roll($pdo,$a,$tid,$scope,$sheet);
-            if($public['pool']<1)continue;
+            if($a['type']==='PORYGON'){
+                $options=pokelar_entity_porygon_rolls($pdo,$a,$tid,$scope);
+                if(!$options)continue;
+                $public+=['pool'=>$options[0]['pool'],'formula'=>$options[0]['formula'],'pokemonOptions'=>$options];
+            }else{
+                $public+=pokelar_entity_test_roll($pdo,$a,$tid,$scope,$sheet);
+                if($public['pool']<1)continue;
+            }
         }
         if($e['category']==='terminal')$public['subject']='trainer';
         if($a['itemId']!==null){
@@ -215,17 +234,27 @@ function pokelar_entity_operation(PDO $pdo,array $ctx,array $b=[],bool $write=fa
         }elseif($stock!==null)throw new DomainException('Componente non richiesto.',400);
         $result=$terminalResult??($a['mode']==='minigame'?null:pokelar_machine_prepare_operation($pdo,$scope,$e,$a,$b));
         if($a['mode']==='minigame'&&($result===null||($result['credentialAccepted']??false))){$a['puzzleRun']=pokelar_puzzle_begin($a,pokelar_puzzle_last_steps($pdo,$scope,$tid,$id,$type,$a['puzzles']));$result=null;}
-        if($a['mode']==='test')$a['pool']=pokelar_entity_test_roll($pdo,$a,$tid,$scope)['pool'];
         if(isset($b['roll'])&&$a['mode']!=='test')throw new DomainException('Prova non prevista.',400);
         if($a['mode']==='test'){
-            // Recompute the trainer pool on submission. Use existing test rules
-            // and server dice; client cannot submit a second roll or score.
-            $input=pokelar_master_roll_input(['requestId'=>$key,'label'=>$a['label'],'mode'=>'test','base'=>$a['pool'],'modifier'=>0,'difficulty'=>$a['difficulty']]);
+            // Recompute from the live authorized sheet, not a client-supplied pool.
             $raw=$b['roll']??null;$push=is_array($raw)?($raw['pushFate']??false):false;
             if(!is_bool($push))throw new DomainException('Pushing Fate non valido.',400);
+            $rollPokemon=$pokemon;$details=[];
+            if($a['type']==='PORYGON'){
+                $selected=is_array($raw)?($raw['pokemonId']??null):null;
+                if($selected!==null&&(!is_int($selected)||$selected<1))throw new DomainException('Pokémon non valido.',400);
+                $options=pokelar_entity_porygon_rolls($pdo,$a,$tid,$scope);
+                $details=$selected===null?($options[0]??null):(array_column($options,null,'pokemonId')[$selected]??null);
+                if(!$details)throw new DomainException('Porygon non disponibile per questa prova.',403);
+                $rollPokemon=$a['rollPokemonId']=$details['pokemonId'];
+                $a['pool']=$details['pool'];
+                if(is_array($raw))unset($raw['pokemonId']);
+            }else $a['pool']=pokelar_entity_test_roll($pdo,$a,$tid,$scope)['pool'];
+            $input=pokelar_master_roll_input(['requestId'=>$key,'label'=>$a['label'],'mode'=>'test','base'=>$a['pool'],'modifier'=>0,'difficulty'=>$a['difficulty']]);
             if(is_array($raw))unset($raw['pushFate']);
-            $will=pokelar_activity_push_fate($pdo,['key'=>'activity','trainerId'=>$tid,'sourceId'=>$pokemon??$tid,'pokemonId'=>$pokemon],$push,$a['pool'],$scope);
-            $result=pokelar_activity_fate_roll(pokelar_entity_module_roll($input,$raw),$will);
+            $rolled=pokelar_entity_module_roll($input,$raw);
+            $will=pokelar_activity_push_fate($pdo,['key'=>'activity','trainerId'=>$tid,'sourceId'=>$rollPokemon??$tid,'pokemonId'=>$rollPokemon],$push,$a['pool'],$scope);
+            $result=pokelar_activity_fate_roll($rolled,$will)+$details;
             if($will)$result['outcome']=$result['successes']>=$a['difficulty']?'success':($a['difficulty']-$result['successes']>=3?'critical_failure':'failure');
         }
         $pdo->prepare('INSERT INTO entity_operations(campaign_id,entity_id,trainer_id,requester_user_id,context_revision,request_key,payload_hash,interaction_type,entity_revision,presence_json,config_json,inventory_id,inventory_hash,reserved_quantity,result_json,open_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$scope,$id,$tid,$ctx['userId'],$actor['revision'],$key,$hash,$type,$e['revision'],pokelar_entity_json($presence),pokelar_entity_json($a),$stock,$stockHash,$a['quantity'],$result===null?null:pokelar_entity_json($result),$open]);
@@ -345,9 +374,38 @@ function pokelar_entity_skill_roll(array $trainer,array $rows,string $key):array
     return ['pool'=>$pool,'formula'=>$formula,'skill'=>$key];
 }
 
+function pokelar_entity_pokemon_attributes():array{
+    return ['str'=>'Forza','dex'=>'Destrezza','vit'=>'Vitalità','spe'=>'Speciale','ins'=>'Intuito',
+        'tough'=>'Grinta','cool'=>'Classe','beauty'=>'Bellezza','cute'=>'Grazia','clever'=>'Acume'];
+}
+function pokelar_entity_porygon_rolls(PDO $pdo,array $a,int $trainer,string $scope):array{
+    $attribute=$a['attribute']??'ins';$skill=$a['skill']??'alert';
+    $out=[];
+    foreach(pokelar_entity_hosted_porygon_ids($pdo,$trainer,$scope) as $id){
+        $row=pokelar_entity_op_query($pdo,'SELECT * FROM trainer_pokemon WHERE id=? AND trainer_id=? AND campaign_id=? AND is_reserve=0',[$id,$trainer,$scope])[0]??null;
+        if(!$row)continue;
+        $species=pokelar_progression_species($pdo,isset($row['species_id'])?(int)$row['species_id']:null);
+        $projected=pokelar_campaign_project($pdo,$row,true);
+        $traits=pokelar_pokemon_traits($projected,$species);
+        $stats=$traits['attributes']+$traits['social'];
+        if(!isset($stats[$attribute]))continue;
+        $rank=pokelar_rank_index($row['rank_label']);
+        $pool=pokelar_training_pool($traits,$rank,$attribute,$skill,true);
+        if($pool<1||$pool>50)continue;
+        $bonus=$rank!==null&&$rank>=6?2:0;
+        $formula=pokelar_entity_pokemon_attributes()[$attribute].' '.$stats[$attribute].' + '.POKELAR_SKILLS[$skill][0].' '.($traits['skills'][$skill]??0).($bonus?' + grado '.$bonus:'').' = '.$pool.'d6';
+        $out[]=['pokemonId'=>$id,'pokemonName'=>($row['nickname']?:$row['name']),'attribute'=>$attribute,'skill'=>$skill,'pool'=>$pool,'formula'=>$formula];
+    }
+    return $out;
+}
 function pokelar_entity_test_roll(PDO $pdo,array $a,int $trainer,string $scope,?array &$sheet=null):array
 {
-    if(in_array($a['type'],['ACCESS','PORYGON'],true))return ['pool'=>$a['pool']];
+    if($a['type']==='ACCESS')return ['pool'=>$a['pool']];
+    if($a['type']==='PORYGON'){
+        $options=pokelar_entity_porygon_rolls($pdo,$a,$trainer,$scope);
+        if(!$options)throw new DomainException('Porygon non disponibile per questa prova.',403);
+        return $options[0];
+    }
     if($sheet===null){
         $row=pokelar_entity_op_query($pdo,'SELECT * FROM trainers WHERE id=? AND campaign_id=?',[$trainer,$scope])[0]??null;
         if(!$row)throw new DomainException('Allenatore non disponibile.',403);
