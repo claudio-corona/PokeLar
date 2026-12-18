@@ -285,7 +285,7 @@ def run(tmp,stack):
         sp.run([php,str(ROOT/'tests/device_foundation_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/entity_foundation_db.php'),str(sock),db],env=env,check=True)
         sp.run([php,str(ROOT/'tests/entity_operations_db.php'),str(sock),db],env=env,check=True)
-        results=[sp.run([php,str(ROOT/'tests'/name),str(sock),db],env=env,check=False) for name in ('entity_terminals_db.php','distribution_foundation_db.php')]
+        results=[sp.run([php,str(ROOT/'tests'/name),str(sock),db],env=env,check=False) for name in ('entity_terminals_db.php','entity_porygon_db.php','distribution_foundation_db.php')]
         for result in results: result.check_returncode()
     sp.run([php,str(ROOT/'tests/entity_machinery.php')],env=env,check=True)
     sp.run([php,str(ROOT/'tests/entity_puzzles.php')],env=env,check=True)
