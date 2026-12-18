@@ -24,7 +24,7 @@ for(const [table,params] of rows){
   }
   const sql='INSERT INTO '+table+' VALUES ('+params.map(()=>'?').join(',')+')';
   db.prepare(sql).run(...params);
-  if(['resources','audio_files','archive_files'].includes(table))objects.add(params.at(-2));
+  if(['resources','audio_files','archive_files','scene_map_assets'].includes(table))objects.add(params.at(-2));
   if(table==='notes'&&hash(params[3])!==params[4])throw Error('Versione NOTE incoerente');
   commands.push({sql,params});
 }
@@ -75,6 +75,12 @@ if(appendMedia){
       throw Error('Riferimento ARCHIVE non più valido');
     grants.push(file);
   }
+  for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_map_assets '))){
+    const [campaign,asset]=file.params;
+    if(!(await query('SELECT 1 FROM scene_maps WHERE campaign=? AND asset=? LIMIT 1',[campaign,asset])).length)
+      throw Error('Riferimento planimetria non più valido');
+    grants.push(file);
+  }
   objects.clear();
   commands.length=0;
   for(const grant of grants){objects.add(grant.params.at(-2));commands.push(grant);}
@@ -93,6 +99,9 @@ if(extension){
   commands.length=0;
   commands.push(...subset);
   objects.clear();
+  for(const command of subset){
+    if(command.sql.startsWith('INSERT INTO scene_map_assets '))objects.add(command.params.at(-2));
+  }
 }
 const importing=appendMedia?[]:extension?pending.flatMap(name=>groups[name]):audioOnly?['audio_files']:tables;
 if(audioOnly)for(const {params:[campaign,track]} of commands){

@@ -1,0 +1,87 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'||!isset($db))exit;
+foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')") as $campaign){
+    $scope=$campaign['id'];
+    $players=[];
+    foreach(pokelar_cam_http_locations($db,['campaignId'=>$scope,'role'=>'trainer']) as $row){
+        // Location images require the live projection and a separate authorization check.
+        $row['map_image_url']=$row['camera_image_url']=null;
+        $players[$row['id']]=$row;
+    }
+    foreach(pokelar_cam_http_locations($db,['campaignId'=>$scope,'role'=>'master'],true) as $row){
+        $row['map_image_url']=$row['camera_image_url']=null;
+        $scene=$db->prepare('SELECT public_name,discovery_blocked,parent_id FROM locations WHERE campaign_id=? AND id=?');
+        if(pokelar_col_exists($db,'locations','discovery_blocked')){
+            $scene->execute([$scope,$row['id']]);
+            $row+=$scene->fetch()?:[];
+        }
+        row('location_directory',[$scope,$row['id'],$row['sort_order'],
+            json_encode($row,JSON_THROW_ON_ERROR),
+            isset($players[$row['id']])?json_encode($players[$row['id']],JSON_THROW_ON_ERROR):null]);
+    }
+    if(!pokelar_table_exists($db,'location_runtime'))continue;
+    $ready=$db->prepare('SELECT 1 FROM location_runtime WHERE campaign_id=?');
+    $ready->execute([$scope]);
+    if(!$ready->fetchColumn())continue;
+    $positions=$db->prepare("SELECT p.trainer_id,p.location_id,p.revision,p.movement_mode_override
+        FROM location_positions p JOIN trainers t ON t.campaign_id=p.campaign_id AND t.id=p.trainer_id
+        WHERE p.campaign_id=? AND t.trainer_type='PG' AND t.is_archived=0");
+    $positions->execute([$scope]);
+    foreach($positions as $p)row('scene_positions',[$scope,$p['trainer_id'],$p['location_id'],$p['revision'],$p['movement_mode_override']]);
+    $access=$db->prepare("SELECT a.viewer_trainer_id,a.location_id,
+         l.is_published=1 AND coalesce(a.discovery_blocked_override,l.discovery_blocked)=0
+         AND coalesce(a.visibility,IF(l.is_secret=0,'identified','hidden'))='identified' allowed
+         FROM location_visibility a JOIN locations l ON l.campaign_id=a.campaign_id AND l.id=a.location_id
+         JOIN trainers t ON t.campaign_id=a.campaign_id AND t.id=a.viewer_trainer_id
+         WHERE a.campaign_id=? AND t.trainer_type='PG' AND t.is_archived=0");
+    $access->execute([$scope]);
+    foreach($access as $entry)row('scene_location_acl',[$scope,$entry['viewer_trainer_id'],$entry['location_id'],$entry['allowed']]);
+    $ctx=['campaignId'=>$scope,'role'=>'master'];
+    $maps=$db->prepare('SELECT id,location_id,name,asset_id,width_px,height_px,default_visible,initial_visibility,sort_order
+        FROM location_maps WHERE campaign_id=? ORDER BY sort_order,id');
+    $maps->execute([$scope]);
+    $assets=[];
+    foreach($maps as $map){
+        row('scene_maps',[$scope,$map['id'],$map['location_id'],$map['asset_id'],json_encode($map,JSON_THROW_ON_ERROR)]);
+        if($map['asset_id']!==null)$assets[(int)$map['asset_id']]=true;
+    }
+    if(!$noFiles){
+        $archiveAlias=$db->prepare('SELECT 1 FROM archive_documents WHERE BINARY storage_path=? LIMIT 1');
+        foreach(array_keys($assets) as $id){
+            $asset=pokelar_cam_http_media($db,$ctx,$id);
+            if(!$asset||!in_array($asset['mime_type'],['image/png','image/jpeg','image/webp'],true))continue;
+            $archiveAlias->execute([$asset['storage_path']]);
+            if($archiveAlias->fetchColumn()!==false)continue;
+            $path=pokelar_resolve_safe_upload_path($cfg,$asset['storage_path']);
+            $base=realpath($cfg['UPLOADS_DIR']);
+            if(!$path||!$base||substr($path,strlen($base)+1)!==$asset['storage_path'])continue;
+            $size=filesize($path);
+            if(!$size||$size>5*1024*1024)continue;
+            $bytes=file_get_contents($path,false,null,0,5*1024*1024+1);
+            if($bytes!==false&&strlen($bytes)===$size)
+                row('scene_map_assets',[$scope,$id,blob($bytes),$asset['mime_type']]);
+        }
+    }
+    $master=[];
+    $runtime=$db->prepare('SELECT revision,default_movement_mode FROM location_runtime WHERE campaign_id=?');
+    $runtime->execute([$scope]);
+    $state=$runtime->fetch();
+    $master['revision']=(int)$state['revision'];
+    $master['mode']=$state['default_movement_mode'];
+    foreach([
+        'areas'=>['location_map_areas','id,map_id,location_id,polygon_json,default_visible,discovery_blocked'],
+        'positions'=>['location_positions','id,public_key,trainer_id,pokemon_id,location_id,map_id,x,y,pokemon_mode,default_visibility,anonymous_kind,movement_mode_override,revision'],
+        'pois'=>['location_pois','id,location_id,map_id,x,y,name,poi_type,icon_key,description,master_notes,state_label,default_visible'],
+        'links'=>['location_links','*'],
+        'visibility'=>['location_visibility','*'],
+    ] as $key=>[$table,$cols]){
+        $q=$db->prepare("SELECT $cols FROM $table WHERE campaign_id=? ORDER BY id");
+        $q->execute([$scope]);$master[$key]=$q->fetchAll(PDO::FETCH_ASSOC);
+    }
+    $trainers=$db->prepare('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id');
+    $trainers->execute([$scope]);$master['trainers']=$trainers->fetchAll(PDO::FETCH_ASSOC);
+    $pokemon=$db->prepare('SELECT p.id,p.trainer_id,p.name FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id');
+    $pokemon->execute([$scope]);$master['pokemon']=$pokemon->fetchAll(PDO::FETCH_ASSOC);
+    row('scene_master_state',[$scope,json_encode($master,JSON_THROW_ON_ERROR)]);
+}

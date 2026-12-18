@@ -10,6 +10,7 @@ export const groups={
   vitalsTraits:['vital_traits'],
   happiness:['pokemon_happiness_baseline'],
   itemProgression:['item_progression'],
+  locationDirectory:['location_directory','scene_positions','scene_location_acl','scene_maps','scene_map_assets','scene_master_state'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };

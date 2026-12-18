@@ -1,3 +1,4 @@
+import {locationDirectory,masterMapAsset,masterScene,playerLocation} from './locations.ts';
 import {confirmRest} from './item-effects.ts';
 import {battery,pokemonCenter,collectiveMeal,advanceClock,cancelCampaignEffects} from './battery.ts';
 import {saveTarget,readTarget} from './target.ts';
@@ -77,6 +78,11 @@ async function api(env:Env,req:Request,path:string,ctx:ExecutionContext){
   const notifyInventory=(tags:string[])=>{
     ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
   };
+  if(path==='/locations/published'||path==='/admin/locations')return ok(await locationDirectory(db,m,path,req));
+  if(path==='/locations/me')return ok(await playerLocation(db,m,req));
+  if(path==='/admin/location-live')return ok(await masterScene(db,m,req));
+  const mapAsset=get&&/^\/media\/asset\/([1-9]\d{0,14})$/.exec(path);
+  if(mapAsset){const image=await masterMapAsset(db,env.MEDIA,m,Number(mapAsset[1]));if(image)return image;}
   if(path==='/items/use')return ok(await useItem(db,m,account.id,req,notifyInventory));
   if(path==='/admin/campaign/center')return ok(await pokemonCenter(db,m,req,notifyInventory));
   if(path==='/admin/campaign/feed')return ok(await collectiveMeal(db,m,req,notifyInventory));
