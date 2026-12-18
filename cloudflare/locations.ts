@@ -69,19 +69,36 @@ export async function masterMapAsset(db:D1Database,bucket:R2Bucket,member:Member
     'x-content-type-options':'nosniff'}});
 }
 
-type SceneMapRow={id:number;name:string;width:number;height:number;object_key:string;rendered_for_scene:number;coverage:string;mask_areas:string;x:number|null;y:number|null;revision:number;location:number};
+type SceneMapRow={current:number;id:number;name:string;width:number;height:number;object_key:string;rendered_for_scene:number;coverage:string;mask_areas:string;x:number|null;y:number|null;revision:number;location:number};
 
 const roomAllowed=(directory:string,acl:string)=>`
   CAST(json_extract(${directory}.master_view,'$.is_published') AS INTEGER)=1
   AND coalesce(${acl}.allowed,CAST(json_extract(${directory}.master_view,'$.is_secret') AS INTEGER)=0
     AND CAST(json_extract(${directory}.master_view,'$.discovery_blocked') AS INTEGER)=0)=1`;
 
-async function currentPlayerMap(db:D1Database,member:Member){
-  if(member.role!=='trainer'||!member.trainerId)return null;
-  // Only fully visible physical maps are exposed in Explorer until masked variants can be rendered.
-  return db.prepare(`SELECT m.map id,m.data->>'$.name' name,CAST(m.data->>'$.width_px' AS INTEGER) width,
-    CAST(m.data->>'$.height_px' AS INTEGER) height,media.object_key,p.revision,p.location,
-    CAST(pos.value->>'$.x' AS REAL) x,CAST(pos.value->>'$.y' AS REAL) y,
+async function playerMaps(db:D1Database,member:Member,history=false){
+  if(member.role!=='trainer'||!member.trainerId)return [];
+  const {results}=await db.prepare(`WITH viewer AS (
+    SELECT ? campaign,CAST(? AS INTEGER) trainer
+  ), physical AS (
+    SELECT p.campaign,p.trainer,p.location,p.revision,1 current,
+      CAST(pos.value->>'$.map_id' AS INTEGER) map,CAST(pos.value->>'$.x' AS REAL) x,CAST(pos.value->>'$.y' AS REAL) y
+    FROM viewer v JOIN scene_positions p USING(campaign,trainer) JOIN scene_master_state s USING(campaign)
+    JOIN json_each(s.data,'$.positions') pos ON CAST(pos.value->>'$.trainer_id' AS INTEGER)=p.trainer
+      AND CAST(pos.value->>'$.location_id' AS INTEGER)=p.location AND CAST(pos.value->>'$.revision' AS INTEGER)=p.revision
+  ), candidates AS (
+    SELECT * FROM physical
+    ${history?`UNION ALL
+    SELECT v.campaign,v.trainer,m.location,0,0,m.map,NULL,NULL
+    FROM viewer v JOIN scene_master_state s USING(campaign)
+    JOIN json_each(s.data,'$.visibility') visited
+      ON CAST(visited.value->>'$.viewer_trainer_id' AS INTEGER)=v.trainer
+      AND CAST(visited.value->>'$.map_visited' AS INTEGER)=1
+    JOIN scene_maps m ON m.campaign=v.campaign AND m.map=CAST(visited.value->>'$.map_id' AS INTEGER)
+    WHERE NOT EXISTS(SELECT 1 FROM physical p WHERE p.map=m.map)`:''}
+  )
+  SELECT m.map id,m.data->>'$.name' name,CAST(m.data->>'$.width_px' AS INTEGER) width,
+    CAST(m.data->>'$.height_px' AS INTEGER) height,media.object_key,p.revision,p.location,p.current,p.x,p.y,
     CASE WHEN m.data->>'$.initial_visibility'='full' AND NOT EXISTS(
       SELECT 1 FROM json_each(s.data,'$.areas') g
       WHERE CAST(g.value->>'$.map_id' AS INTEGER)=m.map AND NOT EXISTS(
@@ -107,19 +124,23 @@ async function currentPlayerMap(db:D1Database,member:Member){
           AND coalesce(va.value->>'$.visibility'='identified',CAST(g.value->>'$.default_visible' AS INTEGER)=1)=1)
         THEN 1 ELSE 0 END))
       FROM json_each(s.data,'$.areas') g WHERE CAST(g.value->>'$.map_id' AS INTEGER)=m.map) mask_areas
-  FROM scene_positions p JOIN location_directory d USING(campaign,location)
+  FROM candidates p JOIN location_directory d USING(campaign,location)
   LEFT JOIN scene_location_acl a USING(campaign,trainer,location)
   JOIN scene_master_state s USING(campaign)
-  JOIN json_each(s.data,'$.positions') pos ON CAST(pos.value->>'$.trainer_id' AS INTEGER)=p.trainer
-    AND CAST(pos.value->>'$.location_id' AS INTEGER)=p.location AND CAST(pos.value->>'$.revision' AS INTEGER)=p.revision
-  JOIN scene_maps m ON m.campaign=p.campaign AND m.location=p.location AND m.map=CAST(pos.value->>'$.map_id' AS INTEGER)
+  JOIN scene_maps m ON m.campaign=p.campaign AND m.location=p.location AND m.map=p.map
   JOIN scene_player_maps media ON media.campaign=m.campaign AND media.map=m.map
   LEFT JOIN json_each(s.data,'$.visibility') vis ON CAST(vis.value->>'$.viewer_trainer_id' AS INTEGER)=p.trainer
     AND CAST(vis.value->>'$.map_id' AS INTEGER)=m.map
-  WHERE p.campaign=? AND p.trainer=? AND ${roomAllowed('d','a')}
+  WHERE ${roomAllowed('d','a')}
     AND coalesce(vis.value->>'$.visibility'='identified',CAST(m.data->>'$.default_visible' AS INTEGER)=1)=1
-    AND CAST(m.data->>'$.width_px' AS INTEGER)>0 AND CAST(m.data->>'$.height_px' AS INTEGER)>0`)
-    .bind(member.campaignId,member.trainerId).first<SceneMapRow>();
+    AND CAST(m.data->>'$.width_px' AS INTEGER)>0 AND CAST(m.data->>'$.height_px' AS INTEGER)>0
+    ORDER BY p.current DESC,CAST(m.data->>'$.sort_order' AS INTEGER),m.map`)
+    .bind(member.campaignId,member.trainerId).all<SceneMapRow>();
+  return results;
+}
+
+async function currentPlayerMap(db:D1Database,member:Member){
+  return (await playerMaps(db,member))[0]??null;
 }
 
 async function mapEquipped(db:D1Database,member:Member){
@@ -146,7 +167,7 @@ function scenePlan(map:SceneMapRow):{full:boolean;areas:MaskArea[]}|null{
 
 const publicMap=(map:SceneMapRow)=>({id:map.id,name:map.name,width:map.width,height:map.height});
 const mapVersion=(member:Member,map:SceneMapRow,scope:string)=>hash(JSON.stringify([
-  member.campaignId,member.trainerId,member.revision,scope,map.id,map.object_key,scope==='scene'?[map.coverage,map.mask_areas]:null
+  member.campaignId,member.trainerId,member.revision,scope,map.id,map.object_key,scope==='MAP-current'?null:[map.coverage,map.mask_areas]
 ]));
 
 export async function playerMapRoute(db:D1Database,bucket:R2Bucket,member:Member,path:string,request:Request){
@@ -158,15 +179,17 @@ export async function playerMapRoute(db:D1Database,bucket:R2Bucket,member:Member
     if(path==='/locations/map-history')return Response.json({ok:true,equipped:false,maps:[]});
     fail(404,'MAP_NOT_AVAILABLE');
   }
-  const map=await currentPlayerMap(db,member);
+  const maps=history?(await playerMaps(db,member,true)).filter(map=>map.current||scenePlan(map)):[];
   if(history&&path==='/locations/map-history')
-    return Response.json({ok:true,equipped:true,maps:map?[{...publicMap(map),current:true}]:[]});
+    return Response.json({ok:true,equipped:true,maps:maps.map(map=>({...publicMap(map),current:!!map.current}))});
+  const map=history?maps.find(entry=>String(entry.id)===path.split('/')[3]):await currentPlayerMap(db,member);
   if(!map)fail(404,'MAP_NOT_AVAILABLE');
-  const plan=history?null:scenePlan(map);
-  if(!history&&!plan)fail(404,'MAP_NOT_AVAILABLE');
+  const fullModuleView=history&&map.current===1;
+  const plan=fullModuleView?null:scenePlan(map);
+  if(!fullModuleView&&!plan)fail(404,'MAP_NOT_AVAILABLE');
   const prefix=history?'/locations/map-history/'+map.id:'/locations/me';
-  const version=await mapVersion(member,map,history?'MAP':'scene');
-  if(history&&path===prefix)return Response.json({ok:true,map:{...publicMap(map),current:true,imageUrl:'/api'+prefix+'/image/'+version}});
+  const version=await mapVersion(member,map,fullModuleView?'MAP-current':history?'MAP-history':'scene');
+  if(history&&path===prefix)return Response.json({ok:true,map:{...publicMap(map),current:!!map.current,imageUrl:'/api'+prefix+'/image/'+version}});
   if(path!==prefix+'/image/'+version)fail(404,'MAP_NOT_AVAILABLE');
   const object=await bucket.get(map.object_key);
   if(!object)fail(404,'MAP_NOT_AVAILABLE');

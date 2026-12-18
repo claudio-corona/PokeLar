@@ -177,6 +177,21 @@ assert.deepEqual((await (await call('2','locations/map-history')).json()).maps,[
 sql.exec(`UPDATE roster SET state=json_insert(state,'$.modules[#]',json('{"moduleId":"MAP","enabled":true,"level":1,"equippedSlot":1}'))
   WHERE trainer=2`);
 assert.equal((await (await call('2','locations/map-history')).json()).maps[0].id,1);
+sql.prepare("INSERT INTO scene_maps VALUES ('master',2,1,11,?)").run(JSON.stringify({
+  name:'Mappa visitata',width_px:8,height_px:8,initial_visibility:'full',default_visible:1
+}));
+sql.exec("INSERT INTO scene_player_maps VALUES ('master',2,'visited-test','image/png')");
+const visit={viewer_trainer_id:2,map_id:2,map_visited:1,visibility:'identified'};
+const setVisit=visibility=>sql.prepare("UPDATE scene_master_state SET data=? WHERE campaign='master'")
+  .run(JSON.stringify({positions:[position],visibility:[{...visit,visibility}],areas:[]}));
+setVisit('identified');
+const history=(await (await call('2','locations/map-history')).json()).maps;
+assert.deepEqual(history.map(map=>[map.id,map.current]),[[1,true],[2,false]]);
+const past=await (await call('2','locations/map-history/2')).json();
+const pastImage=past.map.imageUrl.replace('/api/','');
+assert.equal((await call('2',pastImage)).status,200);
+setVisit('hidden');
+assert.equal((await call('2',pastImage)).status,404);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
