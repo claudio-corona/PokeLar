@@ -137,6 +137,32 @@ function audio_project(array $s,int $now,?int $tid,?int $location,array $base,ar
     return $out;
 }
 
+// Folders are library metadata only: track IDs, binary parts and playback stay unchanged.
+function audio_validate_folders(array $state):void {
+    $folders=$state['folders']??[];
+    audio_check(is_array($folders)&&count($folders)<=1000,'Troppe cartelle o configurazione non valida.');
+    foreach($folders as $id=>$folder){
+        audio_check(preg_match('/^[a-f0-9]{32}$/D',(string)$id)&&is_array($folder));
+        $name=$folder['name']??null;
+        $parent=$folder['parent']??null;
+        audio_check(is_string($name)&&trim($name)!==''&&strlen($name)<=400,'Nome cartella non valido.');
+        audio_check(is_string($parent)&&($parent===''||isset($folders[$parent])),'Cartella superiore non valida.');
+    }
+    foreach($folders as $id=>$folder){
+        $seen=[$id=>true];
+        $parent=$folder['parent'];
+        while($parent!==''){
+            audio_check(!isset($seen[$parent]),'La cartella non può contenere se stessa.');
+            $seen[$parent]=true;
+            $parent=$folders[$parent]['parent'];
+        }
+    }
+    foreach($state['tracks'] as $track){
+        $folder=$track['folderId']??'';
+        audio_check(is_string($folder)&&($folder===''||isset($folders[$folder])),'La cartella della traccia non esiste.');
+    }
+}
+
 function audio_request(PDO $db,array $ctx,string $op,array $body):array {
     if(!pokelar_table_exists($db,'campaign_audio')||!pokelar_table_exists($db,'campaign_audio_parts')||!pokelar_table_exists($db,'campaign_audio_clocks'))return ['ready'=>false];
     $scope=$ctx['campaignId'];
@@ -178,6 +204,7 @@ function audio_request(PDO $db,array $ctx,string $op,array $body):array {
             if(isset($tracks[$id]))audio_check($t['duration']===$tracks[$id]['duration']&&$t['parts']===$tracks[$id]['parts']);
             else audio_check((int)audio_rows($db,'SELECT COUNT(*) AS n FROM campaign_audio_parts WHERE campaign_id=? AND track=?',[$scope,$id])[0]['n']===($t['parts']??0)&&$t['parts']>0);
         }
+        audio_validate_folders($next);
         foreach($next['lists'] as $l){
             audio_check(is_array($l['items']??null)&&array_is_list($l['items'])&&count($l['items'])<=500);
             foreach($l['items'] as $id)audio_check(is_string($id)&&isset($next['tracks'][$id]));

@@ -37,6 +37,33 @@ export async function playCue(s:State,cue:Source,now:number):Promise<Playing|und
     total,next:elapsed-offset+track.duration,previous:(elapsed-offset+total-durations[(i+ids.length-1)%ids.length])%total};
 }
 
+function validateFolders(state:State){
+  const folders=state.folders===undefined||
+    (Array.isArray(state.folders)&&state.folders.length===0)?{}:state.folders;
+  if(!folders||typeof folders!=='object'||Array.isArray(folders)||Object.keys(folders).length>1000)
+    fail(400,'INVALID_AUDIO_FOLDERS');
+  const contains=(id:string)=>validId.test(id)&&Object.hasOwn(folders,id);
+  const bytes=new TextEncoder();
+  for(const [id,folder] of Object.entries(folders)){
+    if(!validId.test(id)||!folder||typeof folder.name!=='string'||!folder.name.trim()||
+      bytes.encode(folder.name).length>400||typeof folder.parent!=='string'||
+      (folder.parent!==''&&!contains(folder.parent)))fail(400,'INVALID_AUDIO_FOLDER');
+  }
+  const validated=new Set<string>();
+  for(const id of Object.keys(folders)){
+    const path=new Set<string>();
+    for(let current=id;current&&!validated.has(current);current=folders[current].parent){
+      if(path.has(current))fail(400,'AUDIO_FOLDER_CYCLE');
+      path.add(current);
+    }
+    for(const entry of path)validated.add(entry);
+  }
+  for(const track of Object.values(state.tracks)){
+    const id=track.folderId===undefined?'':track.folderId;
+    if(typeof id!=='string'||id!==''&&!contains(id))fail(400,'INVALID_AUDIO_TRACK_FOLDER');
+  }
+}
+
 function validate(state:State,old:State){
   if(!state||!['manual','place'].includes(state.mode)||JSON.stringify(state).length>1500000)fail(400,'INVALID_AUDIO');
   for(const name of ['tracks','lists','pads','channels','places','mix','levels','battles'] as const){
@@ -60,6 +87,7 @@ function validate(state:State,old:State){
       !Number.isInteger(t.parts)||t.parts<1||t.parts>128||
       (prior&&(prior.duration!==t.duration||prior.parts!==t.parts)))fail(400,'INVALID_TRACK');
   }
+  validateFolders(state);
   for(const list of Object.values(state.lists))
     if(!Array.isArray(list.items)||list.items.length>500||list.items.some(id=>!validId.test(id)||!state.tracks[id]))fail(400,'INVALID_PLAYLIST');
   for(const [channel,cue] of Object.entries(state.channels)){

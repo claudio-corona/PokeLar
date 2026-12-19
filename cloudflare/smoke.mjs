@@ -273,6 +273,18 @@ const doorRequest=await (await call('2','locations/actions','POST',
 assert.equal(doorRequest.status,'pending');
 sql.exec("UPDATE scene_master_state SET data=json_set(data,'$.entities[0].state.opening','closed') WHERE campaign='master'");
 assert.equal((await (await call('1','admin/location-live/requests/'+doorRequest.requestId,'PATCH',{decision:'approve'})).json()).status,'cancelled');
+const audioFolder='a'.repeat(32);
+const audioTrack='b'.repeat(32);
+sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
+const audioBoard={mode:'manual',tracks:{[audioTrack]:{name:'Traccia',duration:100,parts:1,folderId:audioFolder}},
+  folders:{[audioFolder]:{name:'Sessione',parent:''}},lists:{},pads:{},channels:{},places:{},mix:{},levels:{},battles:{}};
+const saveAudio=(state,revision)=>call('1','audio/save','POST',{revision,state});
+assert.equal((await saveAudio(audioBoard,0)).status,200);
+assert.deepEqual((await (await call('1','audio/state')).json()).state.folders,audioBoard.folders);
+const cycle={...audioBoard,folders:{[audioFolder]:{name:'Sessione',parent:audioFolder}}};
+assert.equal((await saveAudio(cycle,1)).status,400);
+assert.equal((await saveAudio({...audioBoard,folders:{}},1)).status,400);
+assert.equal(Object.hasOwn(await (await call('2','audio/state')).json(),'state'),false);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

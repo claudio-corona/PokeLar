@@ -4,7 +4,7 @@ import {channels,type Channel,type Snapshot,type State,type Playing} from '../..
 export * from '../../services/audioTypes';
 export function normalize(data: Snapshot) {
   const s = data.state;
-  const map = (v: object) => Object.assign({}, v);
+  const map = (v?: object) => Object.assign({}, v);
   return {
     ...data,
     play: data.play || {},
@@ -12,6 +12,7 @@ export function normalize(data: Snapshot) {
       mode: s?.mode || 'manual',
       epoch: s?.epoch || data.now,
       tracks: map(s?.tracks),
+      folders: map(s?.folders),
       lists: map(s?.lists),
       pads: map(s?.pads),
       places: map(s?.places),

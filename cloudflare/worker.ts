@@ -11,7 +11,7 @@ import {rules} from './rules.ts';
 import {archive,upload} from './archive.ts';
 import {modules,dexView} from './dex.ts';
 import {roster} from './roster.ts';
-import {audio} from './audio.ts';
+import {audioRouter} from './audio-router.ts';
 import {fail,hash,type Env,type Member} from './auth.ts';
 import {room,ticket} from './sync.ts';
 import {radio} from './com.ts';
@@ -106,7 +106,6 @@ async function existingRoutes(env:Env,req:Request,path:string,ctx:ExecutionConte
     });
     return ok(result,req.method==='POST'&&path.endsWith('/messages')?201:200);
   }
-  if(path.startsWith('/audio/'))return audio(env,req,m,path,ctx);
   const scan=path==="/dex/scan"&&req.method==="POST"&&m.role==="trainer";
   if(path==='/admin/dex-target'){
     if(m.role!=='master')fail(403,'MASTER_ONLY');
@@ -147,6 +146,7 @@ async function existingRoutes(env:Env,req:Request,path:string,ctx:ExecutionConte
 
 const api=createApi();
 api.route('/',locationsRouter);
+api.route('/',audioRouter);
 api.all('*',c=>existingRoutes(c.env,c.req.raw,c.req.path,c.executionCtx,c.get('member'),c.get('session')));
 
 export default {

@@ -1,7 +1,9 @@
 export const channels = ['music', 'ambient', 'fx'] as const;
 export type Channel = (typeof channels)[number];
 export type Routing = { target: string; ids: number[]; place?: number; battle?: number };
+export type Folder = { name: string; parent: string };
 export type Track = {
+  folderId?: string;
   name: string;
   category: string;
   tags: string;
@@ -38,6 +40,7 @@ export type State = {
   mode: string;
   epoch: number;
   tracks: Record<string, Track>;
+  folders: Record<string, Folder>;
   lists: Record<string, List>;
   pads: Record<string, Pad>;
   places: Record<string, Scene>;
