@@ -1,10 +1,16 @@
 # Migrazione di PokéLar su Cloudflare
 
-Stato del codice al commit [`c96493c`](https://github.com/claudio-corona/PokeLar/commit/c96493c) sul branch `cloudflare`. I passaggi per configurare e pubblicare lo staging sono nel [README](README.md).
+Stato del codice sul branch `cloudflare` dopo il primo blocco di routing Hono. I passaggi per configurare e pubblicare lo staging sono nel [README](README.md).
 
 ## Obiettivo
 
 Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript gestisce le API, D1 conserva lo stato autorevole, Durable Objects distribuisce le notifiche mirate e R2 conserva i file privati. Il PHP rimane nel repository come implementazione di partenza e per l'esportatore offline da MariaDB. Il Worker gira senza PHP e senza delegare richieste a Cloudways.
+
+## Hono e allineamento con main
+
+- Hono gestisce il routing delle API. Il middleware condiviso risolve sessione e campagna, verifica la revisione del contesto e blocca le scritture sulle campagne archiviate. Luoghi è il primo router separato. Gli altri gruppi di API usano ancora la funzione di dispatch esistente dietro lo stesso middleware.
+- Da `main` sono stati allineati la navigazione del Pokédex personale, i cataloghi negli slot posteriori, le etichette delle schede, il vincolo di trasferimento di ACCESS e le modifiche a terminali ed entità Porygon. Le logiche PHP di questi ultimi servono da riferimento e vanno ancora portate nelle API del Worker.
+- Le cartelle virtuali di Regia Audio (`413fffd`) richiedono l'equivalente D1 prima di abilitare la relativa interfaccia su Cloudflare. I commit relativi al dump MariaDB non sono stati importati.
 
 ## Stato per fase
 

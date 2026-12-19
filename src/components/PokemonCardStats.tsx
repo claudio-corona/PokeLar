@@ -82,7 +82,7 @@ export function PokemonCardStats({ pokemon, currentStats, onLaunchCustomDice, re
         </section>
         <section className="silph-container @container min-w-0">
           <div className="silph-titolo-container flex-wrap gap-1">
-            <h3 className="text-xs font-mono text-amber-400 uppercase font-semibold flex items-center gap-1.5"><Award className="w-3.5 h-3.5 text-amber-400"/> Statistiche sociali (Contest)</h3>
+            <h3 className="text-xs font-mono text-amber-400 uppercase font-semibold flex items-center gap-1.5"><Award className="w-3.5 h-3.5 text-amber-400"/> Statistiche sociali</h3>
             {!readOnly&&onLaunchCustomDice&&<span className="text-[10px] font-mono text-slate-400">Tocca per lanciare dadi</span>}
           </div>
           <div className="grid grid-cols-3 @min-[22rem]:grid-cols-5 gap-1.5 font-mono">

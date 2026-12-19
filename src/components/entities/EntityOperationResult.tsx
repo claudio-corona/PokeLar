@@ -1,7 +1,7 @@
 import {CheckCircle2,AlertCircle,Cpu,Package,Zap} from 'lucide-react';
 import {machineKinds,type MachineryConfig} from './machinery/types';
 
-type Result={outcome?:string;reported?:boolean;requiresMasterReview?:boolean;forced?:boolean;dice?:number[];successes?:number;difficulty?:number;operational?:Record<string,boolean>;circuit?:{total:number;satisfied:number;success:boolean}|null;slots?:string[]};
+type Result={pokemonName?:string;formula?:string;outcome?:string;reported?:boolean;requiresMasterReview?:boolean;forced?:boolean;dice?:number[];successes?:number;difficulty?:number;operational?:Record<string,boolean>;circuit?:{total:number;satisfied:number;success:boolean}|null;slots?:string[]};
 const controlStatus=(type:string,ok:boolean)=>{
  switch(type){
   case 'knob':case 'gauge':case 'stability_meter':return ok?'Nell’intervallo richiesto':'Fuori dall’intervallo richiesto';
@@ -24,6 +24,7 @@ export function EntityOperationResult({result,label,machinery}:{result:Result;la
   <div className={'flex items-start gap-2 rounded-lg border p-3 '+(success?'border-emerald-500/30 bg-emerald-950/20 text-emerald-200':'border-amber-500/30 bg-amber-950/20 text-amber-200')}>
    {success?<CheckCircle2 className="size-5 shrink-0"/>:<AlertCircle className="size-5 shrink-0"/>}<div><strong className="block text-sm">{label}</strong>{machine&&<p className="mt-1">{success?'La configurazione del pannello soddisfa le condizioni di avvio.':'La configurazione del pannello non soddisfa tutte le condizioni di avvio.'} Le conseguenze restano da confermare dal Master.</p>}{result.reported&&<p>Esito dichiarato dal giocatore.</p>}{result.requiresMasterReview&&<p>Verifica del Master richiesta.</p>}{result.forced&&<p>Esito forzato dal Master.</p>}</div>
   </div>
+  {result.pokemonName&&<p>Pokémon: <strong>{result.pokemonName}</strong>{result.formula&&<> · <span className="font-mono">{result.formula}</span></>}</p>}
   {Array.isArray(result.dice)&&result.dice.length>0&&<p>Dadi: <strong className="font-mono">{result.dice.join(', ')}</strong></p>}
   {typeof result.successes==='number'&&<p>Successi: <strong>{result.successes}</strong>{typeof result.difficulty==='number'&&<> · Difficoltà: <strong>{result.difficulty}</strong></>}</p>}
   {circuit&&<div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 p-2.5"><Zap className={'size-4 shrink-0 '+(circuit.success?'text-emerald-300':'text-amber-300')}/><div><strong>Circuito · {circuit.success?'Completato':'Non completato'}</strong><p className="text-slate-400">Destinazioni alimentate correttamente: {circuit.satisfied} su {circuit.total}.</p></div></div>}

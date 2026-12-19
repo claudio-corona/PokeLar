@@ -627,7 +627,7 @@ export function StatusTouchScreen({
           <div className="silph-titolo-container">
             <span className="text-xs font-mono text-amber-400 uppercase font-semibold flex items-center gap-1.5">
               <Award className="w-3.5 h-3.5 text-amber-400" />
-              <span>Statistiche Sociali (Contest)</span>
+              <span>Statistiche sociali</span>
             </span>
             <span className="text-[10px] text-slate-400 font-mono">Tocca per lanciare dadi</span>
           </div>

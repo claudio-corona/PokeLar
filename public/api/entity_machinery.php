@@ -140,11 +140,11 @@ function pokelar_machine_evaluate(array $c,array $values,array $overrides,?int $
 function pokelar_machine_prepare_operation(PDO $pdo,string $scope,array $e,array $a,array $body):?array{
     $config=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);
     $raw=$config['machinery']??null;
-    if($a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true)){
+    if($a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR','PORYGON'],true)){
         if(isset($body['machineValues'])||isset($body['circuitOverrides']))throw new DomainException('Controlli non previsti.',400);return null;
     }
     if($raw===null){if(isset($body['machineValues'])||isset($body['circuitOverrides']))throw new DomainException('Macchinario non configurato.',400);return null;}
-    if($e['category']!=='machine'||$a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true))throw new DomainException('Usa i controlli del macchinario.',403);
+    if($e['category']!=='machine'||$a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR','PORYGON'],true))throw new DomainException('Usa i controlli del macchinario.',403);
     if(!is_array($body['machineValues']??null)||!is_array($body['circuitOverrides']??[]))throw new DomainException('Controlli mancanti.',400);
     return pokelar_machine_evaluate(pokelar_machine_config($raw),$body['machineValues'],$body['circuitOverrides']??[],$a['itemId'],$a['quantity'],pokelar_machine_installed($pdo,$scope,(int)$e['id']));
 }
@@ -157,7 +157,7 @@ function pokelar_machine_installed(PDO $pdo,string $scope,int $id):array{
 // Keep the existing single-stock reservation, deriving remaining units from
 // the physical slots. No virtual item balance or automatic installation.
 function pokelar_machine_interaction(PDO $pdo,string $scope,array $e,array $a):array{
-    if($e['category']!=='machine'||$a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true))return $a;
+    if($e['category']!=='machine'||$a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR','PORYGON'],true))return $a;
     $raw=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR)['machinery']??null;if(!$raw)return $a;
     $slots=array_values(array_filter($raw['elements'],fn($v)=>$v['type']==='item_slot'));
     if(!$slots)return $a;
@@ -238,7 +238,7 @@ function pokelar_machine_media(PDO $pdo,array $ctx,int $id):?array{
         $c=json_decode($e['config_json'],true,512,JSON_THROW_ON_ERROR);
         if(($c['machinery']['backgroundImageUrl']??null)!=='/api/media/asset/'.$id)continue;
         foreach(pokelar_entity_interactions($e) as $a){
-            if($a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR'],true)||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
+            if($a['mode']!=='simple'||!in_array($a['type'],['ACCESS','REPAIR','PORYGON'],true)||!pokelar_entity_interaction_level($pdo,$ctx,$a))continue;
             try{$runtime->interactionPresence((int)$e['poi_id']);return $r;}catch(\Pokelar\Locations\ApiProblem|DomainException){continue;}
         }
     }

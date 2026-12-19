@@ -10,6 +10,7 @@ import { usePlayerSync } from './components/battle/battleModel';
 import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { screenLoadFailure } from './components/ScreenLoadFailure';
 import { AccessGateScreen } from './components/AccessGateScreen';
+import { DexTouchScreen } from './components/touchscreen/DexTouchScreen';
 import { TopNav } from './components/TopNav';
 import { PokelarChassis } from './components/PokelarChassis';
 import { SlotManager } from './components/SlotManager';
@@ -454,9 +455,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
       >
         {/* Back button when viewing sub-pages from Mobile Menu */}
         {!tactical && isFramelessMobile &&
-          (activeTab === 'modules' ||
-            activeTab === 'synergies' ||
-            activeTab === 'datasheet') && (
+          (activeTab === 'datasheet') && (
             <div className="mb-3">
               <button
                 onClick={() => {
@@ -484,6 +483,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
             onSetSlot={handleSetSlot}
             onLaunchTest={handleLaunchTest}
             onOpenSynergies={openSynergyCatalog}
+            onOpenCatalog={() => setActiveTab('modules')}
             pokemonSquad={pokemonSquad}
 
             onLaunchCustomDice={handleLaunchCustomDice}
@@ -562,7 +562,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
 
         {/* VIEW 3: Module Catalogue & Slot Configurator */}
         {!tactical && activeTab === 'modules' && (
-          <SlotManager
+          <div className="space-y-3"><button type="button" className="silph-tasto-menu" onClick={() => setActiveTab('chassis')}>← Retro 3 Slot</button><SlotManager
             slot1={slot1}
             slot2={slot2}
             slot3={slot3}
@@ -574,7 +574,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
               setTargetScreenApp(mapModuleIdToScreenApp(moduleId));
               setActiveTab('interface');
             }}
-          />
+          /></div>
         )}
 
         {/* VIEW 4: Combined Effects & Synergy Matrix */}
@@ -587,6 +587,10 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
             ? <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-950">
               {membership?.role==='trainer'&&silphLive.following?<><div className="p-2">{locationSwitch}</div><SilphLiveObserver client={campaignClient} active={!!silphLive.status?.active}/></>:<Suspense fallback={<div role="status" className="p-3 text-cyan-300">Caricamento Luoghi…</div>}><PlayerLocationWorkspace viewSwitch={locationSwitch} fixedLayout client={campaignClient} onDexRecorded={refreshTrainer}/></Suspense>}</div>
             : <p className="text-sm text-slate-300">Accedi per aprire Luoghi.</p>
+        )}
+
+        {!tactical && activeTab === 'pokedex' && (
+          <DexTouchScreen mode="pokedex" pokedexEntries={pokedexEntries} onUpdatePokedex={user?.trainerId ? updatePokedex : undefined} hasTrainer={Boolean(user?.trainerId)} onRefreshTrainer={refreshTrainer} onBack={() => setActiveTab('interface')} />
         )}
 
         {/* VIEW 6: Technical Datasheet (Hardware, Mosse & Abilità) */}

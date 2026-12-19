@@ -85,7 +85,7 @@ import {
   Users,
   AlertCircle,
   Tag,
-  MessageSquare, ChartNoAxesColumn, Swords, Shield, Sparkles, Package, TrendingUp
+  MessageSquare, ChartNoAxesColumn, Swords, Shield, Sparkles, Package, TrendingUp, Layers
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
 import { PokemonHeldShortcut, PokemonHeldSlot } from './HeldInventory';
@@ -143,6 +143,7 @@ interface PokelarChassisProps {
   onSetSlot: (slotNum: 1 | 2 | 3, moduleId: string | null) => void;
   onLaunchTest: (moduleId: string) => void;
   onOpenSynergies: () => void;
+  onOpenCatalog?: () => void;
   pokemonSquad?: PokemonMember[];
   onLaunchCustomDice?: (actionName: string, diceCount: number, moduleId?: string) => void;
   pokedexEntries?: PokedexEntry[];
@@ -185,6 +186,7 @@ export function PokelarChassis({
   onSetSlot,
   onLaunchTest,
   onOpenSynergies,
+  onOpenCatalog,
   pokemonSquad = [],
   onLaunchCustomDice,
   pokedexEntries = [],
@@ -638,10 +640,16 @@ export function PokelarChassis({
       {battle && <button type="button" onClick={() => { setBattleModule(undefined); setScreenApp('home'); }}
         className="mb-3 rounded-lg border border-cyan-500/40 bg-slate-900 px-3 py-2 font-mono text-sm text-cyan-200">← Torna al combattimento</button>}
       {/* Top action row: Enlarge/Minimize Screen toggle & Flip PokéLar (Desktop only) */}
-      {!frameless && (
+      {!frameless && effectiveSide === 'back' && !battle && (
+        <div className="grid grid-cols-2 gap-3 w-full max-w-[480px] mx-auto mb-4 px-1">
+          <button type="button" className="w-full min-h-[40px] px-3 py-2 bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-slate-100 rounded-lg border border-slate-700 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer" onClick={() => { pokelarAudio.playClick(); onOpenCatalog?.(); }}><Layers className="w-4 h-4 shrink-0 text-cyan-400" />Catalogo Moduli</button>
+          <button type="button" className="w-full min-h-[40px] px-3 py-2 bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-slate-100 rounded-lg border border-slate-700 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer" onClick={() => { pokelarAudio.playClick(); onOpenSynergies(); }}><Sparkles className="w-4 h-4 shrink-0 text-cyan-400" />Catalogo Sinergie</button>
+        </div>
+      )}
+      {!frameless && effectiveSide === 'front' && (
         <div className="flex items-center justify-between mb-4 px-1">
           <div>
-            {effectiveSide === 'front' ? (
+            {(
               <button
                 onClick={() => {
                   pokelarAudio.playClick();
@@ -666,11 +674,6 @@ export function PokelarChassis({
                   </>
                 )}
               </button>
-            ) : (
-              <div className="text-xs text-slate-400 font-mono flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                <span>Retro PokéLar · Alloggiamento 3 Slot Moduli</span>
-              </div>
             )}
           </div>
 
@@ -678,13 +681,13 @@ export function PokelarChassis({
             <button
               onClick={() => {
                 pokelarAudio.playClick();
-                handleSwitchSide(effectiveSide === 'front' ? 'back' : 'front');
+                handleSwitchSide('back');
               }}
               className="px-3 py-1.5 bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-slate-100 rounded-lg border border-slate-800 text-xs flex items-center gap-1.5 transition-colors"
               title="Capovolgi dispositivo"
             >
               <RotateCw className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{effectiveSide === 'front' ? 'Capovolgi al Retro' : 'Vai allo Schermo Touch'}</span>
+              <span>Capovolgi al Retro</span>
             </button>
           </div>}
         </div>
@@ -1910,7 +1913,7 @@ export function PokelarChassis({
                                     <div className="silph-titolo-container flex-wrap gap-2">
                                       <h3 className="text-xs font-mono font-bold uppercase text-rose-400 flex items-center gap-2">
                                         <Swords className="w-4 h-4 text-rose-400" />
-                                        Mosse ({masterMoves && masterMoves.length > 0 ? 'Enciclopedia Master' : 'Enciclopedia IT'})
+                                        Mosse
                                       </h3>
                                       <div className="flex items-center gap-2">
                                         <button
@@ -2305,7 +2308,7 @@ export function PokelarChassis({
                                       <div className="silph-titolo-container flex-wrap gap-2">
                                         <h3 className="text-xs font-mono font-bold uppercase text-purple-400 flex items-center gap-2">
                                           <Sparkles className="w-4 h-4 text-purple-400" />
-                                          Abilità speciali ({masterAbilities && masterAbilities.length > 0 ? 'Enciclopedia Master' : 'Enciclopedia IT'})
+                                          Abilità speciali
                                         </h3>
                                         {onRefreshMasterEncyclopedias && (
                                           <button

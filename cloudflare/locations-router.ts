@@ -1,0 +1,28 @@
+import {Hono} from 'hono';
+import {ok,type ApiEnv} from './http.ts';
+import {locationDirectory,masterScene,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
+
+export const locationsRouter=new Hono<ApiEnv>();
+for(const path of ['/locations/published','/admin/locations']){
+  locationsRouter.all(path,async c=>ok(await locationDirectory(c.env.DB,c.get('member'),c.req.path,c.req.raw)));
+}
+locationsRouter.all('/locations/me',async c=>ok(await playerLocation(c.env.DB,c.get('member'),c.req.raw)));
+locationsRouter.all('/locations/actions',async c=>
+  ok(await playerMove(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
+locationsRouter.all('/admin/location-live',async c=>{
+  const {DB}=c.env,member=c.get('member'),req=c.req.raw;
+  return ok(await (req.method==='POST'?setMovementMode(DB,member,req):masterScene(DB,member,req)));
+});
+locationsRouter.all('/admin/location-live/requests/:id',async(c,next)=>{
+  const id=c.req.path.split('/').at(-1)??'';
+  if(!/^[1-9]\d{0,14}$/.test(id))return next();
+  return ok(await resolveMove(c.env.DB,c.get('member'),Number(id),c.req.raw));
+});
+for(const route of ['/locations/me/image/:version','/locations/map-history','/locations/map-history/:id',
+  '/locations/map-history/:id/image/:version']){
+  locationsRouter.all(route,(c,next)=>{
+    const path=c.req.path;
+    if(!/^\/locations\/(?:me\/image\/[a-f0-9]{64}|map-history(?:\/[1-9]\d{0,14}(?:\/image\/[a-f0-9]{64})?)?)$/.test(path))return next();
+    return playerMapRoute(c.env.DB,c.env.MEDIA,c.get('member'),path,c.req.raw);
+  });
+}

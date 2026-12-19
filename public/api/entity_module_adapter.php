@@ -1,9 +1,22 @@
 <?php
 declare(strict_types=1);
 // R04.6: one action/target, existing response templates, no demo telemetry.
+// Use the same hosted/active/owned validation for capability and individual rolls.
+function pokelar_entity_hosted_porygon_ids(PDO $pdo,int $tid,string $scope):array{
+    $q=$pdo->prepare("SELECT porygon_state_json FROM trainers WHERE id=? AND campaign_id=? AND trainer_type='PG' AND is_archived=0");
+    $q->execute([$tid,$scope]);
+    $saved=pokelar_json_decode_array($q->fetchColumn()?:null,[]);
+    if(!$saved)return [];
+    $allowed=pokelar_porygon_allowed($pdo,$tid,$scope);
+    $ids=[];
+    foreach($saved as $id)if(is_string($id)&&in_array($id,$allowed,true))$ids[]=(int)substr($id,8);
+    return array_values(array_unique($ids));
+}
 function pokelar_entity_module_level(PDO $pdo,int $tid,string $scope,string $type):int{
     if(!pokelar_device_powered($pdo,$tid,$scope))return 0;
     if($type==='ACCESS')return pokelar_device_access_level($pdo,$tid,$scope)??0;
+    // PORYGON is a capability of the hosted active squad, not a hardware slot.
+    if($type==='PORYGON')return pokelar_entity_hosted_porygon_ids($pdo,$tid,$scope)?1:0;
     if($type==='NERO'){
         if(!pokelar_can_use_rocket($pdo,$tid,false,$scope))return 0;
         return max(pokelar_equipped_module_level($pdo,$tid,'ROCKET',$scope),pokelar_equipped_module_level($pdo,$tid,'NERO',$scope));

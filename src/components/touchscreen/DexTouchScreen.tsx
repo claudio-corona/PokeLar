@@ -21,7 +21,6 @@ import {
   Eye, 
   Scan, 
   Info, 
-  BookOpen,
   Volume2,
   RefreshCw,
   FileSpreadsheet,
@@ -56,6 +55,7 @@ interface PokemonOnlineDetails {
 }
 
 interface DexTouchScreenProps {
+  mode?: 'scan' | 'pokedex';
   pokedexEntries?: PokedexEntry[];
   onUpdatePokedex?: (entry: PokedexEntry, field: 'seen' | 'caught', value: boolean) => Promise<void>;
   onRecordDexScan?: typeof logDexScanInDb;
@@ -179,6 +179,7 @@ function speciesArtwork(species?: PokemonSpeciesEntry): string | undefined {
 }
 
 export function DexTouchScreen({
+  mode = 'scan',
   pokedexEntries = [],
   onUpdatePokedex,
   onRecordDexScan,
@@ -191,7 +192,7 @@ export function DexTouchScreen({
   onRefreshTrainer
 }: DexTouchScreenProps) {
   const inBattle = Boolean(battleScan);
-  const [activeTab, setActiveTab] = useState<'scan' | 'pokedex'>('scan');
+  const activeTab = mode;
 
   // Scanner state
   const [masterTarget, setMasterTarget] = useState<MasterDexTarget | null>(null);
@@ -217,7 +218,7 @@ export function DexTouchScreen({
   const loadMasterDexTarget = async (silent: boolean = false) => {
     if (!silent) setIsRefreshing(true);
     try {
-      if (inBattle) return null;
+      if (inBattle || mode === 'pokedex') return null;
       const target = await fetchMasterDexTarget();
       setMasterTarget(target);
       setScan((current) => current && target && target.lastUpdated === current.target.lastUpdated &&
@@ -237,7 +238,7 @@ export function DexTouchScreen({
 
   useEffect(() => {
     loadMasterDexTarget(true);
-  }, [hasTrainer, hasMedModule, inBattle]);
+  }, [hasTrainer, hasMedModule, inBattle, mode]);
 
   useEffect(() => {
     const onFocus = () => {
@@ -251,7 +252,7 @@ export function DexTouchScreen({
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [hasTrainer, hasMedModule, inBattle]);
+  }, [hasTrainer, hasMedModule, inBattle, mode]);
 
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof fetchMasterBootstrapFromCloudDb>>>();
   const [inspectSpecies, setInspectSpecies] = useState<PokemonSpeciesEntry>();
@@ -401,13 +402,13 @@ export function DexTouchScreen({
             <Disc className="w-3.5 h-3.5" />
           </div>
           <div>
-            <span className="text-xs font-bold text-slate-100 uppercase tracking-wider">Modulo DEX</span>
-            <span className="text-[10px] text-rose-400 font-mono ml-2">Silph Bio-Scanner & Pokédex 1025</span>
+            <span className="text-xs font-bold text-slate-100 uppercase tracking-wider">{mode === 'pokedex' ? 'PokeDex' : 'Modulo DEX'}</span>
+            <span className="text-[10px] text-rose-400 font-mono ml-2">{mode === 'pokedex' ? 'Archivio nazionale' : 'Silph Bio-Scanner'}</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <DeviceHeaderButton kind="refresh"
+          {mode === 'scan' && <DeviceHeaderButton kind="refresh"
             onClick={() => {
               pokelarAudio.playClick();
               loadMasterDexTarget(false);
@@ -418,7 +419,7 @@ export function DexTouchScreen({
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Aggiorna</span>
-          </DeviceHeaderButton>
+          </DeviceHeaderButton>}
 
           <DeviceHeaderButton kind="back"
             onClick={() => {
@@ -431,39 +432,6 @@ export function DexTouchScreen({
             <span>Indietro</span>
           </DeviceHeaderButton>
         </div>
-      </div>
-
-      {/* Sub-Tabs: Scanner vs Pokédex */}
-      <div className="flex items-center gap-2 p-1 bg-slate-900 rounded-lg border border-slate-800 text-xs">
-        <button
-          onClick={() => {
-            pokelarAudio.playClick();
-            setActiveTab('scan');
-          }}
-          className={`flex-1 py-1.5 px-3 rounded-md font-medium text-center flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            activeTab === 'scan'
-              ? 'bg-rose-950/90 text-rose-300 border border-rose-500/40 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
-          }`}
-        >
-          <Scan className="w-3.5 h-3.5 text-rose-400" />
-          <span>Scanner Bersaglio Davanti a Te</span>
-        </button>
-
-        <button
-          onClick={() => {
-            pokelarAudio.playClick();
-            setActiveTab('pokedex');
-          }}
-          className={`flex-1 py-1.5 px-3 rounded-md font-medium text-center flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            activeTab === 'pokedex'
-              ? 'bg-rose-950/90 text-rose-300 border border-rose-500/40 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5 text-rose-400" />
-          <span>Pokédex Nazionale ({seenCount} Visti · {caughtCount} Catturati / {totalEntries})</span>
-        </button>
       </div>
 
       {lookupError && <p role="alert" className="text-rose-300">{lookupError}</p>}

@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   ChevronRight,
   Cpu,
   Dices,
@@ -10,14 +11,13 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { pokelarAudio } from '../utils/audio';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { AuthUser } from '../types/pokelar';
 
-export type AppNavTab = 'interface' | 'chassis' | 'modules' | 'synergies' | 'locations' | 'datasheet' | 'more';
+export type AppNavTab = 'interface' | 'chassis' | 'modules' | 'synergies' | 'locations' | 'datasheet' | 'more' | 'pokedex';
 
 interface MobileBottomNavProps {
   inFlow?:boolean;
@@ -35,8 +35,6 @@ export function MobileBottomNav({
 }: MobileBottomNavProps) {
   const isMoreGroup =
     activeTab === 'more' ||
-    activeTab === 'modules' ||
-    activeTab === 'synergies' ||
     activeTab === 'datasheet';
 
   return (
@@ -44,7 +42,7 @@ export function MobileBottomNav({
       aria-label="Navigazione principale mobile"
       className={`${inFlow?'relative shrink-0':'fixed bottom-0 left-0 right-0'} z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 pb-[env(safe-area-inset-bottom)]`}
     >
-      <div className="grid grid-cols-4 items-center h-16 max-w-lg mx-auto px-1">
+      <div className="grid grid-cols-5 items-center h-16 max-w-lg mx-auto px-1">
         <button
           onClick={() => {
             pokelarAudio.playClick();
@@ -64,7 +62,7 @@ export function MobileBottomNav({
             setActiveTab('chassis');
           }}
           className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
-            activeTab === 'chassis' ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'
+            (activeTab === 'chassis' || activeTab === 'modules' || activeTab === 'synergies') ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <div className="flex items-center gap-1">
@@ -89,6 +87,7 @@ export function MobileBottomNav({
           <span className="text-[11px] font-medium tracking-tight whitespace-nowrap">Luoghi</span>
         </button>
 
+        <button onClick={() => { pokelarAudio.playClick(); setActiveTab('pokedex'); }} className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer ${activeTab === 'pokedex' ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'}`}><BookOpen className="w-5 h-5" /><span className="text-[11px] font-medium whitespace-nowrap">PokeDex</span></button>
         <button
           onClick={() => {
             pokelarAudio.playClick();
@@ -144,7 +143,7 @@ export function MobileMoreView({
           Strumenti &amp; Configurazione
         </h1>
         <p className="text-xs text-slate-400">
-          Catalogo moduli Silph, sinergie combinate, simulatore dadi e account PokéLar
+          Simulatore dadi, scheda tecnica e account PokéLar
         </p>
       </div>
 
@@ -197,43 +196,9 @@ export function MobileMoreView({
           <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
         </button>
 
-        <button
-          onClick={() => {
-            pokelarAudio.playClick();
-            setActiveTab('modules');
-          }}
-          className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between text-left hover:bg-slate-800/70 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-9 h-9 rounded-full bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
-              <Layers className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-slate-100">Catalogo Moduli Silph</div>
-              <div className="text-xs text-slate-400">Elenco completo specifiche e livelli moduli</div>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
-        </button>
 
-        <button
-          onClick={() => {
-            pokelarAudio.playClick();
-            setActiveTab('synergies');
-          }}
-          className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between text-left hover:bg-slate-800/70 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-slate-100">Effetti Combinati</div>
-              <div className="text-xs text-slate-400">Sinergie attive tra i moduli installati</div>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
-        </button>
+
+
 
         <button
           onClick={() => {

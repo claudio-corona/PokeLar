@@ -1,0 +1,61 @@
+import {Hono} from 'hono';
+import {fail,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
+import {connect} from './sync.ts';
+
+export const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
+export const ok=(data:unknown,status=200)=>Response.json({ok:true,...data as object},{status,headers});
+
+export type Session={
+  account:Omit<Awaited<ReturnType<typeof identity>>,'platformRole'>;
+  platformRole:Awaited<ReturnType<typeof identity>>['platformRole'];
+  token:string;
+};
+export type ApiEnv={Bindings:Env;Variables:{session:Session;member:Member}};
+
+export function createApi(){
+  const api=new Hono<ApiEnv>({getPath:req=>new URL(req.url).pathname.slice('/api'.length)||'/'});
+  api.onError(error=>{
+    // Hono may wrap thrown Response objects in Error.cause.
+    throw error.cause instanceof Response?error.cause:error;
+  });
+
+  api.all('/health',async(c,next)=>{
+    if(c.req.raw.method!=='GET')return next();
+    const ready=!!await c.env.DB.prepare('SELECT 1 FROM members LIMIT 1').first();
+    return ok({dbConnected:true,schemaReady:ready,dataMode:'db_only',runtime:'cloudflare'});
+  });
+  api.all('/sync/connect',(c,next)=>c.req.raw.method==='GET'?connect(c.env,c.req.raw):next());
+
+  api.use('*',async(c,next)=>{
+    const req=c.req.raw;
+    const exchange=req.method==='POST'&&c.req.path==='/auth/google';
+    const token=exchange?await login(c.env,req):req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1]??'';
+    const {platformRole,...account}=await identity(c.env.DB,token);
+    c.set('session',{account,platformRole,token});
+    await next();
+  });
+
+  api.all('/auth/google',async(c,next)=>c.req.raw.method==='POST'?sessionView(c.env,c.get('session'),true):next());
+  api.all('/auth/me',async(c,next)=>c.req.raw.method==='GET'?sessionView(c.env,c.get('session'),false):next());
+
+  api.use('*',async(c,next)=>{
+    const {account}=c.get('session');
+    const req=c.req.raw;
+    const campaign=req.headers.get('x-pokelar-campaign');
+    const member=await c.env.DB.prepare(membershipSQL+' AND m.account=? AND c.id=?')
+      .bind(account.id,campaign).first<Member>();
+    if(!member)fail(403,'CAMPAIGN_NOT_AVAILABLE');
+    if(member.revision!==req.headers.get('x-pokelar-context-revision'))fail(409,'CONTEXT_STALE');
+    if(req.method!=='GET'&&member.status!=='active')fail(403,'CAMPAIGN_ARCHIVED');
+    c.set('member',member);
+    await next();
+  });
+  return api;
+}
+
+async function sessionView(env:Env,{account,platformRole,token}:Session,exchange:boolean){
+  const {results:campaigns}=await env.DB.prepare(`SELECT campaignId,name,status,role,trainerId,revision FROM (${membershipSQL})
+    WHERE account=? ORDER BY name,campaignId`).bind(account.id).all<Member>();
+  return ok({sessionKind:'campaign',account,platformRole,campaigns,selectedCampaignId:campaigns.length===1?campaigns[0].campaignId:null,
+    sessionToken:exchange?token:undefined});
+}
