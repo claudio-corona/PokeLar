@@ -47,7 +47,7 @@ async function deriveAnswer(answer:string,salt:Uint8Array<ArrayBuffer>){
 }
 
 export function terminalSupported(mode:string){
-  return mode==='free'||mode==='master_approval'||secretModes.includes(mode);
+  return mode==='free'||mode==='master_approval'||mode==='virtual_item'||secretModes.includes(mode);
 }
 
 export async function acceptsTerminalAnswer(row:TerminalRow,mode:string,answer:unknown){

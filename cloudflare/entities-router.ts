@@ -13,9 +13,9 @@ entitiesRouter.all('/admin/entities',async c=>
 for(const path of ['/entities/operations','/admin/entities/operations']){
   entitiesRouter.all(path,async c=>{
     const member=c.get('member');
-    return ok(await entityOperations(c.env.DB,member,c.get('session').account.id,c.req.raw,path.startsWith('/admin/'),()=>{
+    return ok(await entityOperations(c.env.DB,member,c.get('session').account.id,c.req.raw,path.startsWith('/admin/'),trainerId=>{
       c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
-        method:'POST',body:JSON.stringify(['master',member.trainerId])
+        method:'POST',body:JSON.stringify(['master',trainerId])
       }).then(()=>{}));
     }));
   });

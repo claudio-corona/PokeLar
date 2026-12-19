@@ -12,7 +12,7 @@ const DB={
     let params=[];
     return {
       bind(...args){params=args;return this;},
-      run(){return query.run(...params);},
+      run(){const result=query.run(...params);return {...result,meta:{changes:result.changes}};},
       first(){return query.get(...params)??null;},
       all(){return {results:query.all(...params),meta:{changes:sql.prepare("SELECT changes() n").get().n}};}
     };
@@ -412,7 +412,7 @@ assert.equal((await (await call('2',terminalPlayer)).json()).granted,false);
 const neroProtocol={...testAction,type:'NERO',label:'Modulo NERO',limit:null};
 const porygonProtocol={...porygonProbe,limit:null};
 sql.prepare("UPDATE scene_entity_instances SET record=json_set(record,'$.config.interactions',json(?)) WHERE entity=21")
-  .run(JSON.stringify([basic,neroProtocol,porygonProtocol]));
+  .run(JSON.stringify([{...basic,limit:null},neroProtocol,porygonProtocol]));
 const terminalProtocols=async()=>(await (await call('2',terminalPlayer)).json()).actions.map(action=>action.type);
 assert.deepEqual(await terminalProtocols(),['ACCESS','PORYGON']);
 const retro=JSON.parse(sql.prepare("SELECT state->'$.modules' modules FROM roster WHERE trainer=2").get().modules);
@@ -437,6 +437,29 @@ assert.equal((await approveTerminal(porygonUnlock.id)).status,200);
 assert.equal((await (await call('2',terminalPlayer)).json()).granted,true);
 sql.exec("UPDATE roster SET revision=revision+1,state=json_set(state,'$.trainer.porygonInsideIds',json('[]')) WHERE trainer=2");
 assert.equal((await (await call('2',terminalPlayer)).json()).granted,false);
+const keyItem={...item,dbId:71,itemId:91,name:'Tessera laboratorio',quantity:1,availableQuantity:1,
+  maxUses:null,usedCount:0,units:[],equippedTo:[],consumable:true};
+sql.exec("INSERT INTO teaching_items VALUES (91,NULL)");
+sql.prepare("UPDATE bags SET items=json_insert(items,'$[#]',json(?)) WHERE campaign='master' AND trainer=2").run(JSON.stringify(keyItem));
+const terminalRevision=(await (await call('1',terminalPath)).json()).revision;
+assert.equal((await call('1',terminalPath,'POST',{expectedRevision:terminalRevision,
+  config:{...terminalConfig,mode:'virtual_item',itemId:91},answer:''})).status,200);
+assert.deepEqual((await (await call('2',terminalPlayer)).json()).items,[{id:71,name:'Tessera laboratorio'}]);
+const itemUnlock=async()=>await (await call('2','entities/operations','POST',{
+  ...unlockRequest,answer:undefined,inventoryId:71,requestKey:crypto.randomUUID()
+})).json();
+const keyAvailable=async()=>(await (await call('2','trainers/me/inventory')).json()).items.find(i=>i.dbId===71)?.availableQuantity;
+const reservedKey=await itemUnlock();
+assert.equal(reservedKey.operation?.status,'pending',JSON.stringify(reservedKey));
+assert.equal(await keyAvailable(),0);
+assert.equal((await call('1','admin/entities/operations','POST',{action:'resolve',decision:'reject',id:reservedKey.operation.id})).status,200);
+assert.equal(await keyAvailable(),1);
+const consumeKey=await itemUnlock();
+const consumeDecision={action:'resolve',decision:'approve',id:consumeKey.operation.id,consume:true};
+assert.equal((await call('1','admin/entities/operations','POST',consumeDecision)).status,200);
+assert.equal((await call('1','admin/entities/operations','POST',consumeDecision)).status,200);
+assert.equal(await keyAvailable(),undefined);
+assert.equal((await (await call('2',terminalPlayer)).json()).granted,true);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

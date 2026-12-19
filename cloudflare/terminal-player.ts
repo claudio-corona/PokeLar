@@ -4,6 +4,7 @@ import {poweredDevice,trainerActions,hostedPokemon,rocketAvailableSql} from './e
 import type {Entity} from './entities.ts';
 import {interactionContext} from './locations.ts';
 import {terminalSupported,type Profile,type TerminalRow} from './terminals.ts';
+import {terminalItems} from './entity-stock.ts';
 
 type Document={id:number;title:string;folder:string|null;acquired:number;text?:string|null;contentType?:string|null;
   object_key?:string|null;mime?:string|null};
@@ -62,8 +63,10 @@ export async function playerTerminal(env:Env,m:Member,account:string,id:number,r
       AND d.id IN (SELECT value FROM json_each(?)) ORDER BY title,id`)
       .bind(assignmentKey,c,...contextArgs,...grantArgs,JSON.stringify(policies.map(doc=>doc.id))).all<Document>():{results:[]};
     const byId=new Map(policies.map(policy=>[policy.id,policy]));
+    const items=!granted&&config.mode==='virtual_item'&&config.itemId!==null&&actions.some(a=>a.type==='ACCESS')
+      ?await terminalItems(db,c,t,config.itemId):[];
     return {name:(entity.config.name as string)??'Terminale',requiredAccessLevel:actions.find(a=>a.type==='ACCESS')?.level??null,actions,
-      theme:config.theme,mode:config.mode,prompt:config.prompt,palette:config.palette,granted,items:[],
+      theme:config.theme,mode:config.mode,prompt:config.prompt,palette:config.palette,granted,items,
       documents:results.map(doc=>{
         const policy=byId.get(doc.id)!;
         return {id:doc.id,title:doc.title,folder:doc.folder,acquired:!!doc.acquired,readable:policy.readable,
