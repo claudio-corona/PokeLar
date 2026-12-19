@@ -2,6 +2,8 @@ import type {Member} from './auth.ts';
 import type {Module} from './devices.ts';
 import {profileColumns,profileJoins,trainerTest,pokemonTest,type HostedPokemon,type RollProfile} from './entity-rolls.ts';
 
+import {puzzleSequence} from './entity-puzzles.ts';
+
 export const rocketAvailableSql=`EXISTS(SELECT 1 FROM module_defs WHERE campaign=? AND code='ROCKET'
   AND definition->>'$.isEnabled'=1)`;
 const rocketEnabledColumn=`EXISTS(SELECT 1 FROM module_defs def WHERE def.campaign=r.campaign AND def.code='ROCKET'
@@ -32,17 +34,17 @@ export async function hostedPokemon(db:D1Database,member:Member,revision:number)
 }
 
 type ActionBase={type:'ACCESS'|'SCAN'|'TRACE'|'REPAIR'|'PORYGON'|'NERO';label:string;subject:'trainer';quantity:0;limit:number|null;level:number};
-type Action=ActionBase&({mode:'simple'}|{mode:'test';pool:number;difficulty:number;formula?:string;pokemonOptions?:NonNullable<ReturnType<typeof pokemonTest>>[]});
+type Action=ActionBase&({mode:'simple'}|{mode:'minigame';puzzles:NonNullable<ReturnType<typeof puzzleSequence>>}|{mode:'test';pool:number;difficulty:number;formula?:string;pokemonOptions?:NonNullable<ReturnType<typeof pokemonTest>>[]});
 export function trainerActions(category:string,config:{interactions?:unknown[]},modules:Module[],
   device:RollProfile&{rocketEnabled:number},trainerId:string,hosts:HostedPokemon[],terminal=false):Action[]{
   return (config.interactions??[]).flatMap<Action>(entry=>{
     if(!entry||typeof entry!=='object')return [];
     const a=entry as Record<string,unknown>;
     const type=a.type;
-    if(type!=='ACCESS'&&type!=='SCAN'&&type!=='TRACE'&&type!=='REPAIR'&&type!=='PORYGON'&&type!=='NERO'||(a.mode!=='simple'&&a.mode!=='test')||a.subject!=='trainer'||
+    if(type!=='ACCESS'&&type!=='SCAN'&&type!=='TRACE'&&type!=='REPAIR'&&type!=='PORYGON'&&type!=='NERO'||(a.mode!=='simple'&&a.mode!=='test'&&a.mode!=='minigame')||a.subject!=='trainer'||
       a.itemId!=null||a.quantity!==0||typeof a.label!=='string'||!a.label.trim()||
       typeof a.level!=='number'||![1,2,3].includes(a.level))return [];
-    if(category==='terminal'&&(!terminal||!['ACCESS','NERO','PORYGON'].includes(type)||type==='ACCESS'&&a.mode!=='simple')||category==='machine'&&a.mode==='simple'&&(type==='ACCESS'||type==='REPAIR'||type==='PORYGON')||
+    if(category==='terminal'&&(!terminal||!['ACCESS','NERO','PORYGON'].includes(type)||type==='ACCESS'&&a.mode==='test')||category==='machine'&&a.mode==='simple'&&(type==='ACCESS'||type==='REPAIR'||type==='PORYGON')||
       type==='NERO'&&category!=='door'&&category!=='terminal'||type==='SCAN'&&category!=='other'||type==='REPAIR'&&category!=='machine')return [];
     const limit=a.limit==null?null:a.limit;
     if(limit!==null&&(typeof limit!=='number'||!Number.isInteger(limit)||limit<1||limit>1000))return [];
@@ -52,6 +54,10 @@ export function trainerActions(category:string,config:{interactions?:unknown[]},
     if(type==='PORYGON'?a.level!==1||hosts.length===0:!mod||![1,2,3].includes(mod.level)||mod.level<a.level)return [];
     const base:ActionBase={type,label:a.label,subject:'trainer',quantity:0,limit,level:a.level};
     if(a.mode==='simple')return [{...base,mode:'simple'}];
+    if(a.mode==='minigame'){
+      const puzzles=puzzleSequence(a.puzzles);
+      return puzzles?[{...base,mode:'minigame',puzzles}]:[];
+    }
     const difficulty=a.difficulty;
     if(typeof difficulty!=='number'||!Number.isInteger(difficulty)||difficulty<1||difficulty>50)return [];
     if(type==='PORYGON'){

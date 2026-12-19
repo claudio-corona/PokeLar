@@ -13,7 +13,7 @@ const DB={
     return {
       bind(...args){params=args;return this;},
       run(){const result=query.run(...params);return {...result,meta:{changes:result.changes}};},
-      first(){return query.get(...params)??null;},
+      first(column){const row=query.get(...params);return (column?row?.[column]:row)??null;},
       all(){return {results:query.all(...params),meta:{changes:sql.prepare("SELECT changes() n").get().n}};}
     };
   },
@@ -460,6 +460,26 @@ assert.equal((await call('1','admin/entities/operations','POST',consumeDecision)
 assert.equal((await call('1','admin/entities/operations','POST',consumeDecision)).status,200);
 assert.equal(await keyAvailable(),undefined);
 assert.equal((await (await call('2',terminalPlayer)).json()).granted,true);
+const scenePuzzles=[{type:'cipher_decode',difficulty:'normale',phrase:'ALFA',timeLimitSeconds:60},
+  {type:'memory_sequence',difficulty:'facile',maxErrors:3}];
+sql.prepare("UPDATE scene_entity_instances SET record=json_set(record,'$.config.interactions',json(?)) WHERE entity=20")
+  .run(JSON.stringify([{...basic,mode:'minigame',limit:null,puzzles:scenePuzzles}]));
+const beginPuzzle=async()=>(await (await startEntity({...touch,requestKey:crypto.randomUUID()})).json()).challenge;
+const cipher=await beginPuzzle();
+assert.equal(Object.hasOwn(cipher.puzzle.params,'phrase'),false);
+const puzzleOp=(owner,body)=>call(owner,'entities/operations','POST',{id:cipher.operationId,...body});
+assert.equal((await puzzleOp('3',{action:'puzzle_poll'})).status,404);
+const answer={action:'puzzle_submit',version:cipher.version,requestKey:crypto.randomUUID(),submission:{decodedText:'ALFA'}};
+const memory=(await (await puzzleOp('2',answer)).json()).challenge;
+assert.equal(memory.puzzle.type,'memory_sequence');
+assert.equal((await (await puzzleOp('2',answer)).json()).challenge.version,memory.version);
+const sequence=(await (await puzzleOp('2',{action:'puzzle_memory'})).json()).sequence;
+const memoryResult=(await (await puzzleOp('2',{action:'puzzle_submit',version:memory.version,requestKey:crypto.randomUUID(),
+  submission:{sequence}})).json());
+assert.equal(memoryResult.evaluation.solved,true);
+assert.equal((await call('1','admin/entities/operations','POST',{action:'resolve',decision:'cancel',id:cipher.operationId})).status,200);
+const nextCipher=await beginPuzzle();
+assert.notEqual(nextCipher.puzzle.params.cipherEncryptedText,cipher.puzzle.params.cipherEncryptedText);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
