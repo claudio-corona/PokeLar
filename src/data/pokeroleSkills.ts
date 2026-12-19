@@ -1,4 +1,10 @@
-import type { TrainerSkillEntry, TrainerStatus } from '../types/pokelar';
+type SkillEntry = { key: string; name: string; category: string; baseAttrName: string; baseAttrVal: number; value: number };
+export type TrainerSkillProfile = {
+  stats?: Partial<Record<'strength'|'dexterity'|'vitality'|'special'|'insight'|'accuracy', number>>;
+  socialStats?: Partial<Record<'tough'|'cool'|'beauty'|'cute'|'clever', number>>;
+  skillList?: SkillEntry[];
+  skills?: Record<string, unknown>;
+};
 
 export const pokeroleKey = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -53,7 +59,7 @@ export function skillValue(values: Record<string, unknown>, key: SkillKey): numb
   return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : 0;
 }
 
-export function trainerSkillEntries(trainer?: TrainerStatus | null): TrainerSkillEntry[] {
+export function trainerSkillEntries(trainer?: TrainerSkillProfile | null): SkillEntry[] {
   const stats = trainer?.stats;
   const social = trainer?.socialStats;
   const attributes: Record<string, [string, number]> = {

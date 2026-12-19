@@ -1,7 +1,7 @@
 import {maskAllows,redactMapPng,type MaskArea} from './map-mask.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {dexEquipment} from './devices.ts';
-import {poweredDevice,simpleActions} from './entity-actions.ts';
+import {poweredDevice,trainerActions} from './entity-actions.ts';
 import type {Entity} from './entities.ts';
 
 export async function locationDirectory(db:D1Database,member:Member,path:string,request:Request){
@@ -59,10 +59,11 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
       const mods=JSON.parse(device.modules??'[]');
       const available=new Map(entities.results.map(row=>{
         const entity=JSON.parse(row.record) as Entity;
-        return [Number(entity.id),simpleActions(entity.category,entity.config,mods)] as const;
+        return [Number(entity.id),trainerActions(entity.category,entity.config,mods,device,member.trainerId!)] as const;
       }));
       for(const poi of pois)if(poi.entity){
-        poi.entity.interactions=(available.get(poi.entity.id)??[]).map(({type,label,mode,subject,quantity})=>({type,label,mode,subject,quantity}));
+        poi.entity.interactions=(available.get(poi.entity.id)??[]).map(action=>({type:action.type,label:action.label,mode:action.mode,subject:action.subject,
+          quantity:action.quantity,...(action.mode==='test'?{pool:action.pool,formula:action.formula}:{})}));
       }
     }
   }
@@ -252,7 +253,7 @@ const stateLabels:Record<string,string>={
   locked:'Bloccata',free:'Libera',closed:'Chiusa',open:'Aperta'
 };
 
-type PoiInteraction=Pick<ReturnType<typeof simpleActions>[number],'type'|'label'|'mode'|'subject'|'quantity'>;
+type PoiInteraction=Pick<ReturnType<typeof trainerActions>[number],'type'|'label'|'mode'|'subject'|'quantity'>&{pool?:number;formula?:string};
 function scenePois(member:Member,context:SceneContext,map:SceneMapRow|null){
   if(!context.snapshot)return [];
   const state=JSON.parse(context.snapshot) as MovementState;

@@ -1,11 +1,12 @@
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
-import {poweredDevice,simpleActions} from './entity-actions.ts';
+import {poweredDevice,trainerActions} from './entity-actions.ts';
 import {nextState,type Entity} from './entities.ts';
 import {interactionContext} from './locations.ts';
+import {entityTestRoll} from './entity-rolls.ts';
 
 type Operation={id:number;entity_id:number;trainer_id:number;requester:string;context_revision:string;
   interaction_type:string;entity_revision:number;location:number;position_revision:number;status:string;
-  decision_key:string|null;config_json:string;result_json:string|null};
+  decision_key:string|null;roll_fingerprint:string|null;config_json:string;result_json:string|null};
 type Input=Record<string,unknown>;
 const validId=(id:unknown):id is number=>typeof id==='number'&&Number.isSafeInteger(id)&&id>0;
 const unavailable=()=>fail(409,'ENTITY_CONTEXT_CHANGED','Condizioni cambiate: rivaluta il tentativo.');
@@ -25,7 +26,7 @@ async function loadAction(db:D1Database,m:Member,id:number,type:unknown){
   if(!stored)fail(404,'ENTITY_NOT_AVAILABLE');
   if(!device)fail(403,'DEVICE_OFF');
   const entity=JSON.parse(stored.record) as Entity;
-  const action=simpleActions(entity.category,entity.config,JSON.parse(device.modules??'[]')).find(a=>a.type===type);
+  const action=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,m.trainerId!).find(a=>a.type===type);
   if(!entity.poi_id||!action)fail(403,'ENTITY_ACTION_UNAVAILABLE');
   const context=await interactionContext(db,m,Number(entity.poi_id),id);
   return {stored,entity,action,context,device};
@@ -43,32 +44,42 @@ function sceneGuard(m:Member,id:number,{stored,context,device}:Awaited<ReturnTyp
     params:[c,context.snapshot,c,id,stored.record,c,t,device.revision,c,t]};
 }
 
-async function start(db:D1Database,m:Member,account:string,b:Input){
+async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:()=>void){
   const {entityId:id,type,requestKey:key}=b;
   if(!m.trainerId)fail(403,'TRAINER_REQUIRED');
   if(b.action!=='start'||!validId(id)||typeof type!=='string'||typeof key!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(key)||
-    Object.keys(b).some(k=>!['action','entityId','type','requestKey'].includes(k)))fail(400,'INVALID_ENTITY_OPERATION');
+    Object.keys(b).some(k=>!['action','entityId','type','requestKey','roll'].includes(k)))fail(400,'INVALID_ENTITY_OPERATION');
   const c=m.campaignId,t=m.trainerId;
+  const fingerprint=b.roll==null?null:await hash(JSON.stringify(b.roll));
   const read=()=>db.prepare('SELECT * FROM scene_entity_operations WHERE campaign=? AND trainer_id=? AND request_key=?')
     .bind(c,t,key).first<Operation>();
   const check=(row:Operation)=>{
-    if(row.requester!==account||row.context_revision!==m.revision||row.entity_id!==id||row.interaction_type!==type)
+    if(row.requester!==account||row.context_revision!==m.revision||row.entity_id!==id||row.interaction_type!==type||row.roll_fingerprint!==fingerprint)
       fail(409,'ENTITY_REQUEST_KEY_CONFLICT','Richiesta già utilizzata.');
     return publicOperation(row);
   };
   const existing=await read();
   if(existing)return check(existing);
   const planned=await loadAction(db,m,id,type);
-  const {entity,action,context}=planned;
+  const {entity,action,context,device}=planned;
+  if(action.mode==='simple'&&b.roll!=null)fail(400,'ENTITY_TEST_NOT_CONFIGURED');
+  const result=action.mode==='test'?entityTestRoll(b.roll,device,t,action):null;
   const guard=sceneGuard(m,id,planned);
-  await db.prepare(`INSERT INTO scene_entity_operations
-    (campaign,entity_id,trainer_id,requester,context_revision,request_key,interaction_type,entity_revision,location,position_revision,config_json)
-    SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ${guard.sql} AND ${memberGuard}
+  const insert=db.prepare(`INSERT INTO scene_entity_operations
+    (campaign,entity_id,trainer_id,requester,context_revision,request_key,interaction_type,entity_revision,location,position_revision,config_json,roll_fingerprint,result_json)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard.sql} AND ${memberGuard}
     AND (? IS NULL OR (SELECT count(*) FROM scene_entity_operations
       WHERE campaign=? AND trainer_id=? AND entity_id=? AND interaction_type=?)<?)
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=? AND revision=?))
     ON CONFLICT DO NOTHING`)
-    .bind(c,id,t,account,m.revision,key,type,Number(entity.revision),context.location,context.revision,JSON.stringify(action),
-      ...guard.params,...identity(m,account),action.limit,c,t,id,type,action.limit).run();
+    .bind(c,id,t,account,m.revision,key,type,Number(entity.revision),context.location,context.revision,JSON.stringify(action),fingerprint,
+      result?JSON.stringify(result):null,...guard.params,...identity(m,account),action.limit,c,t,id,type,action.limit,
+      result?device.clockRevision:null,c,device.clockRevision);
+  if(result?.will){
+    const [,will]=await db.batch([insert,db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,'$.trainer.willCurrent',?)
+      WHERE campaign=? AND trainer=? AND revision=? AND changes()=1`).bind(result.will.after,c,t,device.revision)]);
+    if(will.meta.changes)onWillSpent();
+  }else await insert.run();
   const saved=await read();
   if(saved)return check(saved);
   fail(409,'ENTITY_OPERATION_NOT_STARTED','Tentativo già aperto, esaurito o condizioni cambiate.');
@@ -117,15 +128,26 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input){
   const plan=JSON.stringify(updates);
   const current=guard?sceneGuard(actor,row.entity_id,guard):null;
   const status=decision==='approve'?'applied':decision==='reject'?'rejected':'cancelled';
-  const response=decision==='approve'&&['SCAN','TRACE'].includes(row.interaction_type)?
-    JSON.stringify({response:{title:'Esito registrato',description:'Nessuna informazione aggiuntiva autorizzata.'}}):null;
+  const moduleResponse=decision==='approve'&&['SCAN','TRACE','REPAIR'].includes(row.interaction_type);
+  const storedResult=row.result_json?JSON.parse(row.result_json):null;
+  const generic=JSON.stringify({title:'Esito registrato',description:'Nessuna informazione aggiuntiva autorizzata.'});
+  const earned=moduleResponse&&outcome==='success'&&storedResult?.outcome==='success';
+  const resultSql=earned?`CASE WHEN EXISTS(SELECT 1 FROM responses WHERE campaign=? AND module_id=? AND
+      is_secret=0 AND is_active=1 AND trainer_scope_id IN (0,?) AND successes<=?)
+    THEN json_set(result_json,'$.response',json((SELECT json_object('tier',successes,'label',success_label,
+      'title',title,'description',description,'telemetry',telemetry) FROM responses WHERE campaign=? AND module_id=?
+      AND is_secret=0 AND is_active=1 AND trainer_scope_id IN (0,?) AND successes<=?
+      ORDER BY successes DESC,trainer_scope_id DESC LIMIT 1))) ELSE result_json END`
+    :moduleResponse?`json_set(coalesce(result_json,'{}'),'$.response',json(?))`:'result_json';
+  const tier=[c,row.interaction_type,row.trainer_id,storedResult?.successes??0];
+  const resultParams=earned?[...tier,...tier]:moduleResponse?[generic]:[];
   const statements=[
-    db.prepare(`UPDATE scene_entity_operations SET status=?,decision_key=?,result_json=?
+    db.prepare(`UPDATE scene_entity_operations SET status=?,decision_key=?,result_json=${resultSql}
       WHERE campaign=? AND id=? AND status='pending' AND ${memberGuard}
       ${current?`AND ${current.sql} AND ${memberGuard}`:''}
       AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM scene_entity_instances e
         WHERE e.campaign=? AND e.entity=j.value->>'$.id' AND e.record=j.value->>'$.before'))`)
-      .bind(status,key,response,c,id,...identity(m,account),
+      .bind(status,key,...resultParams,c,id,...identity(m,account),
         ...(current?[...current.params,...identity(actor,row.requester)]:[]),plan,c)
   ];
   if(updates.length)statements.push(db.prepare(`UPDATE scene_entity_instances SET record=j.value->>'$.after'
@@ -138,7 +160,7 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input){
   return closed(updated!);
 }
 
-export async function entityOperations(db:D1Database,m:Member,account:string,req:Request,master:boolean){
+export async function entityOperations(db:D1Database,m:Member,account:string,req:Request,master:boolean,onWillSpent:()=>void){
   if(master!== (m.role==='master'))fail(403,'ACTION_DENIED');
   if(req.method==='GET'){
     const c=m.campaignId;
@@ -156,5 +178,5 @@ export async function entityOperations(db:D1Database,m:Member,account:string,req
   if(req.method!=='POST')fail(405,'METHOD');
   const b=await req.json<Input>().catch(()=>null);
   if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'INVALID_ENTITY_OPERATION');
-  return master?resolve(db,m,account,b):start(db,m,account,b);
+  return master?resolve(db,m,account,b):start(db,m,account,b,onWillSpent);
 }

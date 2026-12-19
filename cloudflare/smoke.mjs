@@ -302,6 +302,29 @@ assert.equal((await call('2','admin/entities/operations','POST',applyEntity)).st
 assert.equal((await (await call('1','admin/entities/operations','POST',applyEntity)).json()).operation.status,'applied');
 assert.equal((await startEntity({...touch,requestKey:crypto.randomUUID()})).status,409);
 assert.equal((await (await call('2','locations/me')).json()).pois[0].entity.stateLabel.includes('Aperta'),true);
+const testAction={...basic,type:'TRACE',label:'Traccia',mode:'test',difficulty:2,pool:2,limit:null,skill:'stealth'};
+sql.prepare("UPDATE scene_entity_instances SET record=json_set(record,'$.config.interactions',json(?)) WHERE entity=20")
+  .run(JSON.stringify([basic,testAction]));
+sql.prepare("INSERT INTO scene_trainer_roll_profiles VALUES ('master',2,?)").run(JSON.stringify({
+  stats:{dexterity:5,insight:6},socialStats:{cute:1},skills:{stealth:2},skillList:[{key:'stealth',name:'Furtività',baseAttrName:'Destrezza',value:2}]
+}));
+sql.prepare("UPDATE roster SET state=json_insert(state,'$.modules[#]',json(?)) WHERE trainer=2")
+  .run(JSON.stringify({moduleId:'TRACE',enabled:true,level:1,equippedSlot:1}));
+sql.prepare("INSERT INTO module_defs VALUES ('master','TRACE',?)").run(JSON.stringify({moduleId:'TRACE',isEnabled:true}));
+sql.exec(`INSERT INTO responses(campaign,module_id,trainer_scope_id,successes,success_label,title,is_secret,is_active) VALUES
+  ('master','TRACE',0,2,'2','Indizio pubblico',0,1),('master','TRACE',2,2,'2','Indizio personale',0,1),
+  ('master','TRACE',2,3,'3','Indizio riservato',1,1)`);
+const preview=(await (await call('2','locations/me')).json()).pois[0].entity.interactions.find(a=>a.type==='TRACE');
+assert.deepEqual([preview.pool,preview.formula],[7,'Destrezza 5 + Furtività 2 = 7d6']);
+const beforeWill=sql.prepare("SELECT state->>'$.trainer.willCurrent' will FROM roster WHERE trainer=2").get().will;
+const attempt={...touch,type:'TRACE',requestKey:crypto.randomUUID(),roll:{mode:'physical',dice:[4,1,1,1,1,1,1],pushFate:true}};
+const tested=(await (await startEntity(attempt)).json()).operation;
+assert.equal(tested.result.successes,2);
+assert.equal((await (await startEntity(attempt)).json()).operation.id,tested.id);
+assert.equal(sql.prepare("SELECT state->>'$.trainer.willCurrent' will FROM roster WHERE trainer=2").get().will,beforeWill-1);
+const resultWithClue=(await (await call('1','admin/entities/operations','POST',
+  {action:'resolve',decision:'approve',id:tested.id})).json()).operation.result;
+assert.equal(resultWithClue.response.title,'Indizio personale');
 const scan=()=>call('2','dex/scan','POST',{presenceKey:follower.public_key});
 assert.equal((await scan()).status,403);
 const scanners=[{moduleId:'DEX',level:1,enabled:true,equippedSlot:2},{moduleId:'MED',level:1,enabled:true,equippedSlot:3}];

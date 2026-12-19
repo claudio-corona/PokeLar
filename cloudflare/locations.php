@@ -91,6 +91,13 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
     }
     $trainers=$db->prepare('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id');
     $trainers->execute([$scope]);$master['trainers']=$trainers->fetchAll(PDO::FETCH_ASSOC);
+    foreach($master['trainers'] as $trainer){
+        if($trainer['trainer_type']!=='PG')continue;
+        $status=pokelar_fetch_trainer_bundle($db,(int)$trainer['id'],false,false,$scope)['trainerStatus']??null;
+        if(!$status)continue;
+        $profile=array_intersect_key($status,array_flip(['stats','socialStats','skills','skillList','rank']));
+        row('scene_trainer_roll_profiles',[$scope,$trainer['id'],json_encode($profile,JSON_THROW_ON_ERROR)]);
+    }
     $pokemon=$db->prepare('SELECT p.id,p.trainer_id,p.name FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id');
     $pokemon->execute([$scope]);$master['pokemon']=$pokemon->fetchAll(PDO::FETCH_ASSOC);
     row('scene_master_state',[$scope,json_encode($master,JSON_THROW_ON_ERROR)]);
