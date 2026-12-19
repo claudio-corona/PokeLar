@@ -1,4 +1,4 @@
-import {trainerSkillEntries,canonicalSkill,type TrainerSkillProfile} from '../src/data/pokeroleSkills.ts';
+import {trainerSkillEntries,canonicalSkill,pokemonSkillGroups,skillLabel,skillValue,type TrainerSkillProfile} from '../src/data/pokeroleSkills.ts';
 import {projectItemTraits,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {fail} from './auth.ts';
 
@@ -37,6 +37,33 @@ export function trainerTest(profile:RollProfile,trainerId:string,skill:unknown){
   return {pool,formula:`${stat.baseAttrName} ${stat.baseAttrVal} + ${stat.name} ${stat.value}${bonus?' + grado '+bonus:''} = ${pool}d6`};
 }
 
+export type HostedPokemon={id:number;index:number;profile:string;vitals:string;progression:string|null;rank:number|null};
+const pokemonAttributes:Record<string,string>={str:'Forza',dex:'Destrezza',vit:'Vitalità',spe:'Speciale',ins:'Intuito',
+  tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'};
+
+export function pokemonTest(host:HostedPokemon,device:RollProfile,attribute:unknown,skill:unknown){
+  if(typeof attribute!=='string'||!Object.hasOwn(pokemonAttributes,attribute)||typeof skill!=='string')return null;
+  const key=canonicalSkill(skill);
+  if(!key||!pokemonSkillGroups.some(group=>group.keys.includes(key)))return null;
+  const profile=JSON.parse(host.profile) as {
+    name:string;nickname?:string;stats:Record<string,number>;socialStats:Record<string,number>;skills:Record<string,number>
+  };
+  let values={...profile.stats,...profile.socialStats};
+  if(host.progression){
+    const base=JSON.parse(host.progression) as ItemProgression;
+    const records=JSON.parse(device.effects??'[]') as {state:string;pokemon_id:number|null;expire_hour:number|null;effect_json:string}[];
+    const effects:Effect[]=records.filter(e=>e.state==='active'&&Number(e.pokemon_id)===host.id&&
+      (device.hour===null||e.expire_hour===null||e.expire_hour>device.hour)).map(e=>JSON.parse(e.effect_json));
+    values={...values,...projectItemTraits(base,effects,'attributes',true),...projectItemTraits(base,effects,'social',true)};
+  }
+  const value=values[attribute],points=skillValue(profile.skills??{},key);
+  const bonus=host.rank!==null&&host.rank>=6?2:0;
+  const pool=value+points+bonus;
+  if(!Number.isSafeInteger(pool)||pool<1||pool>50)return null;
+  return {pokemonId:host.id,pokemonName:profile.nickname||profile.name,attribute,skill:key,pool,
+    formula:`${pokemonAttributes[attribute]} ${value} + ${skillLabel(key)} ${points}${bonus?' + grado '+bonus:''} = ${pool}d6`};
+}
+
 function faces(pool:number){
   const values:number[]=[];
   const samples=new Uint8Array(pool*2);
@@ -52,7 +79,7 @@ function faces(pool:number){
 }
 
 export function entityTestRoll(input:unknown,profile:RollProfile,trainerId:string,
-  test:{pool:number;difficulty:number;label:string;formula?:string}){
+  test:{pool:number;difficulty:number;label:string;formula?:string},host?:HostedPokemon){
   const roll=(input??{mode:'digital'}) as {mode?:string;dice?:number[];successes?:number;pushFate?:boolean};
   if(!roll||typeof roll!=='object'||Array.isArray(roll)||typeof roll.mode!=='string'||
     !['digital','physical','successes'].includes(roll.mode)||roll.pushFate!==undefined&&typeof roll.pushFate!=='boolean'||
@@ -64,13 +91,13 @@ export function entityTestRoll(input:unknown,profile:RollProfile,trainerId:strin
     fail(400,'INVALID_ENTITY_DICE');
   const raw=roll.mode==='successes'?roll.successes:dice.filter(n=>n>=4).length;
   if(typeof raw!=='number'||!Number.isInteger(raw)||raw<0||raw>pool)fail(400,'INVALID_ENTITY_SUCCESSES');
-  const vitals=JSON.parse(profile.vitals) as {hpCurrent:number;willCurrent:number};
+  const vitals=JSON.parse(host?.vitals??profile.vitals) as {hpCurrent:number;willCurrent:number};
   const useWill=roll.pushFate===true;
   if(useWill&&(!(vitals.hpCurrent>0)||!(vitals.willCurrent>0)))fail(409,'WILL_UNAVAILABLE','Volontà insufficiente.');
   const successes=raw+(useWill?1:0);
   const outcome=successes>=difficulty?'success':difficulty-successes>=3?'critical_failure':'failure';
   const will=useWill?{before:vitals.willCurrent,after:vitals.willCurrent-1,spent:1,automatic:1,
-    protected:true,trainerId:Number(trainerId),pokemonId:null}:null;
+    protected:true,trainerId:Number(trainerId),pokemonId:host?.id??null}:null;
   return {pool,difficulty,label,formula,dice,successes,outcome,rollMode:roll.mode,
     ...(roll.mode!=='digital'?{reported:true}:{}),
     ...(will?{will,automatic:1,willFate:true,rawSuccesses:raw}:{})};

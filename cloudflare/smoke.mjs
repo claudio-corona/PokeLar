@@ -325,6 +325,24 @@ assert.equal(sql.prepare("SELECT state->>'$.trainer.willCurrent' will FROM roste
 const resultWithClue=(await (await call('1','admin/entities/operations','POST',
   {action:'resolve',decision:'approve',id:tested.id})).json()).operation.result;
 assert.equal(resultWithClue.response.title,'Indizio personale');
+const porygonProbe={...testAction,type:'PORYGON',label:'Analisi',attribute:'ins',skill:'alert'};
+sql.prepare("UPDATE scene_entity_instances SET record=json_set(record,'$.config.interactions',json(?)) WHERE entity=20")
+  .run(JSON.stringify([basic,testAction,porygonProbe]));
+sql.prepare("INSERT INTO profiles VALUES ('master',8,6,1,?,NULL)").run(JSON.stringify({name:'Porygon',stats:{ins:4},skills:{alert:1}}));
+sql.exec(`UPDATE roster SET state=json_set(state,'$.trainer.porygonInsideIds',json('["db-pkmn-8"]'),
+  '$.pokemon[0].porygon',json('true'),'$.pokemon[0].values.hpCurrent',3,'$.pokemon[0].values.willCurrent',2)
+  WHERE trainer=2`);
+const porygonOption=(await (await call('2','locations/me')).json()).pois[0].entity.interactions.find(a=>a.type==='PORYGON').pokemonOptions[0];
+assert.deepEqual([porygonOption.pokemonId,porygonOption.pool],[8,7]);
+const porygonStart={...touch,type:'PORYGON',requestKey:crypto.randomUUID(),roll:{mode:'successes',successes:1,pokemonId:8,pushFate:true}};
+assert.equal((await startEntity({...porygonStart,roll:{...porygonStart.roll,pokemonId:7}})).status,403);
+const porygonTask=(await (await startEntity(porygonStart)).json()).operation;
+assert.equal(porygonTask.result.will.pokemonId,8);
+assert.equal((await (await startEntity(porygonStart)).json()).operation.id,porygonTask.id);
+assert.deepEqual(sql.prepare(`SELECT state->>'$.pokemon[0].values.willCurrent' pokemon,state->>'$.trainer.willCurrent' trainer
+  FROM roster WHERE trainer=2`).get(),Object.assign(Object.create(null),{pokemon:1,trainer:beforeWill-1}));
+assert.equal((await (await call('1','admin/entities/operations','POST',
+  {action:'resolve',decision:'approve',id:porygonTask.id})).json()).operation.status,'applied');
 const scan=()=>call('2','dex/scan','POST',{presenceKey:follower.public_key});
 assert.equal((await scan()).status,403);
 const scanners=[{moduleId:'DEX',level:1,enabled:true,equippedSlot:2},{moduleId:'MED',level:1,enabled:true,equippedSlot:3}];

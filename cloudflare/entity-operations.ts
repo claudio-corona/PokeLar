@@ -1,5 +1,5 @@
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
-import {poweredDevice,trainerActions} from './entity-actions.ts';
+import {poweredDevice,trainerActions,hostedPokemon} from './entity-actions.ts';
 import {nextState,type Entity} from './entities.ts';
 import {interactionContext} from './locations.ts';
 import {entityTestRoll} from './entity-rolls.ts';
@@ -26,13 +26,14 @@ async function loadAction(db:D1Database,m:Member,id:number,type:unknown){
   if(!stored)fail(404,'ENTITY_NOT_AVAILABLE');
   if(!device)fail(403,'DEVICE_OFF');
   const entity=JSON.parse(stored.record) as Entity;
-  const action=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,m.trainerId!).find(a=>a.type===type);
+  const hosts=type==='PORYGON'?await hostedPokemon(db,m,device.revision):[];
+  const action=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,m.trainerId!,hosts).find(a=>a.type===type);
   if(!entity.poi_id||!action)fail(403,'ENTITY_ACTION_UNAVAILABLE');
   const context=await interactionContext(db,m,Number(entity.poi_id),id);
-  return {stored,entity,action,context,device};
+  return {stored,entity,action,context,device,hosts};
 }
 
-function sceneGuard(m:Member,id:number,{stored,context,device}:Awaited<ReturnType<typeof loadAction>>){
+function sceneGuard(m:Member,id:number,{stored,context,device}:Awaited<ReturnType<typeof loadAction>>,hostId?:number){
   const c=m.campaignId,t=m.trainerId;
   return {sql:`
     EXISTS(SELECT 1 FROM scene_master_state WHERE campaign=? AND data=?)
@@ -40,8 +41,10 @@ function sceneGuard(m:Member,id:number,{stored,context,device}:Awaited<ReturnTyp
     AND EXISTS(SELECT 1 FROM roster r JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
       WHERE r.campaign=? AND r.trainer=? AND r.revision=? AND t.powered=1)
     AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a ON a.campaign=b.campaign AND a.battle=b.id
-      WHERE b.campaign=? AND a.trainer=? AND b.status IN ('active','paused'))`,
-    params:[c,context.snapshot,c,id,stored.record,c,t,device.revision,c,t]};
+      WHERE b.campaign=? AND a.trainer=? AND b.status IN ('active','paused'))
+    ${hostId===undefined?'':`AND EXISTS(SELECT 1 FROM holders h JOIN profiles f ON f.campaign=h.campaign AND f.pokemon=h.pokemon
+      WHERE h.campaign=? AND h.trainer=? AND h.pokemon=? AND f.porygon=1)`}`,
+    params:[c,context.snapshot,c,id,stored.record,c,t,device.revision,c,t,...(hostId===undefined?[]:[c,t,hostId])]};
 }
 
 async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:()=>void){
@@ -61,10 +64,18 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:(
   const existing=await read();
   if(existing)return check(existing);
   const planned=await loadAction(db,m,id,type);
-  const {entity,action,context,device}=planned;
+  const {entity,action,context,device,hosts}=planned;
   if(action.mode==='simple'&&b.roll!=null)fail(400,'ENTITY_TEST_NOT_CONFIGURED');
-  const result=action.mode==='test'?entityTestRoll(b.roll,device,t,action):null;
-  const guard=sceneGuard(m,id,planned);
+  const input=(b.roll??null) as (Input&{pokemonId?:unknown})|null;
+  const selected=input?.pokemonId;
+  const option=action.mode==='test'&&action.type==='PORYGON'
+    ?(selected===undefined?action.pokemonOptions?.[0]:action.pokemonOptions?.find(entry=>entry.pokemonId===selected)):undefined;
+  if(action.mode==='test'&&action.type==='PORYGON'&&!option)fail(403,'PORYGON_NOT_HOSTED');
+  const host=option?hosts.find(candidate=>candidate.id===option.pokemonId):undefined;
+  const roll=host&&input?Object.fromEntries(Object.entries(input).filter(([key])=>key!=='pokemonId')):b.roll;
+  const result=action.mode==='test'?{...option,...entityTestRoll(roll,device,t,
+    option?{...action,pool:option.pool,formula:option.formula}:action,host)}:null;
+  const guard=sceneGuard(m,id,planned,host?.id??hosts[0]?.id);
   const insert=db.prepare(`INSERT INTO scene_entity_operations
     (campaign,entity_id,trainer_id,requester,context_revision,request_key,interaction_type,entity_revision,location,position_revision,config_json,roll_fingerprint,result_json)
     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard.sql} AND ${memberGuard}
@@ -76,8 +87,9 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:(
       result?JSON.stringify(result):null,...guard.params,...identity(m,account),action.limit,c,t,id,type,action.limit,
       result?device.clockRevision:null,c,device.clockRevision);
   if(result?.will){
-    const [,will]=await db.batch([insert,db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,'$.trainer.willCurrent',?)
-      WHERE campaign=? AND trainer=? AND revision=? AND changes()=1`).bind(result.will.after,c,t,device.revision)]);
+    const [,will]=await db.batch([insert,db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,?,?)
+      WHERE campaign=? AND trainer=? AND revision=? AND changes()=1`).bind(
+        host?`$.pokemon[${host.index}].values.willCurrent`:'$.trainer.willCurrent',result.will.after,c,t,device.revision)]);
     if(will.meta.changes)onWillSpent();
   }else await insert.run();
   const saved=await read();
@@ -126,10 +138,12 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input){
     return {id:effect.entityId,before,after:JSON.stringify(entity)};
   });
   const plan=JSON.stringify(updates);
-  const current=guard?sceneGuard(actor,row.entity_id,guard):null;
+  const storedResult=row.result_json?JSON.parse(row.result_json):null;
+  const hostId=guard?.action.type==='PORYGON'?(storedResult?.pokemonId??guard.hosts[0]?.id):undefined;
+  if(hostId!==undefined&&!guard?.hosts.some(host=>host.id===hostId))unavailable();
+  const current=guard?sceneGuard(actor,row.entity_id,guard,hostId):null;
   const status=decision==='approve'?'applied':decision==='reject'?'rejected':'cancelled';
   const moduleResponse=decision==='approve'&&['SCAN','TRACE','REPAIR'].includes(row.interaction_type);
-  const storedResult=row.result_json?JSON.parse(row.result_json):null;
   const generic=JSON.stringify({title:'Esito registrato',description:'Nessuna informazione aggiuntiva autorizzata.'});
   const earned=moduleResponse&&outcome==='success'&&storedResult?.outcome==='success';
   const resultSql=earned?`CASE WHEN EXISTS(SELECT 1 FROM responses WHERE campaign=? AND module_id=? AND
