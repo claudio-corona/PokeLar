@@ -89,20 +89,20 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         $q=$db->prepare("SELECT $cols FROM $table WHERE campaign_id=? ORDER BY id");
         $q->execute([$scope]);$master[$key]=$q->fetchAll(PDO::FETCH_ASSOC);
     }
-    require_once dirname(__DIR__).'/public/api/campaign_entities.php';
-    $master['entities']=[];
-    if(pokelar_entities_ready($db)){
-        $entities=$db->prepare('SELECT id,poi_id,category,revision,state_json FROM entity_instances WHERE campaign_id=? AND poi_id IS NOT NULL');
-        $entities->execute([$scope]);
-        foreach($entities as $entity){
-            $entity['state']=pokelar_entity_state($entity['category'],json_decode($entity['state_json'],true,512,JSON_THROW_ON_ERROR));
-            unset($entity['state_json']);
-            $master['entities'][]=$entity;
-        }
-    }
     $trainers=$db->prepare('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id');
     $trainers->execute([$scope]);$master['trainers']=$trainers->fetchAll(PDO::FETCH_ASSOC);
     $pokemon=$db->prepare('SELECT p.id,p.trainer_id,p.name FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id');
     $pokemon->execute([$scope]);$master['pokemon']=$pokemon->fetchAll(PDO::FETCH_ASSOC);
     row('scene_master_state',[$scope,json_encode($master,JSON_THROW_ON_ERROR)]);
+    require_once dirname(__DIR__).'/public/api/campaign_entities.php';
+    $archive=pokelar_entity_master($db,['role'=>'master','campaignId'=>$scope]);
+    foreach($archive['models'] as $model){
+        $model['initialState']=pokelar_entity_state($model['category'],$model['initialState']);
+        row('scene_entity_models',[$scope,$model['id'],json_encode($model,JSON_THROW_ON_ERROR)]);
+    }
+    foreach($archive['instances'] as $entity){
+        $entity['initialState']=pokelar_entity_state($entity['category'],$entity['initialState']);
+        $entity['state']=pokelar_entity_state($entity['category'],$entity['state']);
+        row('scene_entity_instances',[$scope,$entity['id'],json_encode($entity,JSON_THROW_ON_ERROR)]);
+    }
 }

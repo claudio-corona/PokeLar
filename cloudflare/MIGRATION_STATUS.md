@@ -8,7 +8,7 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 ## Hono e allineamento con main
 
-- Hono gestisce il routing delle API. Il middleware condiviso risolve sessione e campagna, verifica la revisione del contesto e blocca le scritture sulle campagne archiviate. Luoghi e Audio hanno router separati. Gli altri gruppi di API usano ancora la funzione di dispatch esistente dietro lo stesso middleware.
+- Hono gestisce il routing delle API. Il middleware condiviso risolve sessione e campagna, verifica la revisione del contesto e blocca le scritture sulle campagne archiviate. Luoghi, Audio e Archivio Entità hanno router separati. Gli altri gruppi di API usano ancora la funzione di dispatch esistente dietro lo stesso middleware.
 - Da `main` sono stati allineati la navigazione del Pokédex personale, i cataloghi negli slot posteriori, le etichette delle schede, il vincolo di trasferimento di ACCESS e le modifiche a terminali ed entità Porygon. Le logiche PHP di questi ultimi servono da riferimento e vanno ancora portate nelle API del Worker.
 - Le cartelle virtuali di Regia Audio (`413fffd`) usano la configurazione revisionata in D1. Il Worker verifica la gerarchia e i riferimenti delle tracce, che conservano gli stessi ID e file R2. I commit relativi al dump MariaDB non sono stati importati.
 
@@ -31,10 +31,12 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 - **Squadra** · I Pokémon in modalità Segui si spostano insieme al PG. SILPH Explorer legge la squadra e invia gli ordini di rilascio, richiamo, Segui, Resta e Vai attraverso le API del Worker.
 - **Visibilità** · La vista giocatore filtra token e punti di interesse e mostra lo stato pubblico delle entità. Il Worker applica i limiti delle aree oscurate e l'anonimato previsto per i token.
 
-Il prossimo blocco è collegare **i controlli Master delle entità e le interazioni dei moduli** ai dati D1. La proiezione degli stati importati è già disponibile. Restano da completare gli editor e le azioni operative di porte, terminali, macchinari e contenitori, la scoperta delle destinazioni, SILPH LIVE e l'integrazione degli aggiornamenti Luoghi con la sincronizzazione centralizzata.
+**Archivio Entità Master** · I modelli e le istanze si leggono da D1. L'editor esistente salva lo stato corrente e iniziale delle istanze e permette di associare o scollegare una porta da un varco. Le modifiche aggiornano la proiezione Luoghi, verificano la revisione e sono registrate nel log amministrativo. Restano da migrare la creazione, modifica della configurazione, ricollocazione ed eliminazione, oltre alle azioni operative di terminali, macchinari e contenitori.
+
+Il prossimo blocco riguarda le **interazioni dei moduli con le entità**. Restano aperte anche la scoperta delle destinazioni, SILPH LIVE e l'integrazione degli aggiornamenti Luoghi con la sincronizzazione centralizzata.
 
 ## Verifiche e staging
 
 Le modifiche a Luoghi sono state verificate con compilazione TypeScript e controlli locali Worker/SQLite. Il controllo più recente copre anche la chiusura di una porta tra la richiesta di accesso e l'approvazione Master. L'esportatore aggiornato degli stati delle entità va verificato da una macchina con PHP e una copia MariaDB privata. Il deploy e il collaudo sulla copia reale di staging restano da verificare.
 
-Le migrazioni Luoghi vanno da `0024` a `0031`. I dati delle mappe, dei media e degli stati delle entità dipendono da ciò che è disponibile nell'estratto sorgente. In particolare, lo snapshot deve includere le entità per risolvere gli accessi controllati dalle porte. Un push su `cloudflare` avvia il workflow di staging. La pubblicazione del Worker richiede l'avvio manuale con `publish_worker`.
+Le migrazioni Luoghi ed Entità vanno da `0024` a `0032`. La migrazione `0032` aggiunge l’archivio Entità, popolato dall’esportatore anche attraverso l’importazione incrementale dello staging. I dati delle mappe, dei media e degli stati delle entità dipendono da ciò che è disponibile nell'estratto sorgente. In particolare, lo snapshot deve includere le entità per risolvere gli accessi controllati dalle porte. Un push su `cloudflare` avvia il workflow di staging. La pubblicazione del Worker richiede l'avvio manuale con `publish_worker`.

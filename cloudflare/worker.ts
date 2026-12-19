@@ -12,6 +12,7 @@ import {archive,upload} from './archive.ts';
 import {modules,dexView} from './dex.ts';
 import {roster} from './roster.ts';
 import {audioRouter} from './audio-router.ts';
+import {entitiesRouter} from './entities-router.ts';
 import {fail,hash,type Env,type Member} from './auth.ts';
 import {room,ticket} from './sync.ts';
 import {radio} from './com.ts';
@@ -147,6 +148,7 @@ async function existingRoutes(env:Env,req:Request,path:string,ctx:ExecutionConte
 const api=createApi();
 api.route('/',locationsRouter);
 api.route('/',audioRouter);
+api.route('/',entitiesRouter);
 api.all('*',c=>existingRoutes(c.env,c.req.raw,c.req.path,c.executionCtx,c.get('member'),c.get('session')));
 
 export default {

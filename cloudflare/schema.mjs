@@ -12,6 +12,7 @@ export const groups={
   itemProgression:['item_progression'],
   locationDirectory:['location_directory','scene_positions','scene_location_acl','scene_maps','scene_map_assets','scene_master_state'],
   playerMaps:['scene_player_maps'],
+  sceneEntities:['scene_entity_models','scene_entity_instances'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };

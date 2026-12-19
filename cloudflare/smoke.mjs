@@ -261,9 +261,14 @@ assert.equal(release.status,'pending');
 assert.equal((await (await call('1','admin/location-live/requests/'+release.requestId,'PATCH',{decision:'approve'})).json()).status,'applied');
 assert.equal((await (await call('2','locations/me')).json()).squad[0].mode,'follow');
 const poi={id:7,location_id:2,map_id:null,x:null,y:null,name:'Porta',description:null,default_visible:1,master_notes:'privato'};
-const doors=[{id:20,poi_id:7,category:'door',revision:1,state:{integrity:'intact',access:'free',opening:'open',alarm:'off'}}];
-sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.pois',json(?),'$.entities',json(?)) WHERE campaign='master'")
-  .run(JSON.stringify([poi]),JSON.stringify(doors));
+const initialState={integrity:'intact',access:'free',opening:'open',alarm:'off'};
+const door={id:20,model_id:4,poi_id:7,category:'door',revision:0,initialState,state:initialState,
+  config:{name:'Porta',description:'',masterNotes:'privato'}};
+sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.pois',json(?)) WHERE campaign='master'")
+  .run(JSON.stringify([poi]));
+sql.prepare("INSERT INTO scene_entity_instances VALUES ('master',20,?)").run(JSON.stringify(door));
+assert.equal((await call('2','admin/entities')).status,403);
+assert.equal((await (await call('1','admin/entities')).json()).instances[0].config.masterNotes,'privato');
 const doorScene=await (await call('2','locations/me')).json();
 assert.equal(doorScene.links.find(l=>l.id===2).accessState,'available');
 assert.equal(doorScene.pois[0].entity.stateLabel,'Integra · Libera · Aperta · Allarme disattivato');
@@ -271,8 +276,14 @@ assert.equal(JSON.stringify(doorScene).includes('privato'),false);
 const doorRequest=await (await call('2','locations/actions','POST',
   {type:'transfer',linkId:2,requestKey:crypto.randomUUID(),expectedPositionRevision:4})).json();
 assert.equal(doorRequest.status,'pending');
-sql.exec("UPDATE scene_master_state SET data=json_set(data,'$.entities[0].state.opening','closed') WHERE campaign='master'");
+const closeDoor={action:'instance_update',id:20,expectedRevision:0,state:{opening:'closed'}};
+assert.equal((await call('1','admin/entities','POST',closeDoor)).status,200);
+assert.equal((await call('1','admin/entities','POST',closeDoor)).status,409);
 assert.equal((await (await call('1','admin/location-live/requests/'+doorRequest.requestId,'PATCH',{decision:'approve'})).json()).status,'cancelled');
+const detach={action:'door_link',id:20,expectedRevision:1,linkId:2,attach:false};
+assert.equal((await call('1','admin/entities','POST',detach)).status,200);
+const detached=(await (await call('1','admin/entities')).json()).links.find(link=>link.id===2);
+assert.deepEqual([detached.controller_poi_id,detached.access_state],[null,'blocked']);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
