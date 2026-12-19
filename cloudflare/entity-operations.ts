@@ -5,6 +5,7 @@ import {interactionContext} from './locations.ts';
 import {entityTestRoll} from './entity-rolls.ts';
 import {acceptsTerminalAnswer,terminalSupported,type Profile,type TerminalRow} from './terminals.ts';
 import {terminalStock} from './entity-stock.ts';
+import {terminalPuzzleGuard} from './terminal-player.ts';
 
 import {createPuzzle,puzzleChallenge,memorySequence,checkPuzzle,directPuzzle,puzzleNow,type PuzzleRun,type PuzzleResult} from './entity-puzzles.ts';
 
@@ -75,7 +76,7 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
     if(row.requester!==account||row.context_revision!==m.revision||row.entity_id!==id||row.interaction_type!==type||row.roll_fingerprint!==fingerprint||row.inventory_id!==(stockId??null))
       fail(409,'ENTITY_REQUEST_KEY_CONFLICT','Richiesta già utilizzata.');
     if(row.status==='pending'&&row.result_json===null&&row.puzzle_json){
-      await livePuzzle(db,m,row);
+      await livePuzzle(db,m,row,account);
       const run=JSON.parse(row.puzzle_json) as PuzzleRun;
       return {...publicOperation(row),challenge:puzzleChallenge(row.id,JSON.parse(row.config_json).label,run)};
     }
@@ -147,7 +148,7 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
   const c=m.campaignId;
   const read=()=>db.prepare('SELECT * FROM scene_entity_operations WHERE campaign=? AND id=?').bind(c,id).first<Operation>();
   const row=await read();
-  if(!row)fail(404,'ENTITY_OPERATION_NOT_FOUND');
+  if(!row||row.interaction_type==='DECRYPT')fail(404,'ENTITY_OPERATION_NOT_FOUND');
   const key=await hash(JSON.stringify(consume?[decision,outcome,effects,consume]:[decision,outcome,effects]));
   const closed=(op:Operation)=>{
     if(op.decision_key!==key)fail(409,'ENTITY_OPERATION_CLOSED','Tentativo già chiuso.');
@@ -231,8 +232,13 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
   return closed(updated!);
 }
 
-async function livePuzzle(db:D1Database,m:Member,row:Operation){
-  const stored=JSON.parse(row.config_json) as {terminalRevision?:number};
+async function livePuzzle(db:D1Database,m:Member,row:Operation,account:string){
+  const stored=JSON.parse(row.config_json) as {terminalRevision?:number;documentId?:number};
+  if(row.interaction_type==='DECRYPT'){
+    if(stored.terminalRevision===undefined||!stored.documentId)fail(404,'PUZZLE_NOT_FOUND');
+    return terminalPuzzleGuard(db,m,account,row.entity_id,stored.terminalRevision,stored.documentId,
+      row.entity_revision,row.location,row.position_revision);
+  }
   const action=await loadAction(db,m,row.entity_id,row.interaction_type,stored.terminalRevision!==undefined);
   if(action.action.mode!=='minigame'||Number(action.entity.revision)!==row.entity_revision||
     action.context.location!==row.location||action.context.revision!==row.position_revision||
@@ -257,6 +263,7 @@ async function playPuzzle(db:D1Database,m:Member,account:string,b:Input){
   let sequence:string[]|undefined;
   let guard:Awaited<ReturnType<typeof livePuzzle>>|null=null;
   if(isMaster){
+    if(row.interaction_type==='DECRYPT')fail(404,'PUZZLE_NOT_FOUND');
     if(b.action!=='puzzle_direct'||typeof b.requestKey!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(b.requestKey))
       fail(400,'INVALID_PUZZLE_REQUEST');
     const fingerprint=await hash(JSON.stringify([b.command,b.value]));
@@ -279,12 +286,12 @@ async function playPuzzle(db:D1Database,m:Member,account:string,b:Input){
       if(run.receipt?.key===b.requestKey){
         if(run.receipt.hash!==fingerprint)fail(409,'PUZZLE_RECEIPT_CONFLICT');
         if(row.status!=='pending'||row.result_json!==null)return {challenge:null,evaluation:run.receipt.evaluation};
-        await livePuzzle(db,m,row);
+        await livePuzzle(db,m,row,account);
         return {challenge:challenge(),evaluation:run.receipt.evaluation};
       }
     }
     if(row.status!=='pending'||row.result_json!==null)return {...publicOperation(row),challenge:null};
-    guard=await livePuzzle(db,m,row);
+    guard=await livePuzzle(db,m,row,account);
     if(run.deadline!==null&&run.deadline<=now){
       result={outcome:'failure',reason:'timeout',completedSteps:run.step};
       evaluation={solved:false,message:'Tempo esaurito.'};
@@ -302,10 +309,12 @@ async function playPuzzle(db:D1Database,m:Member,account:string,b:Input){
   const nextResult=result===undefined?row.result_json:result===null?null:JSON.stringify({
     ...result,...(config.terminalCredential?{credentialAccepted:true}:{})
   });
-  const sql=db.prepare(`UPDATE scene_entity_operations SET puzzle_json=?,result_json=?
+  const status=row.interaction_type==='DECRYPT'&&result
+    ?(result.outcome==='success'?'applied':'rejected'):'pending';
+  const sql=db.prepare(`UPDATE scene_entity_operations SET puzzle_json=?,result_json=?,status=?
     WHERE campaign=? AND id=? AND status='pending' AND puzzle_json=? AND result_json IS ? AND ${memberGuard}
     ${guard?`AND ${guard.sql}`:''}`)
-    .bind(JSON.stringify(run),nextResult,c,id,row.puzzle_json,row.result_json,...identity(m,account),...(guard?.params??[]));
+    .bind(JSON.stringify(run),nextResult,status,c,id,row.puzzle_json,row.result_json,...identity(m,account),...(guard?.params??[]));
   if(isMaster){
     const [write]=await db.batch([sql,db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
       .bind(c,account,'entity.puzzle/'+id+'/'+String(b.command))]);
@@ -325,7 +334,7 @@ export async function entityOperations(db:D1Database,m:Member,account:string,req
       const {results}=await db.prepare(`SELECT o.id,o.entity_id,t.name trainer_name,o.interaction_type,o.status,
         o.result_json,CASE WHEN o.puzzle_json IS NULL THEN o.config_json ELSE
         json_set(o.config_json,'$.puzzleRun',json(o.puzzle_json)) END config_json,CASE WHEN o.inventory_id IS NULL THEN 0 ELSE 1 END reserved_quantity FROM scene_entity_operations o LEFT JOIN trainers t
-        ON t.campaign=o.campaign AND t.id=o.trainer_id WHERE o.campaign=?
+        ON t.campaign=o.campaign AND t.id=o.trainer_id WHERE o.campaign=? AND o.interaction_type<>'DECRYPT'
         ORDER BY (o.status='pending') DESC,o.id DESC LIMIT 300`).bind(c).all();
       return {ready:true,operations:results};
     }

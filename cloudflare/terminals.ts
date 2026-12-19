@@ -1,6 +1,7 @@
 import {fail,membershipSQL,type Member} from './auth.ts';
 import {sameValue,type Entity} from './entities.ts';
 import {compare} from 'bcryptjs';
+import {puzzleSequence} from './entity-puzzles.ts';
 
 const catalog={
   themes:['corporate','scientific','industrial','security','medical','damaged','experimental','ancient'],
@@ -30,10 +31,11 @@ function parseProfile(data:unknown,old:Profile|null):Profile{
       typeof acquirable!=='boolean'||typeof replay!=='boolean'||readable&&!titleVisible||acquirable&&!readable||
       !catalog.revealModes.includes(reveal)||!Number.isInteger(seconds)||
       (reveal==='permanent'?seconds!==0:seconds<1||seconds>86400)||!Array.isArray(puzzles)||puzzles.length&&!readable)return reject();
-    if(puzzles.length&&!sameValue(puzzles,old?.documents.find(doc=>doc.id===id)?.puzzles))
-      fail(501,'TERMINAL_PUZZLES_NOT_MIGRATED','La configurazione dei minigiochi dei documenti è ancora in migrazione.');
+    const supported=puzzleSequence(puzzles);
+    if(puzzles.length&&!supported&&!sameValue(puzzles,old?.documents.find(doc=>doc.id===id)?.puzzles))
+      fail(501,'TERMINAL_PUZZLES_NOT_MIGRATED','Seleziona Decodifica cifrata o Sequenza di memoria.');
     seen.add(id);
-    return {id,titleVisible,readable,acquirable,reveal,seconds,replay,puzzles};
+    return {id,titleVisible,readable,acquirable,reveal,seconds,replay,puzzles:supported??puzzles};
   });
   return {theme,mode,prompt,palette,itemId:itemId??null,documents:policies};
 }

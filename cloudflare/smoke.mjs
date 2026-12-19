@@ -480,6 +480,30 @@ assert.equal(memoryResult.evaluation.solved,true);
 assert.equal((await call('1','admin/entities/operations','POST',{action:'resolve',decision:'cancel',id:cipher.operationId})).status,200);
 const nextCipher=await beginPuzzle();
 assert.notEqual(nextCipher.puzzle.params.cipherEncryptedText,cipher.puzzle.params.cipherEncryptedText);
+const classified=Number(sql.prepare("INSERT INTO documents(campaign,metadata,permissions,file_ref) VALUES ('master',?,'{}','terminal-test')")
+  .run(JSON.stringify({title:'Registro cifrato',ownerTrainerId:null,contentText:'Registro decifrato.'})).lastInsertRowid);
+const currentTerminal=(await (await call('1',terminalPath)).json()).revision;
+assert.equal((await call('1',terminalPath,'POST',{expectedRevision:currentTerminal,answer:'',config:{
+  ...terminalConfig,mode:'free',documents:[{...terminalConfig.documents[0],id:classified,puzzles:[scenePuzzles[0]]}]
+}})).status,200);
+const grantForPuzzle=await (await call('2','entities/operations','POST',{
+  ...unlockRequest,requestKey:crypto.randomUUID(),answer:undefined
+})).json();
+assert.equal((await approveTerminal(grantForPuzzle.operation.id)).status,200);
+const beforeDecrypt=await (await call('2',terminalPlayer)).json();
+assert.equal(beforeDecrypt.documents[0].encrypted,true);
+assert.equal((await call('2',terminalPlayer,'POST',{documentId:classified})).status,403);
+assert.equal((await call('2',terminalPlayer,'POST',{action:'copy',documentId:classified})).status,403);
+const decrypt=()=>call('2',terminalPlayer,'POST',{action:'decrypt',documentId:classified});
+const decryptRun=(await (await decrypt()).json()).challenge;
+assert.equal((await (await decrypt()).json()).challenge.operationId,decryptRun.operationId);
+assert.equal((await approveTerminal(decryptRun.operationId)).status,404);
+const solvedDocument=(await (await call('2','entities/operations','POST',{action:'puzzle_submit',id:decryptRun.operationId,
+  version:decryptRun.version,requestKey:crypto.randomUUID(),submission:{decodedText:'ALFA'}})).json());
+assert.equal(solvedDocument.evaluation?.solved,true,JSON.stringify(solvedDocument));
+assert.equal((await (await call('2',terminalPlayer)).json()).documents[0].encrypted,false);
+assert.equal((await (await call('2',terminalPlayer,'POST',{documentId:classified})).json()).text,'Registro decifrato.');
+assert.equal((await call('2',terminalPlayer,'POST',{action:'copy',documentId:classified})).status,200);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
