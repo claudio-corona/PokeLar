@@ -284,6 +284,24 @@ const detach={action:'door_link',id:20,expectedRevision:1,linkId:2,attach:false}
 assert.equal((await call('1','admin/entities','POST',detach)).status,200);
 const detached=(await (await call('1','admin/entities')).json()).links.find(link=>link.id===2);
 assert.deepEqual([detached.controller_poi_id,detached.access_state],[null,'blocked']);
+const basic={type:'ACCESS',label:'Sblocca porta',mode:'simple',subject:'trainer',quantity:0,itemId:null,limit:1,level:1};
+sql.prepare("UPDATE scene_entity_instances SET record=json_set(record,'$.config.interactions',json(?)) WHERE entity=20")
+  .run(JSON.stringify([basic]));
+sql.prepare("UPDATE roster SET state=json_insert(state,'$.modules[#]',json(?)) WHERE trainer=2")
+  .run(JSON.stringify({moduleId:'ACCESS',enabled:true,level:1,equippedSlot:null}));
+const accessible=(await (await call('2','locations/me')).json()).pois[0].entity.interactions[0];
+assert.deepEqual(accessible,{type:'ACCESS',label:'Sblocca porta',mode:'simple',subject:'trainer',quantity:0});
+const touch={action:'start',entityId:20,type:'ACCESS',requestKey:crypto.randomUUID()};
+const startEntity=body=>call('2','entities/operations','POST',body);
+const task=(await (await startEntity(touch)).json()).operation;
+assert.equal(task.status,'pending');
+assert.equal((await (await startEntity(touch)).json()).operation.id,task.id);
+const effect={entityId:20,expectedRevision:2,state:{opening:'open'}};
+const applyEntity={action:'resolve',decision:'approve',id:task.id,effects:[effect]};
+assert.equal((await call('2','admin/entities/operations','POST',applyEntity)).status,403);
+assert.equal((await (await call('1','admin/entities/operations','POST',applyEntity)).json()).operation.status,'applied');
+assert.equal((await startEntity({...touch,requestKey:crypto.randomUUID()})).status,409);
+assert.equal((await (await call('2','locations/me')).json()).pois[0].entity.stateLabel.includes('Aperta'),true);
 const scan=()=>call('2','dex/scan','POST',{presenceKey:follower.public_key});
 assert.equal((await scan()).status,403);
 const scanners=[{moduleId:'DEX',level:1,enabled:true,equippedSlot:2},{moduleId:'MED',level:1,enabled:true,equippedSlot:3}];

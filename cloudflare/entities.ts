@@ -14,7 +14,7 @@ const dimensions:Record<keyof typeof categories,Record<string,string[]>>={
 };
 
 type States=Record<string,string>;
-type Entity={id:number;category:keyof typeof categories;revision:number;config:object;initialState:States;
+export type Entity={id:number;category:keyof typeof categories;revision:number;config:object;initialState:States;
   model_id:number;poi_id:number|null;state:States};
 type Scene={revision:number;pois:{id:number;name:string;location_id:number}[];
   links:{id:number;name:string;from_location_id:number;to_location_id:number;controller_poi_id:number|null;access_state:string}[]};
@@ -29,7 +29,7 @@ function sameValue(a:unknown,b:unknown):boolean{
   return left.length===Object.keys(right).length&&left.every(([key,value])=>Object.hasOwn(right,key)&&sameValue(value,right[key]));
 }
 
-function nextState(category:Entity['category'],base:States,patch:unknown){
+export function nextState(category:Entity['category'],base:States,patch:unknown){
   if(patch===undefined)return base;
   if(!patch||typeof patch!=='object'||Array.isArray(patch))fail(400,'INVALID_ENTITY_STATE','Stato entità non valido.');
   const fields=dimensions[category];

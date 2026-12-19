@@ -1,6 +1,8 @@
 import {maskAllows,redactMapPng,type MaskArea} from './map-mask.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {dexEquipment} from './devices.ts';
+import {poweredDevice,simpleActions} from './entity-actions.ts';
+import type {Entity} from './entities.ts';
 
 export async function locationDirectory(db:D1Database,member:Member,path:string,request:Request){
   if(path==='/admin/locations'&&member.role!=='master')fail(403,'MASTER_ONLY');
@@ -47,6 +49,23 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   const mode=policy?.mode??'locked';
   const dexLevel=context&&!suspended?equipment?.level??0:0,dexMed=dexLevel>0&&!!equipment?.med;
   const pois=context?scenePois(member,context,visible):[];
+  if(!suspended&&member.status==='active'&&pois.some(p=>p.entity)){
+    const [device,entities]=await Promise.all([
+      poweredDevice(db,member),
+      db.prepare(`SELECT record FROM scene_entity_instances WHERE campaign=? AND entity IN (SELECT value FROM json_each(?))`)
+        .bind(member.campaignId,JSON.stringify(pois.flatMap(p=>p.entity?[p.entity.id]:[]))).all<{record:string}>()
+    ]);
+    if(device){
+      const mods=JSON.parse(device.modules??'[]');
+      const available=new Map(entities.results.map(row=>{
+        const entity=JSON.parse(row.record) as Entity;
+        return [Number(entity.id),simpleActions(entity.category,entity.config,mods)] as const;
+      }));
+      for(const poi of pois)if(poi.entity){
+        poi.entity.interactions=(available.get(poi.entity.id)??[]).map(({type,label,mode,subject,quantity})=>({type,label,mode,subject,quantity}));
+      }
+    }
+  }
   const presences=context?scenePresences(member,context,visible,plan):[];
   return {
     version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,dexLevel,dexMed,!!suspended])),
@@ -233,6 +252,7 @@ const stateLabels:Record<string,string>={
   locked:'Bloccata',free:'Libera',closed:'Chiusa',open:'Aperta'
 };
 
+type PoiInteraction=Pick<ReturnType<typeof simpleActions>[number],'type'|'label'|'mode'|'subject'|'quantity'>;
 function scenePois(member:Member,context:SceneContext,map:SceneMapRow|null){
   if(!context.snapshot)return [];
   const state=JSON.parse(context.snapshot) as MovementState;
@@ -253,7 +273,7 @@ function scenePois(member:Member,context:SceneContext,map:SceneMapRow|null){
       field==='alarm'?(value==='on'?'Allarme attivo':'Allarme disattivato'):stateLabels[value]).filter(Boolean).join(' · ')
       :poi.state_label;
     return [{id:Number(poi.id),name:poi.name,description:poi.description,stateLabel:label,x,y,actions:[],
-      ...(entity?{entity:{id:Number(entity.id),category:entity.category,stateLabel:label}}:{})}];
+      ...(entity?{entity:{id:Number(entity.id),category:entity.category,stateLabel:label,interactions:[] as PoiInteraction[]}}:{})}];
   });
 }
 
@@ -289,6 +309,14 @@ function scenePresences(member:Member,context:SceneContext,map:SceneMapRow|null,
     const subjectKind=position.trainer_id==null?'pokemon':subject.trainer_type==='PG'?'pg':'png';
     return [{...marker,visibility:'identified',subjectKind,label:subject.name}];
   });
+}
+
+export async function interactionContext(db:D1Database,member:Member,poiId:number,entityId:number){
+  const [context,map]=await Promise.all([movementContext(db,member),currentPlayerMap(db,member)]);
+  if(!context?.snapshot||map&&map.snapshot!==context.snapshot)fail(409,'SCENE_NOT_AVAILABLE');
+  const pois=scenePois(member,context,map&&scenePlan(map)?map:null);
+  if(!pois.some(p=>p.id===poiId&&p.entity?.id===entityId))fail(403,'ACTION_DENIED');
+  return {...context,snapshot:context.snapshot};
 }
 
 const trainerInBattle=`EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a
