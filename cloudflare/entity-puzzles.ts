@@ -1,10 +1,16 @@
 import {fail} from './auth.ts';
 
 const difficulties=['molto_facile','facile','normale','difficile','estremo'];
-type Spec={type:'cipher_decode'|'memory_sequence';difficulty:string;timeLimitSeconds:number;maxErrors:number;
-  hints:string[];accessibleMode:boolean;phrase?:string};
-type Step={config:Spec;params:Record<string,string|number>;phrase?:string;shift?:number;sequence?:string[]};
-type Evaluation={solved:boolean;message:string};
+const puzzleTypes=['cipher_decode','memory_sequence','mastermind','data_reconstruction','frequency_sync',
+  'genetic_recomposition','flow_balancing'] as const;
+type PuzzleType=typeof puzzleTypes[number];
+type Spec={type:PuzzleType;difficulty:string;timeLimitSeconds:number;maxErrors:number;
+  hints:string[];accessibleMode:boolean;phrase?:string;fragments?:string[]};
+type Slider={frequency:number;amplitude:number;phase:number};
+type FlowCircuit={id:string;name:string;minPower:number;maxPower:number};
+type Step={config:Spec;params:Record<string,string|number|string[]|number[]|string[][]|FlowCircuit[]>;
+  phrase?:string;shift?:number;sequence?:string[];order?:number[];sliders?:Slider;tolerance?:number};
+type Evaluation={solved:boolean;message:string;feedback?:{exact:number;partial:number;guess:string[]}};
 export type PuzzleRun={steps:Step[];step:number;round:number;issued:boolean;errors:number;generation:number;version:number;
   deadline:number|null;message:string;hintCount:number;receipt?:{key:string;hash:string;evaluation:Evaluation};
   directorReceipt?:{key:string;hash:string}};
@@ -15,14 +21,16 @@ export function puzzleSequence(input:unknown):Spec[]|null{
   const steps:Spec[]=[];
   for(const entry of input){
     if(!entry||typeof entry!=='object')return null;
-    const {type,difficulty,timeLimitSeconds=0,maxErrors=3,hints=[],accessibleMode=false,phrase}=entry;
-    if(type!=='cipher_decode'&&type!=='memory_sequence'||!difficulties.includes(difficulty)||
+    const {type,difficulty,timeLimitSeconds=0,maxErrors=3,hints=[],accessibleMode=false,phrase,fragments}=entry;
+    if(!puzzleTypes.includes(type)||!difficulties.includes(difficulty)||
       !Number.isInteger(timeLimitSeconds)||timeLimitSeconds<0||timeLimitSeconds>86400||
       !Number.isInteger(maxErrors)||maxErrors<0||maxErrors>100||typeof accessibleMode!=='boolean'||
       !Array.isArray(hints)||hints.length>20||hints.some(hint=>typeof hint!=='string'||[...hint].length>500)||
-      phrase!=null&&(type!=='cipher_decode'||typeof phrase!=='string'||!/^[A-Za-z0-9 ,.!?-]{1,120}$/.test(phrase)||!phrase.trim()))
+      phrase!=null&&(type!=='cipher_decode'||typeof phrase!=='string'||!/^[A-Za-z0-9 ,.!?-]{1,120}$/.test(phrase)||!phrase.trim())||
+      fragments!=null&&(type!=='data_reconstruction'||!Array.isArray(fragments)||fragments.length<3||fragments.length>16||
+        fragments.some(fragment=>typeof fragment!=='string'||!fragment.trim()||[...fragment].length>1500)))
       return null;
-    steps.push({type,difficulty,timeLimitSeconds,maxErrors,hints,accessibleMode,...(phrase?{phrase}:{})});
+    steps.push({type,difficulty,timeLimitSeconds,maxErrors,hints,accessibleMode,...(phrase?{phrase}:{}),...(fragments?{fragments}:{})});
   }
   return steps;
 }
@@ -33,6 +41,22 @@ function pick<T>(values:readonly T[]){
   return values[sample[0]%values.length];
 }
 
+function shuffled<T>(values:readonly T[]){
+  const result=[...values];
+  for(let i=result.length-1;i>0;i--){
+    const j=pick(Array.from({length:i+1},(_,index)=>index));
+    [result[i],result[j]]=[result[j],result[i]];
+  }
+  return result;
+}
+
+const dnaTokens=['α-Ciano','β-Ambra','γ-Smeraldo','δ-Argento'];
+const flowCircuits=[
+  {id:'c1',name:'Contenimento Criogenico',minPower:40,maxPower:55},
+  {id:'c2',name:'Sensori Biometrici',minPower:25,maxPower:40},
+  {id:'c3',name:'Rete Crittografica',minPower:30,maxPower:45}
+];
+
 function generate(config:Spec,previousShift?:number):Step{
   const d=difficulties.indexOf(config.difficulty)+1;
   if(config.type==='cipher_decode'){
@@ -41,6 +65,37 @@ function generate(config:Spec,previousShift?:number):Step{
     const cipherEncryptedText=phrase.replace(/[A-Z]/g,letter=>String.fromCharCode(65+(letter.charCodeAt(0)-65+shift)%26));
     return {config,params:{cipherEncryptedText},phrase,shift};
   }
+  if(config.type==='mastermind'){
+    const mastermindLength=d>=4?5:4;
+    const mastermindSymbols=['A','B','C','D','E','F'].slice(0,4+Math.min(2,Math.floor(d/2)));
+    return {config,params:{mastermindLength,mastermindSymbols},
+      sequence:Array.from({length:mastermindLength},()=>pick(mastermindSymbols))};
+  }
+  if(config.type==='data_reconstruction'){
+    const gridSize=d>=4?4:3;
+    const fragments=config.fragments??Array.from({length:gridSize**2},(_,i)=>
+      'Registro '+String(i+1).padStart(2,'0')+' · pacchetto dati');
+    const indices=fragments.map((_,i)=>i);
+    const mixed=shuffled(indices);
+    if(mixed.every((value,index)=>value===index))mixed.reverse();
+    return {config,params:{gridSize,reconstructionFragments:mixed.map(i=>fragments[i]),reconstructionShuffledOrder:indices},
+      order:indices.map(i=>mixed.indexOf(i))};
+  }
+  if(config.type==='frequency_sync'){
+    const sliders={frequency:35+d*11,amplitude:40+d*9,phase:d*35%180};
+    const targetWavePoints=Array.from({length:64},(_,i)=>sliders.amplitude/100*Math.sin(
+      i/63*Math.PI*4*(0.5+sliders.frequency/100*2.5)+sliders.phase*Math.PI/180
+    ));
+    return {config,params:{targetWavePoints},sliders,tolerance:Math.max(3,10-d)};
+  }
+  if(config.type==='genetic_recomposition'){
+    const sequence=Array.from({length:4+Math.min(4,d)},()=>pick(dnaTokens));
+    const fragments=Array.from({length:Math.ceil(sequence.length/2)},(_,i)=>sequence.slice(i*2,i*2+2));
+    fragments.push(['δ-Argento','α-Ciano']);
+    return {config,params:{geneticLength:sequence.length,geneticAvailableFragments:shuffled(fragments),
+      geneticPromptPattern:sequence.map((value,i)=>i%2===0?value:'???')},sequence};
+  }
+  if(config.type==='flow_balancing')return {config,params:{flowTotalPower:120,flowCircuits}};
   const sequenceLength=3+d,sequenceRounds=d>=4?3:2,sequenceSpeedMs=Math.max(350,900-d*110);
   const sequence=Array.from({length:sequenceLength},()=>pick(['CYAN','AMBER','EMERALD','CRIMSON']));
   return {config,params:{sequenceLength,sequenceRounds,sequenceSpeedMs},sequence};
@@ -64,27 +119,95 @@ export function puzzleChallenge(id:number,title:string,run:PuzzleRun){
 }
 
 export function memorySequence(run:PuzzleRun){
-  const {params,sequence}=run.steps[run.step];
-  if(!sequence)fail(409,'MEMORY_NOT_AVAILABLE');
+  const {config,params,sequence}=run.steps[run.step];
+  if(config.type!=='memory_sequence'||!sequence)fail(409,'MEMORY_NOT_AVAILABLE');
   const length=Math.min(sequence.length,Math.max(3,Math.ceil(sequence.length*run.round/Number(params.sequenceRounds))));
   return sequence.slice(0,length);
 }
 
-export function checkPuzzle(run:PuzzleRun,submission:Record<string,unknown>,now:number){
-  const {config,params,phrase}=run.steps[run.step];
-  const fields=Object.keys(submission);
+function matchesFields(submission:Record<string,unknown>,fields:string[]){
+  return Object.keys(submission).length===fields.length&&fields.every(field=>Object.hasOwn(submission,field));
+}
+const ordered=(expected:readonly unknown[],submitted:unknown)=>Array.isArray(submitted)&&
+  expected.length===submitted.length&&expected.every((value,index)=>value===submitted[index]);
+
+function evaluate(run:PuzzleRun,submission:Record<string,unknown>):Evaluation{
+  const {config,params,phrase,sequence,order,sliders,tolerance}=run.steps[run.step];
   let solved:boolean;
-  if(config.type==='cipher_decode'){
-    if(fields.length!==1||typeof submission.decodedText!=='string'||submission.decodedText.length>120)
-      fail(400,'INVALID_PUZZLE_SUBMISSION');
-    solved=submission.decodedText.trim().toUpperCase()===phrase;
-  }else{
-    if(!run.issued)fail(409,'MEMORY_NOT_ISSUED');
-    if(fields.length!==1||!Array.isArray(submission.sequence)||submission.sequence.length>8)fail(400,'INVALID_PUZZLE_SUBMISSION');
-    const expected=memorySequence(run);
-    solved=expected.length===submission.sequence.length&&expected.every((symbol,index)=>symbol===(submission.sequence as unknown[])[index]);
+  let feedback:Evaluation['feedback'];
+  switch(config.type){
+    case 'cipher_decode': {
+      if(!matchesFields(submission,['decodedText'])||typeof submission.decodedText!=='string'||submission.decodedText.length>120)
+        fail(400,'INVALID_PUZZLE_SUBMISSION');
+      solved=submission.decodedText.trim().toUpperCase()===phrase;
+      break;
+    }
+    case 'memory_sequence': {
+      if(!run.issued)fail(409,'MEMORY_NOT_ISSUED');
+      if(!matchesFields(submission,['sequence'])||!Array.isArray(submission.sequence)||submission.sequence.length>8)
+        fail(400,'INVALID_PUZZLE_SUBMISSION');
+      solved=ordered(memorySequence(run),submission.sequence);
+      break;
+    }
+    case 'mastermind': {
+      const expected=sequence!,allowed=params.mastermindSymbols as string[],guess=submission.guess;
+      if(!matchesFields(submission,['guess'])||!Array.isArray(guess)||guess.length!==expected.length||
+        guess.some(value=>!allowed.includes(value)))fail(400,'INVALID_PUZZLE_SUBMISSION');
+      const remaining=expected.filter((value,index)=>value!==guess[index]);
+      let exact=0,partial=0;
+      for(const [index,value] of guess.entries()){
+        if(value===expected[index]){exact++;continue;}
+        const match=remaining.indexOf(value);
+        if(match>=0){partial++;remaining.splice(match,1);}
+      }
+      solved=exact===expected.length;
+      feedback={exact,partial,guess};
+      break;
+    }
+    case 'data_reconstruction': {
+      if(!matchesFields(submission,['order'])||!Array.isArray(submission.order)||submission.order.length>16)
+        fail(400,'INVALID_PUZZLE_SUBMISSION');
+      solved=ordered(order!,submission.order);
+      break;
+    }
+    case 'frequency_sync': {
+      const fields=['frequency','amplitude','phase'] as const;
+      if(!matchesFields(submission,[...fields]))fail(400,'INVALID_PUZZLE_SUBMISSION');
+      solved=fields.every(field=>{
+        const value=submission[field];
+        return typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<=(field==='phase'?180:100)&&
+          Math.abs(value-sliders![field])<=tolerance!;
+      });
+      break;
+    }
+    case 'genetic_recomposition': {
+      if(!matchesFields(submission,['sequence'])||!Array.isArray(submission.sequence)||submission.sequence.length>8)
+        fail(400,'INVALID_PUZZLE_SUBMISSION');
+      solved=ordered(sequence!,submission.sequence);
+      break;
+    }
+    case 'flow_balancing': {
+      const raw=submission.allocations;
+      if(!matchesFields(submission,['allocations'])||!raw||typeof raw!=='object'||Array.isArray(raw))
+        fail(400,'INVALID_PUZZLE_SUBMISSION');
+      const allocations=raw as Record<string,unknown>;
+      let total=0;
+      solved=matchesFields(allocations,flowCircuits.map(circuit=>circuit.id))&&flowCircuits.every(circuit=>{
+        const value=allocations[circuit.id];
+        if(typeof value!=='number'||!Number.isInteger(value)||value<circuit.minPower||value>circuit.maxPower)return false;
+        total+=value;
+        return true;
+      })&&total<=Number(params.flowTotalPower);
+      break;
+    }
   }
-  const evaluation={solved,message:solved?'Prova completata.':'Verifica non riuscita.'};
+  return {solved,message:solved?'Prova completata.':'Verifica non riuscita.',...(feedback?{feedback}:{})};
+}
+
+export function checkPuzzle(run:PuzzleRun,submission:Record<string,unknown>,now:number){
+  const {config,params}=run.steps[run.step];
+  const evaluation=evaluate(run,submission);
+  const {solved}=evaluation;
   let result:PuzzleResult|null=null;
   run.version++;
   if(!solved){
