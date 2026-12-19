@@ -205,7 +205,7 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
     :moduleResponse?`json_set(coalesce(result_json,'{}'),'$.response',json(?))`:'result_json';
   const tier=[c,row.interaction_type,row.trainer_id,storedResult?.successes??0];
   const resultParams=terminalRevision!==undefined&&decision==='approve'
-    ?[JSON.stringify(outcome==='success'&&storedResult?.outcome==='success'&&
+    ?[JSON.stringify(outcome==='success'&&(storedResult?.outcome==='success'||storedResult?.requiresMasterReview===true)&&
       (row.interaction_type!=='ACCESS'||storedResult?.credentialAccepted===true))]:earned?[...tier,...tier]:moduleResponse?[generic]:[];
   const statements=[
     db.prepare(`UPDATE scene_entity_operations SET status=?,decision_key=?,result_json=${resultSql}

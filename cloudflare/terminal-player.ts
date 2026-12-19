@@ -82,7 +82,7 @@ async function startDocumentPuzzle(db:D1Database,m:Member,account:string,id:numb
   context:Awaited<ReturnType<typeof terminalContext>>){
   const {terminal,entity,scene,accessSql,accessArgs}=context;
   const c=m.campaignId,t=m.trainerId;
-  const puzzles=puzzleSequence(doc.puzzles);
+  const puzzles=puzzleSequence(doc.puzzles,true);
   if(!puzzles)fail(501,'TERMINAL_PUZZLE_UNAVAILABLE','Minigioco non disponibile in questa versione.');
   const unlocked=decryptedArgs(m,account,id,terminal.revision,doc.id);
   if(await db.prepare(`SELECT 1 WHERE ${decryptedSql}`).bind(...unlocked).first())return {challenge:null};

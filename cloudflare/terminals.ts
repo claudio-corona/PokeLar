@@ -31,7 +31,7 @@ function parseProfile(data:unknown,old:Profile|null):Profile{
       typeof acquirable!=='boolean'||typeof replay!=='boolean'||readable&&!titleVisible||acquirable&&!readable||
       !catalog.revealModes.includes(reveal)||!Number.isInteger(seconds)||
       (reveal==='permanent'?seconds!==0:seconds<1||seconds>86400)||!Array.isArray(puzzles)||puzzles.length&&!readable)return reject();
-    const supported=puzzleSequence(puzzles);
+    const supported=puzzleSequence(puzzles,true);
     if(puzzles.length&&!supported&&!sameValue(puzzles,old?.documents.find(doc=>doc.id===id)?.puzzles))
       fail(501,'TERMINAL_PUZZLES_NOT_MIGRATED','Seleziona un minigioco già disponibile su Cloudflare.');
     seen.add(id);

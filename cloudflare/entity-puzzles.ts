@@ -1,27 +1,30 @@
 import {fail} from './auth.ts';
+import {circuitGrid,standardCircuit,checkCircuit} from './circuit-puzzles.ts';
+import type {CircuitGridConfig} from '../src/components/entities/circuitTypes.ts';
 
 const difficulties=['molto_facile','facile','normale','difficile','estremo'];
 const puzzleTypes=['cipher_decode','memory_sequence','mastermind','data_reconstruction','frequency_sync',
-  'genetic_recomposition','flow_balancing'] as const;
+  'genetic_recomposition','flow_balancing','energy_stabilization','timing_precision','rotating_circuits','energy_circuit'] as const;
 type PuzzleType=typeof puzzleTypes[number];
 type Spec={type:PuzzleType;difficulty:string;timeLimitSeconds:number;maxErrors:number;
-  hints:string[];accessibleMode:boolean;phrase?:string;fragments?:string[]};
+  hints:string[];accessibleMode:boolean;phrase?:string;fragments?:string[];circuitGrid?:CircuitGridConfig};
 type Slider={frequency:number;amplitude:number;phase:number};
 type FlowCircuit={id:string;name:string;minPower:number;maxPower:number};
-type Step={config:Spec;params:Record<string,string|number|string[]|number[]|string[][]|FlowCircuit[]>;
+type Stabilizer={id:string;name:string;unit:string;min:number;max:number;safeMin:number;safeMax:number;driftRate:number};
+type Step={config:Spec;params:Record<string,string|number|string[]|number[]|string[][]|FlowCircuit[]|Stabilizer[]|CircuitGridConfig>;
   phrase?:string;shift?:number;sequence?:string[];order?:number[];sliders?:Slider;tolerance?:number};
-type Evaluation={solved:boolean;message:string;feedback?:{exact:number;partial:number;guess:string[]}};
+type Evaluation={solved:boolean;message:string;review?:boolean;feedback?:{exact:number;partial:number;guess:string[]}|ReturnType<typeof checkCircuit>};
 export type PuzzleRun={steps:Step[];step:number;round:number;issued:boolean;errors:number;generation:number;version:number;
   deadline:number|null;message:string;hintCount:number;receipt?:{key:string;hash:string;evaluation:Evaluation};
   directorReceipt?:{key:string;hash:string}};
-export type PuzzleResult={outcome:'success'|'failure';completedSteps:number;reason?:string;forced?:boolean};
+export type PuzzleResult={outcome:'success'|'failure'|'review';completedSteps:number;reason?:string;forced?:boolean;requiresMasterReview?:boolean;evidence?:Record<string,unknown>};
 
-export function puzzleSequence(input:unknown):Spec[]|null{
+export function puzzleSequence(input:unknown,document=false):Spec[]|null{
   if(!Array.isArray(input)||input.length<1||input.length>8)return null;
   const steps:Spec[]=[];
-  for(const entry of input){
+  for(const [index,entry] of input.entries()){
     if(!entry||typeof entry!=='object')return null;
-    const {type,difficulty,timeLimitSeconds=0,maxErrors=3,hints=[],accessibleMode=false,phrase,fragments}=entry;
+    const {type,difficulty,timeLimitSeconds=0,maxErrors=3,hints=[],accessibleMode=false,phrase,fragments,circuitGrid:rawGrid}=entry;
     if(!puzzleTypes.includes(type)||!difficulties.includes(difficulty)||
       !Number.isInteger(timeLimitSeconds)||timeLimitSeconds<0||timeLimitSeconds>86400||
       !Number.isInteger(maxErrors)||maxErrors<0||maxErrors>100||typeof accessibleMode!=='boolean'||
@@ -30,7 +33,12 @@ export function puzzleSequence(input:unknown):Spec[]|null{
       fragments!=null&&(type!=='data_reconstruction'||!Array.isArray(fragments)||fragments.length<3||fragments.length>16||
         fragments.some(fragment=>typeof fragment!=='string'||!fragment.trim()||[...fragment].length>1500)))
       return null;
-    steps.push({type,difficulty,timeLimitSeconds,maxErrors,hints,accessibleMode,...(phrase?{phrase}:{}),...(fragments?{fragments}:{})});
+    const isTimed=type==='timing_precision'||type==='energy_stabilization';
+    if(isTimed&&(document||index!==input.length-1))return null;
+    const grid=rawGrid==null?null:circuitGrid(rawGrid);
+    if(rawGrid!=null&&(!grid||type!=='rotating_circuits'&&type!=='energy_circuit'))return null;
+    steps.push({type,difficulty,timeLimitSeconds,maxErrors,hints,accessibleMode,...(phrase?{phrase}:{}),
+      ...(fragments?{fragments}:{}),...(grid?{circuitGrid:grid}:{})});
   }
   return steps;
 }
@@ -95,6 +103,21 @@ function generate(config:Spec,previousShift?:number):Step{
     return {config,params:{geneticLength:sequence.length,geneticAvailableFragments:shuffled(fragments),
       geneticPromptPattern:sequence.map((value,i)=>i%2===0?value:'???')},sequence};
   }
+  if(config.type==='rotating_circuits'||config.type==='energy_circuit'){
+    const grid=config.circuitGrid??standardCircuit;
+    return {config,params:{gridSize:grid.rows,circuitGrid:grid}};
+  }
+  if(config.type==='timing_precision'){
+    return {config,params:{timingSpeed:1+d*0.4,timingZoneWidth:Math.max(10,28-d*3),timingRequiredHits:2+Math.floor(d/2)}};
+  }
+  if(config.type==='energy_stabilization'){
+    const stabilizationParams=[
+      {id:'temp',name:'Temperatura Nucleo',unit:'°C',min:0,max:100,safeMin:35,safeMax:65,driftRate:1+d*0.5},
+      {id:'press',name:'Pressione Camera',unit:'kPa',min:0,max:100,safeMin:40,safeMax:70,driftRate:1.2+d*0.4},
+      {id:'stab',name:'Stabilità Cellulare',unit:'%',min:0,max:100,safeMin:55,safeMax:85,driftRate:0.9+d*0.5}
+    ];
+    return {config,params:{stabilizationHoldSeconds:3+d,stabilizationParams}};
+  }
   if(config.type==='flow_balancing')return {config,params:{flowTotalPower:120,flowCircuits}};
   const sequenceLength=3+d,sequenceRounds=d>=4?3:2,sequenceSpeedMs=Math.max(350,900-d*110);
   const sequence=Array.from({length:sequenceLength},()=>pick(['CYAN','AMBER','EMERALD','CRIMSON']));
@@ -135,6 +158,7 @@ function evaluate(run:PuzzleRun,submission:Record<string,unknown>):Evaluation{
   const {config,params,phrase,sequence,order,sliders,tolerance}=run.steps[run.step];
   let solved:boolean;
   let feedback:Evaluation['feedback'];
+  let timed=false;
   switch(config.type){
     case 'cipher_decode': {
       if(!matchesFields(submission,['decodedText'])||typeof submission.decodedText!=='string'||submission.decodedText.length>120)
@@ -186,6 +210,34 @@ function evaluate(run:PuzzleRun,submission:Record<string,unknown>):Evaluation{
       solved=ordered(sequence!,submission.sequence);
       break;
     }
+    case 'rotating_circuits':
+    case 'energy_circuit': {
+      if(!matchesFields(submission,['overrides']))fail(400,'INVALID_CIRCUIT_CONTROLS');
+      const result=checkCircuit(params.circuitGrid as CircuitGridConfig,submission.overrides);
+      solved=result.success;
+      feedback=result;
+      break;
+    }
+    case 'timing_precision': {
+      if(!matchesFields(submission,['hits']))fail(400,'INVALID_PUZZLE_SUBMISSION');
+      solved=submission.hits===params.timingRequiredHits;
+      timed=true;
+      break;
+    }
+    case 'energy_stabilization': {
+      const {values,heldSeconds}=submission;
+      if(!matchesFields(submission,['values','heldSeconds'])||!values||typeof values!=='object'||Array.isArray(values))
+        fail(400,'INVALID_PUZZLE_SUBMISSION');
+      const sliders=values as Record<string,unknown>;
+      const specs=params.stabilizationParams as Stabilizer[];
+      solved=typeof heldSeconds==='number'&&Number.isFinite(heldSeconds)&&heldSeconds>=Number(params.stabilizationHoldSeconds)&&
+        heldSeconds<=3600&&matchesFields(sliders,specs.map(spec=>spec.id))&&specs.every(spec=>{
+          const value=sliders[spec.id];
+          return typeof value==='number'&&Number.isFinite(value)&&value>=spec.safeMin&&value<=spec.safeMax;
+        });
+      timed=true;
+      break;
+    }
     case 'flow_balancing': {
       const raw=submission.allocations;
       if(!matchesFields(submission,['allocations'])||!raw||typeof raw!=='object'||Array.isArray(raw))
@@ -201,6 +253,7 @@ function evaluate(run:PuzzleRun,submission:Record<string,unknown>):Evaluation{
       break;
     }
   }
+  if(solved&&timed)return {solved:false,review:true,message:'Evidenza temporale ricevuta: verifica Master.'};
   return {solved,message:solved?'Prova completata.':'Verifica non riuscita.',...(feedback?{feedback}:{})};
 }
 
@@ -210,7 +263,9 @@ export function checkPuzzle(run:PuzzleRun,submission:Record<string,unknown>,now:
   const {solved}=evaluation;
   let result:PuzzleResult|null=null;
   run.version++;
-  if(!solved){
+  if(evaluation.review){
+    result={outcome:'review',completedSteps:run.step,requiresMasterReview:true,evidence:submission};
+  }else if(!solved){
     run.errors++;
     run.issued=false;
     if(config.maxErrors>0&&run.errors>=config.maxErrors)result={outcome:'failure',reason:'errors',completedSteps:run.step};

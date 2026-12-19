@@ -522,6 +522,21 @@ assert.equal(checkPuzzle(genetic,{sequence:genetic.steps[0].sequence},puzzleNow(
 const flow=newPuzzle('flow_balancing');
 assert.equal(checkPuzzle(flow,{allocations:{c1:55,c2:40,c3:45}},puzzleNow()).evaluation.solved,false);
 assert.equal(checkPuzzle(flow,{allocations:{c1:45,c2:30,c3:40}},puzzleNow()).result.outcome,'success');
+const grid={rows:1,cols:3,cells:[
+  {row:0,col:0,type:'source',rotation:0,energyType:'elettro',locked:true},
+  {row:0,col:1,type:'conductor',shape:'straight',rotation:0},
+  {row:0,col:2,type:'destination',rotation:0,requiredType:'elettro',requiredAmount:80,locked:true}
+]};
+const circuit=newPuzzle('rotating_circuits',{circuitGrid:grid});
+assert.throws(()=>checkPuzzle(circuit,{overrides:{'0,0':{rotation:90}}},puzzleNow()),error=>error.status===400);
+assert.equal(checkPuzzle(circuit,{overrides:{'0,1':{rotation:90}}},puzzleNow()).result.outcome,'success');
+const timing=newPuzzle('timing_precision');
+const rhythm=checkPuzzle(timing,{hits:timing.steps[0].params.timingRequiredHits},puzzleNow());
+assert.deepEqual([rhythm.result.outcome,rhythm.result.requiresMasterReview],['review',true]);
+const stabilization=newPuzzle('energy_stabilization');
+const evidence=checkPuzzle(stabilization,{values:{temp:50,press:50,stab:70},heldSeconds:8},puzzleNow());
+assert.equal(evidence.result.outcome,'review');
+assert.equal(puzzleSequence([{type:'timing_precision',difficulty:'normale'}],true),null);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
