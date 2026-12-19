@@ -3,6 +3,7 @@ import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {dexEquipment} from './devices.ts';
 import {poweredDevice,trainerActions,hostedPokemon} from './entity-actions.ts';
 import type {Entity} from './entities.ts';
+import {terminalSupported} from './terminals.ts';
 
 export async function locationDirectory(db:D1Database,member:Member,path:string,request:Request){
   if(path==='/admin/locations'&&member.role!=='master')fail(403,'MASTER_ONLY');
@@ -52,17 +53,19 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   if(!suspended&&member.status==='active'&&pois.some(p=>p.entity)){
     const [device,entities]=await Promise.all([
       poweredDevice(db,member),
-      db.prepare(`SELECT record FROM scene_entity_instances WHERE campaign=? AND entity IN (SELECT value FROM json_each(?))`)
-        .bind(member.campaignId,JSON.stringify(pois.flatMap(p=>p.entity?[p.entity.id]:[]))).all<{record:string}>()
+      db.prepare(`SELECT i.record,t.config->>'$.mode' terminal FROM scene_entity_instances i
+        LEFT JOIN scene_terminal_profiles t USING(campaign,entity)
+        WHERE i.campaign=? AND i.entity IN (SELECT value FROM json_each(?))`)
+        .bind(member.campaignId,JSON.stringify(pois.flatMap(p=>p.entity?[p.entity.id]:[]))).all<{record:string;terminal:string|null}>()
     ]);
     if(device){
       const mods=JSON.parse(device.modules??'[]');
-      const visibleEntities=entities.results.map(row=>JSON.parse(row.record) as Entity);
-      const usesPorygon=visibleEntities.some(entity=>(entity.config.interactions??[]).some(action=>
+      const visibleEntities=entities.results.map(row=>({entity:JSON.parse(row.record) as Entity,terminal:row.terminal}));
+      const usesPorygon=visibleEntities.some(({entity})=>(entity.config.interactions??[]).some(action=>
         action&&typeof action==='object'&&'type' in action&&action.type==='PORYGON'));
       const hosts=usesPorygon?await hostedPokemon(db,member,device.revision):[];
-      const available=new Map(visibleEntities.map(entity=>[
-        Number(entity.id),trainerActions(entity.category,entity.config,mods,device,member.trainerId!,hosts)
+      const available=new Map(visibleEntities.map(({entity,terminal})=>[
+        Number(entity.id),trainerActions(entity.category,entity.config,mods,device,member.trainerId!,hosts,!!terminal&&terminalSupported(terminal))
       ]));
       for(const poi of pois)if(poi.entity){
         poi.entity.interactions=(available.get(poi.entity.id)??[]).map(action=>({type:action.type,label:action.label,mode:action.mode,subject:action.subject,

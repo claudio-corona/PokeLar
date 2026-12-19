@@ -1,5 +1,6 @@
 import {fail,membershipSQL,type Member} from './auth.ts';
 import {sameValue,type Entity} from './entities.ts';
+import {compare} from 'bcryptjs';
 
 const catalog={
   themes:['corporate','scientific','industrial','security','medical','damaged','experimental','ancient'],
@@ -8,8 +9,8 @@ const catalog={
 };
 const secretModes=['password','pin','symbols','security_question','colors','external_clue'];
 type Policy={id:number;titleVisible:boolean;readable:boolean;acquirable:boolean;reveal:string;seconds:number;replay:boolean;puzzles:unknown[]};
-type Profile={theme:string;mode:string;prompt:string;palette:string[];itemId:number|null;documents:Policy[]};
-type Row={revision:number;config:string;secret_verifier:string|null};
+export type Profile={theme:string;mode:string;prompt:string;palette:string[];itemId:number|null;documents:Policy[]};
+export type TerminalRow={revision:number;config:string;secret_verifier:string|null};
 const isId=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
 const reject=()=>fail(400,'INVALID_TERMINAL_PROFILE','Profilo terminale non valido.');
 
@@ -37,21 +38,44 @@ function parseProfile(data:unknown,old:Profile|null):Profile{
   return {theme,mode,prompt,palette,itemId:itemId??null,documents:policies};
 }
 
-async function verifier(answer:unknown,mode:string,previous:Row|null,old:Profile|null){
+const encoder=new TextEncoder();
+const passwordIterations=600000;
+
+async function deriveAnswer(answer:string,salt:Uint8Array<ArrayBuffer>){
+  const key=await crypto.subtle.importKey('raw',encoder.encode(answer.trim()),'PBKDF2',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:passwordIterations},key,256));
+}
+
+export function terminalSupported(mode:string){
+  return mode==='free'||mode==='master_approval'||secretModes.includes(mode);
+}
+
+export async function acceptsTerminalAnswer(row:TerminalRow,mode:string,answer:unknown){
+  if(mode==='free'||mode==='master_approval')return answer==null;
+  if(!secretModes.includes(mode))fail(501,'TERMINAL_ACCESS_NOT_MIGRATED');
+  if(typeof answer!=='string'||encoder.encode(answer).length>72)fail(400,'INVALID_TERMINAL_ANSWER');
+  const saved=row.secret_verifier;
+  if(!saved)return false;
+  if(/^\$2[aby]\$/.test(saved))return compare(answer.trim(),saved);
+  const [algorithm,rounds,salt,digest]=saved.split('$');
+  if(algorithm!=='pbkdf2-sha256'||rounds!==String(passwordIterations)||!salt||!digest)return false;
+  const actual=await deriveAnswer(answer,Uint8Array.from(atob(salt),ch=>ch.charCodeAt(0)));
+  const expected=Uint8Array.from(atob(digest),ch=>ch.charCodeAt(0));
+  return actual.length===expected.length&&actual.reduce((difference,value,index)=>difference|(value^expected[index]),0)===0;
+}
+
+async function verifier(answer:unknown,mode:string,previous:TerminalRow|null,old:Profile|null){
   if(!secretModes.includes(mode))return null;
   if(answer===''||answer==null){
     if(old?.mode===mode&&previous?.secret_verifier)return previous.secret_verifier;
     fail(400,'TERMINAL_ANSWER_REQUIRED','Imposta una risposta.');
   }
-  const encoder=new TextEncoder();
   if(typeof answer!=='string'||!answer.trim()||encoder.encode(answer).length>72||
     mode==='pin'&&!/^\d{1,16}$/.test(answer))fail(400,'INVALID_TERMINAL_ANSWER','Risposta non valida.');
   const salt=crypto.getRandomValues(new Uint8Array(16));
-  const iterations=600000;
-  const key=await crypto.subtle.importKey('raw',encoder.encode(answer.trim()),'PBKDF2',false,['deriveBits']);
-  const digest=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations},key,256);
+  const digest=await deriveAnswer(answer,salt);
   const encode=(value:Uint8Array)=>btoa(String.fromCharCode(...value));
-  return ['pbkdf2-sha256',iterations,encode(salt),encode(new Uint8Array(digest))].join('$');
+  return ['pbkdf2-sha256',passwordIterations,encode(salt),encode(digest)].join('$');
 }
 
 export async function masterTerminal(db:D1Database,m:Member,account:string,id:number,req:Request){
@@ -61,7 +85,7 @@ export async function masterTerminal(db:D1Database,m:Member,account:string,id:nu
     db.prepare(`SELECT record FROM scene_entity_instances WHERE campaign=? AND entity=? AND record->>'$.category'='terminal'`)
       .bind(c,id).first<{record:string}>(),
     db.prepare('SELECT revision,config,secret_verifier FROM scene_terminal_profiles WHERE campaign=? AND entity=?')
-      .bind(c,id).first<Row>()
+      .bind(c,id).first<TerminalRow>()
   ]);
   if(!instance)fail(404,'TERMINAL_NOT_FOUND','Terminale non disponibile.');
   const old=previous?JSON.parse(previous.config) as Profile:null;

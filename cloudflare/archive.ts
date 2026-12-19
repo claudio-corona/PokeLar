@@ -132,7 +132,7 @@ export async function archive(env:Env,m:Member,account:string,req:Request,path:s
   notify(targets);
   return result;
 }
-async function stream(env:Env,file:{object_key:string;mime:string}){
+export async function stream(env:Env,file:{object_key:string;mime:string}){
   const data=await env.MEDIA.get(file.object_key);
   if(!data)fail(404,'NOT_FOUND');
   return new Response(data.body,{headers:{'content-type':file.mime,'cache-control':'private, no-store',

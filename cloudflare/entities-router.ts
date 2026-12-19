@@ -2,6 +2,7 @@ import {Hono} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
 import {masterEntities} from './entities.ts';
 import {masterTerminal} from './terminals.ts';
+import {playerTerminal} from './terminal-player.ts';
 import {entityOperations} from './entity-operations.ts';
 import {room} from './sync.ts';
 
@@ -25,3 +26,18 @@ entitiesRouter.all('/admin/entities/:id/terminal',async(c,next)=>{
   if(!/^[1-9]\d{0,14}$/.test(raw))return next();
   return ok(await masterTerminal(c.env.DB,c.get('member'),c.get('session').account.id,Number(raw),c.req.raw));
 });
+
+for(const path of ['/entities/:id/terminal','/media/terminal/:id/:document']){
+  entitiesRouter.all(path,async(c,next)=>{
+    const parts=c.req.path.split('/'),media=path.startsWith('/media/');
+    const raw=media?parts[3]:parts[2],doc=media?parts[4]:undefined;
+    if(!/^[1-9]\d{0,14}$/.test(raw)||media&&!/^[1-9]\d{0,14}$/.test(doc??''))return next();
+    const m=c.get('member');
+    const result=await playerTerminal(c.env,m,c.get('session').account.id,Number(raw),c.req.raw,tags=>{
+      c.executionCtx.waitUntil(room(c.env,m.campaignId).fetch('https://room/archive',{
+        method:'POST',body:JSON.stringify(tags)
+      }).then(()=>{}));
+    },doc===undefined?undefined:Number(doc));
+    return result instanceof Response?result:ok(result);
+  });
+}

@@ -3,6 +3,7 @@ import {poweredDevice,trainerActions,hostedPokemon} from './entity-actions.ts';
 import {nextState,type Entity} from './entities.ts';
 import {interactionContext} from './locations.ts';
 import {entityTestRoll} from './entity-rolls.ts';
+import {acceptsTerminalAnswer,terminalSupported,type Profile,type TerminalRow} from './terminals.ts';
 
 type Operation={id:number;entity_id:number;trainer_id:number;requester:string;context_revision:string;
   interaction_type:string;entity_revision:number;location:number;position_revision:number;status:string;
@@ -17,7 +18,7 @@ const memberGuard=`EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AN
   AND (role='master' OR trainerId=?) AND status='active' AND revision=?)`;
 const identity=(m:Member,account:string)=>[m.campaignId,account,m.role,m.trainerId,m.revision];
 
-async function loadAction(db:D1Database,m:Member,id:number,type:unknown){
+async function loadAction(db:D1Database,m:Member,id:number,type:unknown,terminalRequest=false){
   const [stored,device]=await Promise.all([
     db.prepare('SELECT record FROM scene_entity_instances WHERE campaign=? AND entity=?')
       .bind(m.campaignId,id).first<{record:string}>(),
@@ -26,14 +27,18 @@ async function loadAction(db:D1Database,m:Member,id:number,type:unknown){
   if(!stored)fail(404,'ENTITY_NOT_AVAILABLE');
   if(!device)fail(403,'DEVICE_OFF');
   const entity=JSON.parse(stored.record) as Entity;
+  const terminal=terminalRequest?await db.prepare('SELECT revision,config,secret_verifier FROM scene_terminal_profiles WHERE campaign=? AND entity=?')
+    .bind(m.campaignId,id).first<TerminalRow>():null;
+  if(terminalRequest&&(entity.category!=='terminal'||entity.state.power!=='on'||entity.state.integrity==='destroyed'||!terminal||!terminalSupported((JSON.parse(terminal.config) as Profile).mode)))
+    fail(403,'TERMINAL_ACCESS_UNAVAILABLE');
   const hosts=type==='PORYGON'?await hostedPokemon(db,m,device.revision):[];
-  const action=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,m.trainerId!,hosts).find(a=>a.type===type);
+  const action=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,m.trainerId!,hosts,!!terminal).find(a=>a.type===type);
   if(!entity.poi_id||!action)fail(403,'ENTITY_ACTION_UNAVAILABLE');
   const context=await interactionContext(db,m,Number(entity.poi_id),id);
-  return {stored,entity,action,context,device,hosts};
+  return {stored,entity,action,context,device,hosts,terminal};
 }
 
-function sceneGuard(m:Member,id:number,{stored,context,device}:Awaited<ReturnType<typeof loadAction>>,hostId?:number){
+function sceneGuard(m:Member,id:number,{stored,context,device,terminal}:Awaited<ReturnType<typeof loadAction>>,hostId?:number){
   const c=m.campaignId,t=m.trainerId;
   return {sql:`
     EXISTS(SELECT 1 FROM scene_master_state WHERE campaign=? AND data=?)
@@ -42,18 +47,20 @@ function sceneGuard(m:Member,id:number,{stored,context,device}:Awaited<ReturnTyp
       WHERE r.campaign=? AND r.trainer=? AND r.revision=? AND t.powered=1)
     AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a ON a.campaign=b.campaign AND a.battle=b.id
       WHERE b.campaign=? AND a.trainer=? AND b.status IN ('active','paused'))
+    ${terminal?'AND EXISTS(SELECT 1 FROM scene_terminal_profiles WHERE campaign=? AND entity=? AND revision=?)':''}
     ${hostId===undefined?'':`AND EXISTS(SELECT 1 FROM holders h JOIN profiles f ON f.campaign=h.campaign AND f.pokemon=h.pokemon
       WHERE h.campaign=? AND h.trainer=? AND h.pokemon=? AND f.porygon=1)`}`,
-    params:[c,context.snapshot,c,id,stored.record,c,t,device.revision,c,t,...(hostId===undefined?[]:[c,t,hostId])]};
+    params:[c,context.snapshot,c,id,stored.record,c,t,device.revision,c,t,...(terminal?[c,id,terminal.revision]:[]),...(hostId===undefined?[]:[c,t,hostId])]};
 }
 
 async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:()=>void){
   const {entityId:id,type,requestKey:key}=b;
+  const terminalRequest=b.terminalPurpose==='unlock';
   if(!m.trainerId)fail(403,'TRAINER_REQUIRED');
   if(b.action!=='start'||!validId(id)||typeof type!=='string'||typeof key!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(key)||
-    Object.keys(b).some(k=>!['action','entityId','type','requestKey','roll'].includes(k)))fail(400,'INVALID_ENTITY_OPERATION');
+    Object.keys(b).some(k=>!['action','entityId','type','requestKey','roll',...(terminalRequest?['terminalPurpose','answer']:[])].includes(k)))fail(400,'INVALID_ENTITY_OPERATION');
   const c=m.campaignId,t=m.trainerId;
-  const fingerprint=b.roll==null?null:await hash(JSON.stringify(b.roll));
+  const fingerprint=terminalRequest?'terminal:unlock':b.roll==null?null:await hash(JSON.stringify(b.roll));
   const read=()=>db.prepare('SELECT * FROM scene_entity_operations WHERE campaign=? AND trainer_id=? AND request_key=?')
     .bind(c,t,key).first<Operation>();
   const check=(row:Operation)=>{
@@ -63,8 +70,8 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:(
   };
   const existing=await read();
   if(existing)return check(existing);
-  const planned=await loadAction(db,m,id,type);
-  const {entity,action,context,device,hosts}=planned;
+  const planned=await loadAction(db,m,id,type,terminalRequest);
+  const {entity,action,context,device,hosts,terminal}=planned;
   if(action.mode==='simple'&&b.roll!=null)fail(400,'ENTITY_TEST_NOT_CONFIGURED');
   const input=(b.roll??null) as (Input&{pokemonId?:unknown})|null;
   const selected=input?.pokemonId;
@@ -73,8 +80,11 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:(
   if(action.mode==='test'&&action.type==='PORYGON'&&!option)fail(403,'PORYGON_NOT_HOSTED');
   const host=option?hosts.find(candidate=>candidate.id===option.pokemonId):undefined;
   const roll=host&&input?Object.fromEntries(Object.entries(input).filter(([key])=>key!=='pokemonId')):b.roll;
-  const result=action.mode==='test'?{...option,...entityTestRoll(roll,device,t,
+  const accepted=terminal?await acceptsTerminalAnswer(terminal,(JSON.parse(terminal.config) as Profile).mode,b.answer):null;
+  const testResult=action.mode==='test'?{...option,...entityTestRoll(roll,device,t,
     option?{...action,pool:option.pool,formula:option.formula}:action,host)}:null;
+  const result=terminal?{outcome:accepted?'success':'failure',credentialAccepted:accepted}:testResult;
+  const config=terminal?{...action,terminalRevision:terminal.revision}:action;
   const guard=sceneGuard(m,id,planned,host?.id??hosts[0]?.id);
   const insert=db.prepare(`INSERT INTO scene_entity_operations
     (campaign,entity_id,trainer_id,requester,context_revision,request_key,interaction_type,entity_revision,location,position_revision,config_json,roll_fingerprint,result_json)
@@ -83,13 +93,13 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:(
       WHERE campaign=? AND trainer_id=? AND entity_id=? AND interaction_type=?)<?)
     AND (? IS NULL OR EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=? AND revision=?))
     ON CONFLICT DO NOTHING`)
-    .bind(c,id,t,account,m.revision,key,type,Number(entity.revision),context.location,context.revision,JSON.stringify(action),fingerprint,
+    .bind(c,id,t,account,m.revision,key,type,Number(entity.revision),context.location,context.revision,JSON.stringify(config),fingerprint,
       result?JSON.stringify(result):null,...guard.params,...identity(m,account),action.limit,c,t,id,type,action.limit,
       result?device.clockRevision:null,c,device.clockRevision);
-  if(result?.will){
+  if(testResult?.will){
     const [,will]=await db.batch([insert,db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,?,?)
       WHERE campaign=? AND trainer=? AND revision=? AND changes()=1`).bind(
-        host?`$.pokemon[${host.index}].values.willCurrent`:'$.trainer.willCurrent',result.will.after,c,t,device.revision)]);
+        host?`$.pokemon[${host.index}].values.willCurrent`:'$.trainer.willCurrent',testResult.will.after,c,t,device.revision)]);
     if(will.meta.changes)onWillSpent();
   }else await insert.run();
   const saved=await read();
@@ -113,7 +123,9 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input){
   };
   if(row.status!=='pending')return closed(row);
   const actor:Member={...m,role:'trainer',trainerId:String(row.trainer_id),revision:row.context_revision};
-  const guard=decision==='approve'?await loadAction(db,actor,row.entity_id,row.interaction_type):null;
+  const terminalRevision=(JSON.parse(row.config_json) as {terminalRevision?:number}).terminalRevision;
+  const guard=decision==='approve'?await loadAction(db,actor,row.entity_id,row.interaction_type,terminalRevision!==undefined):null;
+  if(guard?.terminal&&guard.terminal.revision!==terminalRevision)unavailable();
   if(guard&&(Number(guard.entity.revision)!==row.entity_revision||guard.context.location!==row.location||
     guard.context.revision!==row.position_revision))unavailable();
 
@@ -146,7 +158,8 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input){
   const moduleResponse=decision==='approve'&&['SCAN','TRACE','REPAIR'].includes(row.interaction_type);
   const generic=JSON.stringify({title:'Esito registrato',description:'Nessuna informazione aggiuntiva autorizzata.'});
   const earned=moduleResponse&&outcome==='success'&&storedResult?.outcome==='success';
-  const resultSql=earned?`CASE WHEN EXISTS(SELECT 1 FROM responses WHERE campaign=? AND module_id=? AND
+  const resultSql=terminalRevision!==undefined&&decision==='approve'
+    ?`json_set(result_json,'$.terminalGranted',json(?))`:earned?`CASE WHEN EXISTS(SELECT 1 FROM responses WHERE campaign=? AND module_id=? AND
       is_secret=0 AND is_active=1 AND trainer_scope_id IN (0,?) AND successes<=?)
     THEN json_set(result_json,'$.response',json((SELECT json_object('tier',successes,'label',success_label,
       'title',title,'description',description,'telemetry',telemetry) FROM responses WHERE campaign=? AND module_id=?
@@ -154,7 +167,8 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input){
       ORDER BY successes DESC,trainer_scope_id DESC LIMIT 1))) ELSE result_json END`
     :moduleResponse?`json_set(coalesce(result_json,'{}'),'$.response',json(?))`:'result_json';
   const tier=[c,row.interaction_type,row.trainer_id,storedResult?.successes??0];
-  const resultParams=earned?[...tier,...tier]:moduleResponse?[generic]:[];
+  const resultParams=terminalRevision!==undefined&&decision==='approve'
+    ?[JSON.stringify(outcome==='success'&&storedResult?.credentialAccepted===true)]:earned?[...tier,...tier]:moduleResponse?[generic]:[];
   const statements=[
     db.prepare(`UPDATE scene_entity_operations SET status=?,decision_key=?,result_json=${resultSql}
       WHERE campaign=? AND id=? AND status='pending' AND ${memberGuard}

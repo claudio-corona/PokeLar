@@ -29,7 +29,7 @@ export async function hostedPokemon(db:D1Database,member:Member,revision:number)
 type ActionBase={type:'ACCESS'|'SCAN'|'TRACE'|'REPAIR'|'PORYGON';label:string;subject:'trainer';quantity:0;limit:number|null;level:number};
 type Action=ActionBase&({mode:'simple'}|{mode:'test';pool:number;difficulty:number;formula?:string;pokemonOptions?:NonNullable<ReturnType<typeof pokemonTest>>[]});
 export function trainerActions(category:string,config:{interactions?:unknown[]},modules:Module[],
-  device:RollProfile,trainerId:string,hosts:HostedPokemon[]):Action[]{
+  device:RollProfile,trainerId:string,hosts:HostedPokemon[],terminal=false):Action[]{
   return (config.interactions??[]).flatMap<Action>(entry=>{
     if(!entry||typeof entry!=='object')return [];
     const a=entry as Record<string,unknown>;
@@ -37,7 +37,7 @@ export function trainerActions(category:string,config:{interactions?:unknown[]},
     if(type!=='ACCESS'&&type!=='SCAN'&&type!=='TRACE'&&type!=='REPAIR'&&type!=='PORYGON'||(a.mode!=='simple'&&a.mode!=='test')||a.subject!=='trainer'||
       a.itemId!=null||a.quantity!==0||typeof a.label!=='string'||!a.label.trim()||
       typeof a.level!=='number'||![1,2,3].includes(a.level))return [];
-    if(category==='terminal'||category==='machine'&&a.mode==='simple'&&(type==='ACCESS'||type==='REPAIR'||type==='PORYGON')||
+    if(category==='terminal'&&(!terminal||type!=='ACCESS'||a.mode!=='simple')||category==='machine'&&a.mode==='simple'&&(type==='ACCESS'||type==='REPAIR'||type==='PORYGON')||
       type==='SCAN'&&category!=='other'||type==='REPAIR'&&category!=='machine')return [];
     const limit=a.limit==null?null:a.limit;
     if(limit!==null&&(typeof limit!=='number'||!Number.isInteger(limit)||limit<1||limit>1000))return [];

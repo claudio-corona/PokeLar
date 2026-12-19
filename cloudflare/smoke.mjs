@@ -379,6 +379,36 @@ assert.match(verifier,/^pbkdf2-sha256\$/);
 assert.equal((await call('1',terminalPath,'POST',{expectedRevision:0,config:terminalConfig,answer:''})).status,200);
 assert.equal((await call('1',terminalPath,'POST',{expectedRevision:0,config:terminalConfig,answer:''})).status,409);
 assert.equal(sql.prepare('SELECT secret_verifier FROM scene_terminal_profiles').get().secret_verifier,verifier);
+const terminalPoi={id:17,location_id:2,map_id:null,x:null,y:null,name:'Terminale',description:null,default_visible:1};
+sql.prepare("UPDATE scene_master_state SET data=json_insert(data,'$.pois[#]',json(?)) WHERE campaign='master'")
+  .run(JSON.stringify(terminalPoi));
+sql.prepare(`UPDATE scene_entity_instances SET record=json_set(record,'$.poi_id',17,'$.config.interactions',json(?))
+  WHERE campaign='master' AND entity=21`).run(JSON.stringify([{...basic,limit:null}]));
+sql.prepare("INSERT INTO archive_files VALUES ('master','terminal-test','test','text/plain')").run();
+sql.prepare("UPDATE documents SET metadata=json_set(metadata,'$.contentText','Nota di test'),file_ref='terminal-test',permissions='[]' WHERE id=?")
+  .run(docId);
+const terminalPlayer='entities/21/terminal';
+const mediaPlayer='media/terminal/21/'+docId;
+const lockedTerminal=await (await call('2',terminalPlayer)).json();
+assert.equal(lockedTerminal.granted,false);
+assert.deepEqual(lockedTerminal.documents,[]);
+assert.equal((await call('2',mediaPlayer)).status,403);
+const unlockRequest={action:'start',entityId:21,type:'ACCESS',terminalPurpose:'unlock',answer:'8275',requestKey:crypto.randomUUID()};
+const unlock=(await (await call('2','entities/operations','POST',unlockRequest)).json()).operation;
+assert.equal(unlock.result.credentialAccepted,true);
+assert.equal((await (await call('1','admin/entities/operations','POST',{action:'resolve',decision:'approve',id:unlock.id})).json()).operation.status,'applied');
+const openTerminal=await (await call('2',terminalPlayer)).json();
+assert.equal(openTerminal.granted,true);
+assert.equal(openTerminal.documents[0].title,'Nota di scena');
+assert.equal((await call('2',mediaPlayer)).status,409);
+const opened=await (await call('2',terminalPlayer,'POST',{documentId:docId})).json();
+assert.equal(opened.text,'Nota di test');
+assert.equal(await (await call('2',mediaPlayer)).text(),'test');
+assert.equal((await call('2',terminalPlayer,'POST',{action:'copy',documentId:docId})).status,200);
+assert.equal(JSON.parse(sql.prepare("SELECT permissions FROM documents WHERE id=?").get(docId).permissions)["2"],false);
+assert.equal((await call('3',mediaPlayer)).status,403);
+assert.equal((await call('1',terminalPath,'POST',{expectedRevision:1,config:terminalConfig,answer:''})).status,200);
+assert.equal((await (await call('2',terminalPlayer)).json()).granted,false);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
