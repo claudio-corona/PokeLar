@@ -1,10 +1,11 @@
 """Targeted move-profile tests on a fresh socket-only MariaDB."""
+import sys
 import secrets, contextlib, json, os, re, signal, shutil, subprocess as sp, tempfile, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PHP = os.environ.get("TEST_PHP","php")
 DB = "pokelar_item_test"
-def run(tmp,stack):
+def run(tmp,stack,test="campaign_time.php"):
     data = tmp / "data"
     sock = tmp / "maria.sock"
     api = tmp / "web/public/api"
@@ -47,7 +48,7 @@ def run(tmp,stack):
     assert sql("SELECT JSON_UNQUOTE(JSON_EXTRACT(use_profile_json,'$.effects[0].type')) FROM items WHERE slug='giratina'") == "campaignTrait"
     sql(correction)
     sql("DELETE FROM items WHERE slug='giratina'")
-    sp.run([PHP,str(ROOT/"tests/campaign_time.php"),str(sock)],env=env,check=True)
+    sp.run([PHP,str(ROOT/"tests"/test),str(sock)],env=env,check=True)
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(prefix="pokelar-items-") as directory, contextlib.ExitStack() as stack:
-        run(Path(directory),stack)
+        run(Path(directory),stack,sys.argv[1] if len(sys.argv)>1 else "campaign_time.php")

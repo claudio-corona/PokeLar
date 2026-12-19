@@ -45,6 +45,8 @@ def run(tmp,stack):
     for record in json.loads((ROOT/"tests/fixtures/items_v4/02_profili_v4.json").read_text())["items"]:
         q=lambda value: "CONVERT(0x"+value.encode().hex()+" USING utf8mb4)"
         sql(f"INSERT INTO items(id,slug,name,effect,is_consumable) VALUES({record['id']},{q(record['slug'])},{q(record['name'])},{q(record['originalEffect'])},{1 if record['column']=='use_profile_json' else 0})")
+        if record["slug"] == "master-ball":
+            sql("UPDATE items SET category='Pokeballs',is_consumable=1 WHERE id="+str(record["id"]))
     for file in sorted((ROOT/"database/migrations/items_v4").glob("seed*.sql")):
         seed=file.read_text()
         sql(seed)

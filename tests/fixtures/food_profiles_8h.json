@@ -1,0 +1,576 @@
+[
+  {
+    "id": 45,
+    "slug": "cioccolato",
+    "name": "Cioccolato",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 15
+        },
+        {
+          "type": "healing",
+          "amount": 1,
+          "outsideBattleOnly": true,
+          "requireConscious": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 46,
+    "slug": "cono-gelato",
+    "name": "Cono Gelato",
+    "category": "Dolci",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 15
+        },
+        {
+          "type": "cure",
+          "condition": "burn"
+        },
+        {
+          "type": "cure",
+          "condition": "majorBurn"
+        },
+        {
+          "type": "cure",
+          "condition": "severeBurn"
+        }
+      ]
+    }
+  },
+  {
+    "id": 47,
+    "slug": "prodotti-da-forno",
+    "name": "Prodotti da Forno",
+    "category": "Dolci",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 30
+        },
+        {
+          "type": "cure",
+          "condition": "sleep"
+        },
+        {
+          "type": "cure",
+          "condition": "freeze"
+        },
+        {
+          "type": "cure",
+          "condition": "poison"
+        },
+        {
+          "type": "cure",
+          "condition": "toxic"
+        },
+        {
+          "type": "cure",
+          "condition": "paralysis"
+        }
+      ]
+    }
+  },
+  {
+    "id": 55,
+    "slug": "baccarancia",
+    "name": "Baccarancia",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "healing",
+          "amount": 1,
+          "requireConscious": true,
+          "normalDamageOnly": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 56,
+    "slug": "baccacedro",
+    "name": "Baccacedro",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "healing",
+          "amount": 3,
+          "maxLethalDamageHealed": 1,
+          "requireConscious": true
+        }
+      ]
+    }
+  },
+  {
+    "id": 57,
+    "slug": "baccaliegia",
+    "name": "Baccaliegia",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "cure",
+          "condition": "paralysis"
+        }
+      ]
+    }
+  },
+  {
+    "id": 58,
+    "slug": "baccacastagna",
+    "name": "Baccacastagna",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "cure",
+          "condition": "sleep"
+        }
+      ]
+    }
+  },
+  {
+    "id": 59,
+    "slug": "baccapesca",
+    "name": "Baccapesca",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "cure",
+          "condition": "poison"
+        }
+      ]
+    }
+  },
+  {
+    "id": 60,
+    "slug": "baccapera",
+    "name": "Baccapera",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "cure",
+          "condition": "burn"
+        },
+        {
+          "type": "cure",
+          "condition": "majorBurn"
+        }
+      ]
+    }
+  },
+  {
+    "id": 61,
+    "slug": "baccafrangia",
+    "name": "Baccafrangia",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "cure",
+          "condition": "freeze"
+        }
+      ]
+    }
+  },
+  {
+    "id": 62,
+    "slug": "baccakaki",
+    "name": "Baccakaki",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "cure",
+          "condition": "confusion"
+        }
+      ]
+    }
+  },
+  {
+    "id": 63,
+    "slug": "baccalum",
+    "name": "Baccalum",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "cure",
+          "condition": "burn"
+        },
+        {
+          "type": "cure",
+          "condition": "majorBurn"
+        },
+        {
+          "type": "cure",
+          "condition": "severeBurn"
+        },
+        {
+          "type": "cure",
+          "condition": "freeze"
+        },
+        {
+          "type": "cure",
+          "condition": "paralysis"
+        },
+        {
+          "type": "cure",
+          "condition": "poison"
+        },
+        {
+          "type": "cure",
+          "condition": "toxic"
+        },
+        {
+          "type": "cure",
+          "condition": "sleep"
+        },
+        {
+          "type": "manual",
+          "note": "Somministrare al Pokémon in grado di mangiare. Se non presenta le condizioni indicate, nessuna cura; la Felicità si valuta nel tempo, non per singola bacca."
+        }
+      ]
+    }
+  },
+  {
+    "id": 64,
+    "slug": "baccamela",
+    "name": "Baccamela",
+    "category": "Bacche",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 20
+        },
+        {
+          "type": "will",
+          "amount": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": 197,
+    "slug": "razioni-da-viaggio",
+    "name": "Razioni da Viaggio",
+    "category": "Alimenti",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 100
+        },
+        {
+          "type": "satiety",
+          "delayHours": 0,
+          "durationHours": 8
+        }
+      ]
+    }
+  },
+  {
+    "id": 198,
+    "slug": "cibo-secco-pokemon",
+    "name": "Cibo Secco Pokémon",
+    "category": "Alimenti",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 100
+        },
+        {
+          "type": "satiety",
+          "delayHours": 0,
+          "durationHours": 8
+        }
+      ]
+    }
+  },
+  {
+    "id": 199,
+    "slug": "cibo-gourmet",
+    "name": "Cibo Gourmet",
+    "category": "Alimenti",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 100
+        },
+        {
+          "type": "satiety",
+          "delayHours": 0,
+          "durationHours": 16
+        },
+        {
+          "type": "manual",
+          "note": "Se somministrato regolarmente, favorisce la crescita della Felicità; il Master valuta il progresso."
+        }
+      ]
+    }
+  },
+  {
+    "id": 200,
+    "slug": "cibo-ad-alte-prestazioni",
+    "name": "Cibo ad Alte Prestazioni",
+    "category": "Alimenti",
+    "profile": {
+      "target": "pokemon",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 100
+        },
+        {
+          "type": "satiety",
+          "delayHours": 0,
+          "durationHours": 16
+        },
+        {
+          "type": "manual",
+          "note": "Aggiungi 2 dadi al prossimo tiro di Allenamento del Pokémon; risoluzione e consumo del bonus a cura del Master."
+        }
+      ]
+    }
+  },
+  {
+    "id": 207,
+    "slug": "pan-di-staryu",
+    "name": "Pan di Staryu",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 30
+        },
+        {
+          "type": "campaignTrait",
+          "stat": "cute",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 24
+        }
+      ]
+    }
+  },
+  {
+    "id": 208,
+    "slug": "dittofrutti",
+    "name": "DittoFrutti",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 15
+        },
+        {
+          "type": "manual",
+          "note": "Premio gradito a Pokémon e allenatori, anche durante le pause. Può aumentare la Felicità di 1."
+        }
+      ]
+    }
+  },
+  {
+    "id": 209,
+    "slug": "esamiele",
+    "name": "Esamiele",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 30
+        },
+        {
+          "type": "campaignTrait",
+          "stat": "vit",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 24
+        }
+      ]
+    }
+  },
+  {
+    "id": 210,
+    "slug": "gusciotti",
+    "name": "Gusciotti",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 30
+        },
+        {
+          "type": "campaignTrait",
+          "stat": "cool",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 24
+        }
+      ]
+    }
+  },
+  {
+    "id": 211,
+    "slug": "ovetti-klinker",
+    "name": "Ovetti Klinker",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 15
+        },
+        {
+          "type": "campaignTrait",
+          "stat": "dex",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 24
+        }
+      ]
+    }
+  },
+  {
+    "id": 212,
+    "slug": "giratina",
+    "name": "Giratina",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 30
+        },
+        {
+          "type": "campaignTrait",
+          "stat": "str",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 24
+        }
+      ]
+    }
+  },
+  {
+    "id": 213,
+    "slug": "ho-oh",
+    "name": "Ho-Oh",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 30
+        },
+        {
+          "type": "campaignTrait",
+          "stat": "ins",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 24
+        }
+      ]
+    }
+  },
+  {
+    "id": 214,
+    "slug": "quadratini-porygon",
+    "name": "Quadratini Porygon",
+    "category": "Dolci",
+    "profile": {
+      "target": "either",
+      "effects": [
+        {
+          "type": "hunger",
+          "amount": 15
+        },
+        {
+          "type": "campaignTrait",
+          "stat": "clever",
+          "amount": 1,
+          "delayHours": 0,
+          "durationHours": 24
+        }
+      ]
+    }
+  }
+]
