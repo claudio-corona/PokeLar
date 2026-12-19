@@ -260,6 +260,19 @@ const release=await (await pokemonOrder(8,'release',5)).json();
 assert.equal(release.status,'pending');
 assert.equal((await (await call('1','admin/location-live/requests/'+release.requestId,'PATCH',{decision:'approve'})).json()).status,'applied');
 assert.equal((await (await call('2','locations/me')).json()).squad[0].mode,'follow');
+const poi={id:7,location_id:2,map_id:null,x:null,y:null,name:'Porta',description:null,default_visible:1,master_notes:'privato'};
+const doors=[{id:20,poi_id:7,category:'door',revision:1,state:{integrity:'intact',access:'free',opening:'open',alarm:'off'}}];
+sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.pois',json(?),'$.entities',json(?)) WHERE campaign='master'")
+  .run(JSON.stringify([poi]),JSON.stringify(doors));
+const doorScene=await (await call('2','locations/me')).json();
+assert.equal(doorScene.links.find(l=>l.id===2).accessState,'available');
+assert.equal(doorScene.pois[0].entity.stateLabel,'Integra · Libera · Aperta · Allarme disattivato');
+assert.equal(JSON.stringify(doorScene).includes('privato'),false);
+const doorRequest=await (await call('2','locations/actions','POST',
+  {type:'transfer',linkId:2,requestKey:crypto.randomUUID(),expectedPositionRevision:4})).json();
+assert.equal(doorRequest.status,'pending');
+sql.exec("UPDATE scene_master_state SET data=json_set(data,'$.entities[0].state.opening','closed') WHERE campaign='master'");
+assert.equal((await (await call('1','admin/location-live/requests/'+doorRequest.requestId,'PATCH',{decision:'approve'})).json()).status,'cancelled');
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

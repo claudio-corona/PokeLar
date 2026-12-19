@@ -42,11 +42,12 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
     sceneSquad(db,member,context)
   ]);
   const mode=policy?.mode??'locked';
+  const pois=context?scenePois(member,context,visible):[];
   const presences=context?scenePresences(member,context,visible,plan):[];
   return {
-    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad])),
+    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois])),
     current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
-    movementMode:mode,location,map,presences,pois:[],links:links.map(link=>link.view),squad,requests:requests.results,loot:[],
+    movementMode:mode,location,map,presences,pois,links:links.map(link=>link.view),squad,requests:requests.results,loot:[],
     dexLevel:0,dexMed:false
   };
 }
@@ -69,7 +70,7 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
   if(!state)fail(409,'RUNTIME_NOT_READY','Regia Luoghi non predisposta per questa campagna.');
   const scene=JSON.parse(state.data);
   return {...scene,locations:locations.results.map(row=>JSON.parse(row.data)),
-    maps:maps.results.map(row=>JSON.parse(row.data)),entities:[],trainers:trainers.results,pokemon:scene.pokemon??[],requests:requests.results,loot:[]};
+    maps:maps.results.map(row=>JSON.parse(row.data)),entities:scene.entities??[],trainers:trainers.results,pokemon:scene.pokemon??[],requests:requests.results,loot:[]};
 }
 
 export async function setMovementMode(db:D1Database,member:Member,request:Request){
@@ -204,9 +205,12 @@ async function currentPlayerMap(db:D1Database,member:Member){
 
 type SceneContext={location:number;revision:number;snapshot:string|null};
 type SceneLink=Record<string,string|number|null>;
-type SceneVisibility={viewer_trainer_id:number;link_id?:number;map_id?:number;position_id?:number;
+type SceneVisibility={viewer_trainer_id:number;link_id?:number;map_id?:number;position_id?:number;poi_id?:number;
   visibility?:string;map_visited?:number;identity_known?:number;identity_masked?:number;anonymous_kind_override?:string};
 type SceneSubject={id:number;name:string;trainer_type?:string};
+type ScenePoi={id:number;location_id:number;map_id:number|null;x:number|null;y:number|null;
+  name:string;description:string|null;state_label:string|null;default_visible:number};
+type SceneEntity={id:number;poi_id:number;category:string;state:Record<string,string>};
 type MovementState={
   revision:number;
   positions:{id?:number;public_key?:string;default_visibility?:string;anonymous_kind?:string;trainer_id?:number|null;pokemon_id?:number|null;pokemon_mode?:string|null;location_id:number|null;
@@ -214,9 +218,40 @@ type MovementState={
   trainers?:SceneSubject[];
   pokemon?:SceneSubject[];
   links?:SceneLink[];
+  pois?:ScenePoi[];
+  entities?:SceneEntity[];
   visibility?:SceneVisibility[];
   areas:{map_id:number;location_id:number;polygon_json:string}[];
 };
+
+const stateLabels:Record<string,string>={
+  intact:'Integra',damaged:'Danneggiata',destroyed:'Distrutta',off:'Spenta',on:'Accesa',
+  locked:'Bloccata',free:'Libera',closed:'Chiusa',open:'Aperta'
+};
+
+function scenePois(member:Member,context:SceneContext,map:SceneMapRow|null){
+  if(!context.snapshot)return [];
+  const state=JSON.parse(context.snapshot) as MovementState;
+  const plan=map?scenePlan(map):null;
+  const visibility=new Map((state.visibility??[])
+    .filter(row=>row.poi_id!=null&&String(row.viewer_trainer_id)===member.trainerId)
+    .map(row=>[Number(row.poi_id),row.visibility]));
+  const entities=new Map((state.entities??[]).map(row=>[Number(row.poi_id),row]));
+  return (state.pois??[]).flatMap(poi=>{
+    const flag=visibility.get(Number(poi.id));
+    if(Number(poi.location_id)!==context.location||poi.map_id!=null&&Number(poi.map_id)!==map?.id||
+      !(flag!=null?flag==='identified':Number(poi.default_visible)===1))return [];
+    const x=poi.x==null?null:Number(poi.x),y=poi.y==null?null:Number(poi.y);
+    if((x!==null||y!==null)&&(x===null||y===null||!map||!plan||
+      !maskAllows({x,y},map.width,map.height,plan.full,plan.areas)))return [];
+    const entity=entities.get(Number(poi.id));
+    const label=entity?Object.entries(entity.state).map(([field,value])=>
+      field==='alarm'?(value==='on'?'Allarme attivo':'Allarme disattivato'):stateLabels[value]).filter(Boolean).join(' · ')
+      :poi.state_label;
+    return [{id:Number(poi.id),name:poi.name,description:poi.description,stateLabel:label,x,y,actions:[],
+      ...(entity?{entity:{id:Number(entity.id),category:entity.category,stateLabel:label}}:{})}];
+  });
+}
 
 function scenePresences(member:Member,context:SceneContext,map:SceneMapRow|null,plan:ReturnType<typeof scenePlan>){
   if(!context.snapshot)return [];
@@ -311,6 +346,8 @@ async function sceneLinks(db:D1Database,member:Member,context:SceneContext,map:S
   const permissions=candidates.some(link=>Number(link.min_access_level)>0)
     ?await db.prepare(`SELECT max(level) level FROM (${accessLevels})`).bind(member.campaignId,member.trainerId).first<{level:number|null}>()
     :null;
+  const doors=new Map((state.entities??[]).filter(row=>row.category==='door').map(row=>[Number(row.poi_id),row.state]));
+  const poiRooms=new Map((state.pois??[]).map(row=>[Number(row.id),Number(row.location_id)]));
   const links=[];
   for(const link of candidates){
     const from=Number(link.from_location_id)===context.location;
@@ -323,7 +360,11 @@ async function sceneLinks(db:D1Database,member:Member,context:SceneContext,map:S
     if((x!==null||y!==null)&&(!plan||!map||x===null||y===null||!maskAllows({x,y},map.width,map.height,plan.full,plan.areas)))continue;
     const level=Number(link.min_access_level??0);
     const accessDenied=!Number.isInteger(level)||level<0||level>(permissions?.level??0);
-    const available=!accessDenied&&link.controller_poi_id==null&&link.access_state==='available';
+    const controller=Number(link.controller_poi_id),door=doors.get(controller);
+    const doorRoom=poiRooms.get(controller);
+    const doorOpen=door&&(doorRoom===Number(link.from_location_id)||doorRoom===Number(link.to_location_id))&&
+      (door.integrity==='intact'||door.integrity==='damaged')&&door.opening==='open'&&door.access==='free';
+    const available=!accessDenied&&(link.controller_poi_id==null?link.access_state==='available':doorOpen);
     links.push({link,other,view:{id:Number(link.id),name:String(link.name),x,y,minAccessLevel:level,accessDenied,
       accessState:available?'available':'blocked'}});
   }
