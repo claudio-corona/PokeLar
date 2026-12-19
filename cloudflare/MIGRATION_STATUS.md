@@ -1,0 +1,34 @@
+# Migrazione di PokéLar su Cloudflare
+
+Stato del codice al commit [`c96493c`](https://github.com/claudio-corona/PokeLar/commit/c96493c) sul branch `cloudflare`. I passaggi per configurare e pubblicare lo staging sono nel [README](README.md).
+
+## Obiettivo
+
+Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript gestisce le API, D1 conserva lo stato autorevole, Durable Objects distribuisce le notifiche mirate e R2 conserva i file privati. Il PHP rimane nel repository come implementazione di partenza e per l'esportatore offline da MariaDB. Il Worker gira senza PHP e senza delegare richieste a Cloudways.
+
+## Stato per fase
+
+| Fase | Stato | Lavoro disponibile sul branch |
+| --- | --- | --- |
+| 1 · Borsa, Strumenti ed Effetti | Implementazione consolidata, da collaudare nello staging | Borsa, trasferimenti, strumenti tenuti, consumi con ricevuta, cure, riposi e modificatori immediati e programmati. Supporto per gli effetti su vitali, difese e Felicità, con aggiornamento mirato delle borse. Ultimo blocco consolidato in `2e1d592`. |
+| 2 · Luoghi e Moduli | In corso | Lettura dell'Archivio Luoghi e di Regia Luoghi, posizione fisica del PG, immagini protette, storico MAP, movimento e richieste Master, accessi tra luoghi autorizzati, squadra e comandi Pokémon, token visibili, POI e stato pubblico delle entità. |
+| 3 · Combattimenti | Motore operativo da migrare | Le regole di campagna sono persistite e l'audio usa i riferimenti agli incontri importati. Restano da portare la risoluzione degli incontri, i tiri, le reazioni, il danno, gli effetti e il registro, con le regole opzionali esistenti. |
+| 4 · Amministrazione e passaggio | Da completare | Esistono già sessioni, appartenenze, alcune operazioni Master e la procedura di staging. Restano il completamento delle API amministrative, la verifica dei dati e dei media, il collaudo dei flussi e la preparazione del passaggio dalla produzione attuale. |
+
+Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
+
+## Punto raggiunto in Luoghi e Moduli
+
+- **Mappe e MAP** · Le planimetrie giocatore vengono servite da R2 dopo i controlli di accesso del Worker. Il Worker applica l'oscuramento ai pixel e ricontrolla i permessi anche nello storico MAP.
+- **Movimento e Regia** · Il Master può scegliere movimento libero, su richiesta o bloccato per il gruppo o per un singolo PG. Il server ricontrolla posizione e autorizzazioni prima di approvare una richiesta.
+- **Accessi e porte** · I passaggi verificano direzione, livello ACCESS e permessi sulla destinazione. Gli accessi controllati da porte usano lo stato dell'entità importata. Un passaggio in attesa viene annullato se la porta risulta chiusa alla conferma.
+- **Squadra** · I Pokémon in modalità Segui si spostano insieme al PG. SILPH Explorer legge la squadra e invia gli ordini di rilascio, richiamo, Segui, Resta e Vai attraverso le API del Worker.
+- **Visibilità** · La vista giocatore filtra token e punti di interesse e mostra lo stato pubblico delle entità. Il Worker applica i limiti delle aree oscurate e l'anonimato previsto per i token.
+
+Il prossimo blocco è collegare **i controlli Master delle entità e le interazioni dei moduli** ai dati D1. La proiezione degli stati importati è già disponibile. Restano da completare gli editor e le azioni operative di porte, terminali, macchinari e contenitori, la scoperta delle destinazioni, SILPH LIVE e l'integrazione degli aggiornamenti Luoghi con la sincronizzazione centralizzata.
+
+## Verifiche e staging
+
+Le modifiche a Luoghi sono state verificate con compilazione TypeScript e controlli locali Worker/SQLite. Il controllo più recente copre anche la chiusura di una porta tra la richiesta di accesso e l'approvazione Master. L'esportatore aggiornato degli stati delle entità va verificato da una macchina con PHP e una copia MariaDB privata. Il deploy e il collaudo sulla copia reale di staging restano da verificare.
+
+Le migrazioni Luoghi vanno da `0024` a `0031`. I dati delle mappe, dei media e degli stati delle entità dipendono da ciò che è disponibile nell'estratto sorgente. In particolare, lo snapshot deve includere le entità per risolvere gli accessi controllati dalle porte. Un push su `cloudflare` avvia il workflow di staging. La pubblicazione del Worker richiede l'avvio manuale con `publish_worker`.

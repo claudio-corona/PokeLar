@@ -3,10 +3,12 @@
 Il Worker TypeScript serve la PWA e le API sulla stessa origine. Non inoltra richieste a Cloudways.
 Il ramo è sperimentale. Le rotte non migrate rispondono con 501. Evitare di sostituire la produzione.
 
-- D1 gestisce account Google già attivi, appartenenze, revisioni, sessioni, destinatari, COM, NOTE, parametri vitali, regolazione manuale e tasso di scarica delle batterie, lettura orologio ed effetti iniziali, Centro Pokémon per i PG senza ripristino della Volontà, Pasto collettivo e avanzamento orologio con fame e scarica batterie (gli effetti programmati diversi dalla sazietà richiedono ancora la migrazione), assegnazione, trasferimento e risposte dei moduli, regole di campagna, Borsa, Pokédex, registro dadi, gestione e scansioni del bersaglio DEX per campagna e permessi ARCHIVE.
-- CampaignRoom usa WebSocket in ibernazione e ticket monouso. Le notifiche COM invalidano la lettura del destinatario, del mittente e del Master. ARCHIVE aggiorna gli elenchi dei destinatari interessati, comprese le revoche. Il payload non contiene messaggi. Se manca la connessione, COM torna al controllo periodico.
-- R2 privato contiene i file e le viste iniziali prodotte per account, campagna e revisione. Il bootstrap legge definizioni e risposte dei moduli da D1. I cataloghi restano fotografie di sola lettura. ARCHIVE gestisce documenti, allegati privati, cartelle e condivisione su D1 e R2. Le schede combinano una base privata con i campi aggiornabili in D1. Il permesso viene ricontrollato su D1 prima di leggere ogni oggetto. Una variazione di revisione invalida la vista. La Regia Audio memorizza le tracce su R2 e il mixer su D1. I giocatori possono leggere solo le tracce attualmente indirizzate a loro. Luoghi e incontri di origine restano quelli della copia iniziale.
-- Restano da migrare i dati operativi e le azioni degli altri moduli, tra cui amministrazione, inviti, consumo degli strumenti, progressione, combattimenti, Luoghi e visibilità, caricamenti diversi dagli allegati ARCHIVE, scansioni DEX contestuali e integrazione del registro dadi con gli incontri. Le modifiche successive sulla vecchia installazione non vengono replicate.
+Lo [stato della migrazione](MIGRATION_STATUS.md) elenca le fasi, le funzioni già disponibili e il punto da cui riprendere.
+
+- D1 gestisce lo stato operativo delle API migrate, tra cui account attivi, sessioni, COM, ARCHIVE, Borsa, effetti, configurazioni dei moduli e scene di Luoghi.
+- CampaignRoom usa WebSocket in ibernazione e ticket monouso. Le notifiche COM, ARCHIVE e Borsa indicano quali letture aggiornare. Quando manca la connessione, COM usa il controllo periodico.
+- R2 privato contiene i file, le risorse importate, gli allegati ARCHIVE, le tracce audio e le immagini delle mappe. Le API ricontrollano i permessi prima di servire le immagini e i file protetti. I cataloghi importati restano copie di sola lettura.
+- La copia Cloudflare evolve indipendentemente da MariaDB. Le modifiche successive sulla vecchia installazione non vengono replicate.
 
 ## Verifica locale
 
