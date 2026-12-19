@@ -1,5 +1,5 @@
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
-import {poweredDevice,trainerActions,hostedPokemon} from './entity-actions.ts';
+import {poweredDevice,trainerActions,hostedPokemon,rocketAvailableSql} from './entity-actions.ts';
 import {nextState,type Entity} from './entities.ts';
 import {interactionContext} from './locations.ts';
 import {entityTestRoll} from './entity-rolls.ts';
@@ -29,7 +29,7 @@ async function loadAction(db:D1Database,m:Member,id:number,type:unknown,terminal
   const entity=JSON.parse(stored.record) as Entity;
   const terminal=terminalRequest?await db.prepare('SELECT revision,config,secret_verifier FROM scene_terminal_profiles WHERE campaign=? AND entity=?')
     .bind(m.campaignId,id).first<TerminalRow>():null;
-  if(terminalRequest&&(entity.category!=='terminal'||entity.state.power!=='on'||entity.state.integrity==='destroyed'||!terminal||!terminalSupported((JSON.parse(terminal.config) as Profile).mode)))
+  if(terminalRequest&&(entity.category!=='terminal'||entity.state.power!=='on'||entity.state.integrity==='destroyed'||!terminal||type==='ACCESS'&&!terminalSupported((JSON.parse(terminal.config) as Profile).mode)))
     fail(403,'TERMINAL_ACCESS_UNAVAILABLE');
   const hosts=type==='PORYGON'?await hostedPokemon(db,m,device.revision):[];
   const action=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,m.trainerId!,hosts,!!terminal).find(a=>a.type===type);
@@ -38,7 +38,7 @@ async function loadAction(db:D1Database,m:Member,id:number,type:unknown,terminal
   return {stored,entity,action,context,device,hosts,terminal};
 }
 
-function sceneGuard(m:Member,id:number,{stored,context,device,terminal}:Awaited<ReturnType<typeof loadAction>>,hostId?:number){
+function sceneGuard(m:Member,id:number,{stored,context,device,terminal,action}:Awaited<ReturnType<typeof loadAction>>,hostId?:number){
   const c=m.campaignId,t=m.trainerId;
   return {sql:`
     EXISTS(SELECT 1 FROM scene_master_state WHERE campaign=? AND data=?)
@@ -47,10 +47,11 @@ function sceneGuard(m:Member,id:number,{stored,context,device,terminal}:Awaited<
       WHERE r.campaign=? AND r.trainer=? AND r.revision=? AND t.powered=1)
     AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a ON a.campaign=b.campaign AND a.battle=b.id
       WHERE b.campaign=? AND a.trainer=? AND b.status IN ('active','paused'))
+    ${action.type==='NERO'?`AND ${rocketAvailableSql}`:''}
     ${terminal?'AND EXISTS(SELECT 1 FROM scene_terminal_profiles WHERE campaign=? AND entity=? AND revision=?)':''}
     ${hostId===undefined?'':`AND EXISTS(SELECT 1 FROM holders h JOIN profiles f ON f.campaign=h.campaign AND f.pokemon=h.pokemon
       WHERE h.campaign=? AND h.trainer=? AND h.pokemon=? AND f.porygon=1)`}`,
-    params:[c,context.snapshot,c,id,stored.record,c,t,device.revision,c,t,...(terminal?[c,id,terminal.revision]:[]),...(hostId===undefined?[]:[c,t,hostId])]};
+    params:[c,context.snapshot,c,id,stored.record,c,t,device.revision,c,t,...(action.type==='NERO'?[c]:[]),...(terminal?[c,id,terminal.revision]:[]),...(hostId===undefined?[]:[c,t,hostId])]};
 }
 
 async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:()=>void){
@@ -60,7 +61,9 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:(
   if(b.action!=='start'||!validId(id)||typeof type!=='string'||typeof key!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(key)||
     Object.keys(b).some(k=>!['action','entityId','type','requestKey','roll',...(terminalRequest?['terminalPurpose','answer']:[])].includes(k)))fail(400,'INVALID_ENTITY_OPERATION');
   const c=m.campaignId,t=m.trainerId;
-  const fingerprint=terminalRequest?'terminal:unlock':b.roll==null?null:await hash(JSON.stringify(b.roll));
+  const fingerprint=terminalRequest
+    ?(b.roll==null?'terminal:unlock':'terminal:unlock:'+await hash(JSON.stringify(b.roll)))
+    :b.roll==null?null:await hash(JSON.stringify(b.roll));
   const read=()=>db.prepare('SELECT * FROM scene_entity_operations WHERE campaign=? AND trainer_id=? AND request_key=?')
     .bind(c,t,key).first<Operation>();
   const check=(row:Operation)=>{
@@ -80,10 +83,13 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onWillSpent:(
   if(action.mode==='test'&&action.type==='PORYGON'&&!option)fail(403,'PORYGON_NOT_HOSTED');
   const host=option?hosts.find(candidate=>candidate.id===option.pokemonId):undefined;
   const roll=host&&input?Object.fromEntries(Object.entries(input).filter(([key])=>key!=='pokemonId')):b.roll;
-  const accepted=terminal?await acceptsTerminalAnswer(terminal,(JSON.parse(terminal.config) as Profile).mode,b.answer):null;
+  if(terminal&&type!=='ACCESS'&&b.answer!=null)fail(400,'INVALID_TERMINAL_ANSWER');
+  const accepted=terminal&&type==='ACCESS'?await acceptsTerminalAnswer(terminal,(JSON.parse(terminal.config) as Profile).mode,b.answer):null;
   const testResult=action.mode==='test'?{...option,...entityTestRoll(roll,device,t,
     option?{...action,pool:option.pool,formula:option.formula}:action,host)}:null;
-  const result=terminal?{outcome:accepted?'success':'failure',credentialAccepted:accepted}:testResult;
+  const result=terminal
+    ?(type==='ACCESS'?{outcome:accepted?'success':'failure',credentialAccepted:accepted}:testResult??{outcome:'success'})
+    :testResult;
   const config=terminal?{...action,terminalRevision:terminal.revision}:action;
   const guard=sceneGuard(m,id,planned,host?.id??hosts[0]?.id);
   const insert=db.prepare(`INSERT INTO scene_entity_operations
@@ -168,7 +174,8 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input){
     :moduleResponse?`json_set(coalesce(result_json,'{}'),'$.response',json(?))`:'result_json';
   const tier=[c,row.interaction_type,row.trainer_id,storedResult?.successes??0];
   const resultParams=terminalRevision!==undefined&&decision==='approve'
-    ?[JSON.stringify(outcome==='success'&&storedResult?.credentialAccepted===true)]:earned?[...tier,...tier]:moduleResponse?[generic]:[];
+    ?[JSON.stringify(outcome==='success'&&storedResult?.outcome==='success'&&
+      (row.interaction_type!=='ACCESS'||storedResult?.credentialAccepted===true))]:earned?[...tier,...tier]:moduleResponse?[generic]:[];
   const statements=[
     db.prepare(`UPDATE scene_entity_operations SET status=?,decision_key=?,result_json=${resultSql}
       WHERE campaign=? AND id=? AND status='pending' AND ${memberGuard}

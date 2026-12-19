@@ -409,6 +409,34 @@ assert.equal(JSON.parse(sql.prepare("SELECT permissions FROM documents WHERE id=
 assert.equal((await call('3',mediaPlayer)).status,403);
 assert.equal((await call('1',terminalPath,'POST',{expectedRevision:1,config:terminalConfig,answer:''})).status,200);
 assert.equal((await (await call('2',terminalPlayer)).json()).granted,false);
+const neroProtocol={...testAction,type:'NERO',label:'Modulo NERO',limit:null};
+const porygonProtocol={...porygonProbe,limit:null};
+sql.prepare("UPDATE scene_entity_instances SET record=json_set(record,'$.config.interactions',json(?)) WHERE entity=21")
+  .run(JSON.stringify([basic,neroProtocol,porygonProtocol]));
+const terminalProtocols=async()=>(await (await call('2',terminalPlayer)).json()).actions.map(action=>action.type);
+assert.deepEqual(await terminalProtocols(),['ACCESS','PORYGON']);
+const retro=JSON.parse(sql.prepare("SELECT state->'$.modules' modules FROM roster WHERE trainer=2").get().modules);
+retro.find(module=>module.moduleId==='TRACE').equippedSlot=null;
+retro.push({moduleId:'ROCKET',level:2,enabled:true,equippedSlot:1});
+sql.prepare("UPDATE roster SET revision=revision+1,state=json_set(state,'$.modules',json(?)) WHERE trainer=2")
+  .run(JSON.stringify(retro));
+assert.deepEqual(await terminalProtocols(),['ACCESS','NERO','PORYGON']);
+const alternative=async(type,roll)=>(await (await call('2','entities/operations','POST',{
+  ...unlockRequest,type,answer:undefined,requestKey:crypto.randomUUID(),roll
+})).json()).operation;
+const approveTerminal=id=>call('1','admin/entities/operations','POST',{action:'resolve',decision:'approve',id});
+const neroUnlock=await alternative('NERO',{mode:'successes',successes:2});
+assert.equal(neroUnlock.result.pool,7);
+assert.equal((await approveTerminal(neroUnlock.id)).status,200);
+assert.equal((await (await call('2',terminalPlayer)).json()).granted,true);
+sql.exec("UPDATE module_defs SET definition=json_set(definition,'$.isEnabled',json('false')) WHERE code='ROCKET'");
+assert.equal((await (await call('2',terminalPlayer)).json()).granted,false);
+const porygonUnlock=await alternative('PORYGON',{mode:'successes',successes:2,pokemonId:8});
+assert.equal(porygonUnlock.result.pokemonId,8);
+assert.equal((await approveTerminal(porygonUnlock.id)).status,200);
+assert.equal((await (await call('2',terminalPlayer)).json()).granted,true);
+sql.exec("UPDATE roster SET revision=revision+1,state=json_set(state,'$.trainer.porygonInsideIds',json('[]')) WHERE trainer=2");
+assert.equal((await (await call('2',terminalPlayer)).json()).granted,false);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

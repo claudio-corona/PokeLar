@@ -1,6 +1,6 @@
 import {fail,membershipSQL,type Env,type Member} from './auth.ts';
 import {stream} from './archive.ts';
-import {poweredDevice,trainerActions} from './entity-actions.ts';
+import {poweredDevice,trainerActions,hostedPokemon,rocketAvailableSql} from './entity-actions.ts';
 import type {Entity} from './entities.ts';
 import {interactionContext} from './locations.ts';
 import {terminalSupported,type Profile,type TerminalRow} from './terminals.ts';
@@ -9,7 +9,12 @@ type Document={id:number;title:string;folder:string|null;acquired:number;text?:s
   object_key?:string|null;mime?:string|null};
 const docScope=`d.campaign=? AND d.metadata->>'$.ownerTrainerId' IS NULL`;
 const grantSql=`EXISTS(SELECT 1 FROM scene_entity_operations o WHERE o.campaign=? AND o.entity_id=? AND
-  o.requester=? AND o.trainer_id=? AND o.context_revision=? AND o.status='applied' AND o.interaction_type='ACCESS'
+  o.requester=? AND o.trainer_id=? AND o.context_revision=? AND o.status='applied' AND
+  EXISTS(SELECT 1 FROM json_each(?) j WHERE j.value->>'$.type'=o.interaction_type
+    AND (o.interaction_type<>'PORYGON' OR o.result_json->>'$.pokemonId' IS NULL OR EXISTS(
+      SELECT 1 FROM json_each(j.value,'$.pokemonOptions') k WHERE k.value->>'$.pokemonId'=o.result_json->>'$.pokemonId'
+      AND EXISTS(SELECT 1 FROM holders h JOIN profiles p ON p.campaign=h.campaign AND p.pokemon=h.pokemon
+        WHERE h.campaign=o.campaign AND h.trainer=o.trainer_id AND h.pokemon=k.value->>'$.pokemonId' AND p.porygon=1))))
   AND o.config_json->>'$.terminalRevision'=? AND o.result_json->>'$.terminalGranted'=1)`;
 const unavailable=()=>fail(403,'TERMINAL_ACCESS_UNAVAILABLE','Terminale non disponibile nella tua scena.');
 
@@ -27,10 +32,14 @@ export async function playerTerminal(env:Env,m:Member,account:string,id:number,r
   const entity=JSON.parse(terminal.record) as Entity;
   const config=JSON.parse(terminal.config) as Profile;
   if(entity.category!=='terminal'||entity.state.power!=='on'||entity.state.integrity==='destroyed'||!entity.poi_id)return unavailable();
-  const actions=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,t,[],terminalSupported(config.mode));
+  const hasPorygon=entity.config.interactions?.some(action=>
+    action&&typeof action==='object'&&'type' in action&&action.type==='PORYGON');
+  const hosts=hasPorygon?await hostedPokemon(db,m,device.revision):[];
+  const actions=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,t,hosts,true)
+    .filter(action=>action.type!=='ACCESS'||terminalSupported(config.mode));
   if(!actions.length)return unavailable();
   const scene=await interactionContext(db,m,Number(entity.poi_id),id);
-  const grantArgs=[c,id,account,t,m.revision,terminal.revision];
+  const grantArgs=[c,id,account,t,m.revision,JSON.stringify(actions),terminal.revision];
   const contextSql=`EXISTS(SELECT 1 FROM scene_master_state WHERE campaign=? AND data=?)
     AND EXISTS(SELECT 1 FROM scene_terminal_profiles WHERE campaign=? AND entity=? AND revision=?)
     AND EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND entity=? AND record=?)
@@ -39,8 +48,9 @@ export async function playerTerminal(env:Env,m:Member,account:string,id:number,r
     AND NOT EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants p ON p.campaign=b.campaign AND p.battle=b.id
       WHERE p.campaign=? AND p.trainer=? AND b.status IN ('active','paused'))
     AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='trainer'
-      AND trainerId=? AND revision=?)`;
-  const contextArgs=[c,scene.snapshot,c,id,terminal.revision,c,id,terminal.record,c,t,device.revision,c,t,c,account,t,m.revision];
+      AND trainerId=? AND revision=?)
+    AND ${rocketAvailableSql}=?`;
+  const contextArgs=[c,scene.snapshot,c,id,terminal.revision,c,id,terminal.record,c,t,device.revision,c,t,c,account,t,m.revision,c,device.rocketEnabled];
   if(!await db.prepare(`SELECT 1 WHERE ${contextSql}`).bind(...contextArgs).first())return unavailable();
   const granted=!!await db.prepare(`SELECT 1 WHERE ${grantSql}`).bind(...grantArgs).first();
   const assignmentKey='$."'+t+'"';
@@ -52,7 +62,7 @@ export async function playerTerminal(env:Env,m:Member,account:string,id:number,r
       AND d.id IN (SELECT value FROM json_each(?)) ORDER BY title,id`)
       .bind(assignmentKey,c,...contextArgs,...grantArgs,JSON.stringify(policies.map(doc=>doc.id))).all<Document>():{results:[]};
     const byId=new Map(policies.map(policy=>[policy.id,policy]));
-    return {name:(entity.config.name as string)??'Terminale',requiredAccessLevel:actions[0].level,actions,
+    return {name:(entity.config.name as string)??'Terminale',requiredAccessLevel:actions.find(a=>a.type==='ACCESS')?.level??null,actions,
       theme:config.theme,mode:config.mode,prompt:config.prompt,palette:config.palette,granted,items:[],
       documents:results.map(doc=>{
         const policy=byId.get(doc.id)!;

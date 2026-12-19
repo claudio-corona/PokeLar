@@ -2,13 +2,18 @@ import type {Member} from './auth.ts';
 import type {Module} from './devices.ts';
 import {profileColumns,profileJoins,trainerTest,pokemonTest,type HostedPokemon,type RollProfile} from './entity-rolls.ts';
 
-export const poweredDeviceSql=`SELECT r.revision,r.state->'modules' modules,${profileColumns} FROM roster r
+export const rocketAvailableSql=`EXISTS(SELECT 1 FROM module_defs WHERE campaign=? AND code='ROCKET'
+  AND definition->>'$.isEnabled'=1)`;
+const rocketEnabledColumn=`EXISTS(SELECT 1 FROM module_defs def WHERE def.campaign=r.campaign AND def.code='ROCKET'
+  AND def.definition->>'$.isEnabled'=1)`;
+
+export const poweredDeviceSql=`SELECT r.revision,r.state->'modules' modules,${rocketEnabledColumn} rocketEnabled,${profileColumns} FROM roster r
   JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
   ${profileJoins}
   WHERE r.campaign=? AND r.trainer=? AND t.powered=1`;
 
 export function poweredDevice(db:D1Database,member:Member){
-  return db.prepare(poweredDeviceSql).bind(member.campaignId,member.trainerId).first<RollProfile & {revision:number;modules:string}>();
+  return db.prepare(poweredDeviceSql).bind(member.campaignId,member.trainerId).first<RollProfile & {revision:number;modules:string;rocketEnabled:number}>();
 }
 
 export async function hostedPokemon(db:D1Database,member:Member,revision:number){
@@ -26,22 +31,23 @@ export async function hostedPokemon(db:D1Database,member:Member,revision:number)
   return results;
 }
 
-type ActionBase={type:'ACCESS'|'SCAN'|'TRACE'|'REPAIR'|'PORYGON';label:string;subject:'trainer';quantity:0;limit:number|null;level:number};
+type ActionBase={type:'ACCESS'|'SCAN'|'TRACE'|'REPAIR'|'PORYGON'|'NERO';label:string;subject:'trainer';quantity:0;limit:number|null;level:number};
 type Action=ActionBase&({mode:'simple'}|{mode:'test';pool:number;difficulty:number;formula?:string;pokemonOptions?:NonNullable<ReturnType<typeof pokemonTest>>[]});
 export function trainerActions(category:string,config:{interactions?:unknown[]},modules:Module[],
-  device:RollProfile,trainerId:string,hosts:HostedPokemon[],terminal=false):Action[]{
+  device:RollProfile&{rocketEnabled:number},trainerId:string,hosts:HostedPokemon[],terminal=false):Action[]{
   return (config.interactions??[]).flatMap<Action>(entry=>{
     if(!entry||typeof entry!=='object')return [];
     const a=entry as Record<string,unknown>;
     const type=a.type;
-    if(type!=='ACCESS'&&type!=='SCAN'&&type!=='TRACE'&&type!=='REPAIR'&&type!=='PORYGON'||(a.mode!=='simple'&&a.mode!=='test')||a.subject!=='trainer'||
+    if(type!=='ACCESS'&&type!=='SCAN'&&type!=='TRACE'&&type!=='REPAIR'&&type!=='PORYGON'&&type!=='NERO'||(a.mode!=='simple'&&a.mode!=='test')||a.subject!=='trainer'||
       a.itemId!=null||a.quantity!==0||typeof a.label!=='string'||!a.label.trim()||
       typeof a.level!=='number'||![1,2,3].includes(a.level))return [];
-    if(category==='terminal'&&(!terminal||type!=='ACCESS'||a.mode!=='simple')||category==='machine'&&a.mode==='simple'&&(type==='ACCESS'||type==='REPAIR'||type==='PORYGON')||
-      type==='SCAN'&&category!=='other'||type==='REPAIR'&&category!=='machine')return [];
+    if(category==='terminal'&&(!terminal||!['ACCESS','NERO','PORYGON'].includes(type)||type==='ACCESS'&&a.mode!=='simple')||category==='machine'&&a.mode==='simple'&&(type==='ACCESS'||type==='REPAIR'||type==='PORYGON')||
+      type==='NERO'&&category!=='door'&&category!=='terminal'||type==='SCAN'&&category!=='other'||type==='REPAIR'&&category!=='machine')return [];
     const limit=a.limit==null?null:a.limit;
     if(limit!==null&&(typeof limit!=='number'||!Number.isInteger(limit)||limit<1||limit>1000))return [];
-    const mod=modules.find(m=>m.moduleId===type&&m.enabled&&
+    if(type==='NERO'&&!device.rocketEnabled)return [];
+    const mod=modules.find(m=>(type==='NERO'?['ROCKET','NERO'].includes(m.moduleId):m.moduleId===type)&&m.enabled&&
       (type==='ACCESS'?m.equippedSlot===null:m.equippedSlot!==null&&[1,2,3].includes(m.equippedSlot)));
     if(type==='PORYGON'?a.level!==1||hosts.length===0:!mod||![1,2,3].includes(mod.level)||mod.level<a.level)return [];
     const base:ActionBase={type,label:a.label,subject:'trainer',quantity:0,limit,level:a.level};

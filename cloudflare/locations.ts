@@ -65,7 +65,9 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
         action&&typeof action==='object'&&'type' in action&&action.type==='PORYGON'));
       const hosts=usesPorygon?await hostedPokemon(db,member,device.revision):[];
       const available=new Map(visibleEntities.map(({entity,terminal})=>[
-        Number(entity.id),trainerActions(entity.category,entity.config,mods,device,member.trainerId!,hosts,!!terminal&&terminalSupported(terminal))
+        Number(entity.id),trainerActions(entity.category,entity.config,mods,device,member.trainerId!,hosts,terminal!==null)
+          .filter(action=>entity.category!=='terminal'||entity.state.power==='on'&&entity.state.integrity!=='destroyed'&&
+            (action.type!=='ACCESS'||terminalSupported(terminal??'')))
       ]));
       for(const poi of pois)if(poi.entity){
         poi.entity.interactions=(available.get(poi.entity.id)??[]).map(action=>({type:action.type,label:action.label,mode:action.mode,subject:action.subject,
