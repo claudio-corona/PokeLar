@@ -22,7 +22,7 @@ type Scene={revision:number;pois:{id:number;name:string;location_id:number}[];
 const conflict=()=>fail(409,'ENTITY_CHANGED','Entità modificata. Aggiorna i dati.');
 const isId=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
 
-function sameValue(a:unknown,b:unknown):boolean{
+export function sameValue(a:unknown,b:unknown):boolean{
   if(a===b)return true;
   if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
   const left=Object.entries(a),right=b as Record<string,unknown>;

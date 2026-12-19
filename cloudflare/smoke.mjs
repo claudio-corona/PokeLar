@@ -359,6 +359,26 @@ const scanResult=await (await scan()).json();
 assert.equal(scanResult.dexTarget.currentHp,3);
 assert.deepEqual(scanResult.dexTarget.pokemon,{name:'Compagno',species:'Demo'});
 assert.equal(sql.prepare("SELECT count(*) n FROM dex_scans WHERE trainer=2").get().n,1);
+const terminalPath='admin/entities/21/terminal';
+sql.prepare("INSERT INTO scene_entity_instances VALUES ('master',21,?)").run(JSON.stringify({
+  id:21,category:'terminal',poi_id:null,revision:0,config:{name:'Terminale'},state:{power:'on'}
+}));
+const docId=Number(sql.prepare("INSERT INTO documents(campaign,metadata,permissions) VALUES ('master',?,'{}')").run(JSON.stringify({
+  title:'Nota di scena',ownerTrainerId:null
+})).lastInsertRowid);
+const terminalConfig={theme:'scientific',mode:'pin',prompt:'Codice del turno',itemId:null,palette:[],
+  documents:[{id:docId,titleVisible:true,readable:true,acquirable:true,reveal:'permanent',seconds:0,replay:false}]};
+assert.equal((await call('2',terminalPath)).status,403);
+assert.equal((await call('1',terminalPath,'POST',{expectedRevision:null,config:terminalConfig,answer:'8275'})).status,200);
+const terminalProfile=await (await call('1',terminalPath)).json();
+assert.equal(terminalProfile.hasSecret,true);
+assert.equal(terminalProfile.secret_verifier,undefined);
+assert.equal(terminalProfile.config.documents[0].id,docId);
+const verifier=sql.prepare('SELECT secret_verifier FROM scene_terminal_profiles').get().secret_verifier;
+assert.match(verifier,/^pbkdf2-sha256\$/);
+assert.equal((await call('1',terminalPath,'POST',{expectedRevision:0,config:terminalConfig,answer:''})).status,200);
+assert.equal((await call('1',terminalPath,'POST',{expectedRevision:0,config:terminalConfig,answer:''})).status,409);
+assert.equal(sql.prepare('SELECT secret_verifier FROM scene_terminal_profiles').get().secret_verifier,verifier);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

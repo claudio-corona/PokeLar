@@ -1,6 +1,7 @@
 import {Hono} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
 import {masterEntities} from './entities.ts';
+import {masterTerminal} from './terminals.ts';
 import {entityOperations} from './entity-operations.ts';
 import {room} from './sync.ts';
 
@@ -18,3 +19,9 @@ for(const path of ['/entities/operations','/admin/entities/operations']){
     }));
   });
 }
+
+entitiesRouter.all('/admin/entities/:id/terminal',async(c,next)=>{
+  const raw=c.req.path.split('/')[3];
+  if(!/^[1-9]\d{0,14}$/.test(raw))return next();
+  return ok(await masterTerminal(c.env.DB,c.get('member'),c.get('session').account.id,Number(raw),c.req.raw));
+});

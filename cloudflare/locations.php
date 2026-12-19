@@ -112,4 +112,13 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         $entity['state']=pokelar_entity_state($entity['category'],$entity['state']);
         row('scene_entity_instances',[$scope,$entity['id'],json_encode($entity,JSON_THROW_ON_ERROR)]);
     }
+    if($archive['ready']&&pokelar_table_exists($db,'entity_terminal_profiles')){
+        $profiles=$db->prepare("SELECT p.entity_id,p.revision,p.config_json,p.secret_hash
+            FROM entity_terminal_profiles p JOIN entity_instances e ON e.campaign_id=p.campaign_id AND e.id=p.entity_id
+            WHERE p.campaign_id=? AND e.category='terminal'");
+        $profiles->execute([$scope]);
+        foreach($profiles as $profile)
+            row('scene_terminal_profiles',[$scope,$profile['entity_id'],$profile['revision'],$profile['config_json'],$profile['secret_hash']]);
+    }
+
 }

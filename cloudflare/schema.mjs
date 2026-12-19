@@ -14,6 +14,7 @@ export const groups={
   playerMaps:['scene_player_maps'],
   sceneEntities:['scene_entity_models','scene_entity_instances'],
   trainerRollProfiles:['scene_trainer_roll_profiles'],
+  terminalProfiles:['scene_terminal_profiles'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };
