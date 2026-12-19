@@ -1,6 +1,6 @@
 import {dexDefense} from './defensive-traits.ts';
 import {fail,type Member} from './auth.ts';
-import type {Module} from './devices.ts';
+import {dexEquipment} from './devices.ts';
 
 type Fields=Record<string,unknown>;
 type Target=Fields & {speciesId:number|null;pokemonName:string;lastUpdated:string;authorizedDexLevel:number};
@@ -43,28 +43,25 @@ export async function saveTarget(db:D1Database,c:string,req:Request){
   await db.prepare('INSERT INTO dex_targets VALUES(?,?) ON CONFLICT(campaign) DO UPDATE SET target=excluded.target').bind(c,json).run();
 }
 
-export async function readTarget(db:D1Database,m:Member){
+export async function readTarget(db:D1Database,m:Member,pokemonId?:number,device?:Awaited<ReturnType<typeof dexEquipment>>){
   const c=m.campaignId,master=m.role==='master';
   let revision=0,level=3,med=false;
   if(!master){
     if(!m.trainerId)fail(403,'TRAINER_REQUIRED');
-    const row=await db.prepare(`SELECT revision,state->'modules' modules FROM roster r
-      JOIN trainers t ON t.id=r.trainer AND t.campaign=r.campaign WHERE r.campaign=? AND r.trainer=? AND t.powered=1`)
-      .bind(c,m.trainerId).first<{revision:number;modules:string}>();
-    if(!row)fail(403,'DEVICE_OFF');
-    revision=row.revision;
-    const mods:Module[]=JSON.parse(row.modules);
-    const equipped=(id:string)=>mods.find(x=>x.moduleId===id&&x.enabled&&x.equippedSlot)?.level??0;
-    level=equipped('DEX');
-    med=equipped('MED')>0;
-    if(![1,2,3].includes(level))return {dexTarget:null,revision};
+    const equipment=device===undefined?await dexEquipment(db,m):device;
+    if(!equipment)fail(403,'DEVICE_OFF');
+    ({revision,level,med}=equipment);
+    if(!level)return {dexTarget:null,revision};
   }
-  const row=await db.prepare(`SELECT d.target,p.profile,
+  const source=pokemonId===undefined?'SELECT campaign,target FROM dex_targets WHERE campaign=?':'SELECT ? campaign,? target';
+  const params=pokemonId===undefined?[c]:[c,JSON.stringify({pokemonId,lastUpdated:''})];
+  const row=await db.prepare(`WITH d AS (${source})
+    SELECT d.target,p.profile,
     (SELECT j.value->'values' FROM holders h JOIN roster r USING(campaign,trainer),json_each(r.state,'$.pokemon') j
       WHERE h.campaign=d.campaign AND h.pokemon=p.pokemon AND j.value->>'$.values.dbId'=p.pokemon LIMIT 1) vitals,
-    s.profile species FROM dex_targets d LEFT JOIN dex_members p ON p.campaign=d.campaign AND p.pokemon=d.target->>'$.pokemonId'
-    LEFT JOIN dex_species s ON s.species=coalesce(p.profile->>'$.speciesId',d.target->>'$.speciesId')
-    WHERE d.campaign=?`).bind(c).first<{target:string;profile:string|null;vitals:string|null;species:string|null}>();
+    s.profile species FROM d LEFT JOIN dex_members p ON p.campaign=d.campaign AND p.pokemon=d.target->>'$.pokemonId'
+    LEFT JOIN dex_species s ON s.species=coalesce(p.profile->>'$.speciesId',d.target->>'$.speciesId')`)
+    .bind(...params).first<{target:string;profile:string|null;vitals:string|null;species:string|null}>();
   if(!row)return {dexTarget:null,revision};
   const d:Target=JSON.parse(row.target);
   d.authorizedDexLevel=level;
@@ -89,6 +86,7 @@ export async function readTarget(db:D1Database,m:Member){
   }
   if(!master){
     d.dexLevel=level;
+    if(pokemonId!==undefined){delete d.rank;delete d.nature;}
     delete d.pokemonId;delete d.rankNature;delete d.levelStatus;
     const hp=d.sheetHp as Fields|undefined;
     if(med&&d.currentHp==null&&typeof hp?.current==='number')d.currentHp=Math.max(0,hp.current);

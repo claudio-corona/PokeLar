@@ -8,7 +8,7 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 ## Hono e allineamento con main
 
-- Hono gestisce il routing delle API. Il middleware condiviso risolve sessione e campagna, verifica la revisione del contesto e blocca le scritture sulle campagne archiviate. Luoghi, Audio e Archivio Entità hanno router separati. Gli altri gruppi di API usano ancora la funzione di dispatch esistente dietro lo stesso middleware.
+- Hono gestisce il routing delle API. Il middleware condiviso risolve sessione e campagna, verifica la revisione del contesto e blocca le scritture sulle campagne archiviate. Luoghi, Audio, Archivio Entità e DEX hanno router separati. Gli altri gruppi di API usano ancora la funzione di dispatch esistente dietro lo stesso middleware.
 - Da `main` sono stati allineati la navigazione del Pokédex personale, i cataloghi negli slot posteriori, le etichette delle schede, il vincolo di trasferimento di ACCESS e le modifiche a terminali ed entità Porygon. Le logiche PHP di questi ultimi servono da riferimento e vanno ancora portate nelle API del Worker.
 - Le cartelle virtuali di Regia Audio (`413fffd`) usano la configurazione revisionata in D1. Il Worker verifica la gerarchia e i riferimenti delle tracce, che conservano gli stessi ID e file R2. I commit relativi al dump MariaDB non sono stati importati.
 
@@ -32,6 +32,8 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 - **Visibilità** · La vista giocatore filtra token e punti di interesse e mostra lo stato pubblico delle entità. Il Worker applica i limiti delle aree oscurate e l'anonimato previsto per i token.
 
 **Archivio Entità Master** · I modelli e le istanze si leggono da D1. L'editor esistente salva lo stato corrente e iniziale delle istanze e permette di associare o scollegare una porta da un varco. Le modifiche aggiornano la proiezione Luoghi, verificano la revisione e sono registrate nel log amministrativo. Restano da migrare la creazione, modifica della configurazione, ricollocazione ed eliminazione, oltre alle azioni operative di terminali, macchinari e contenitori.
+
+**DEX in Luoghi** · Il PokéLar può scansionare i Pokémon identificati e visibili nella scena fisica. Il Worker verifica batteria, equipaggiamento e stato della scena prima di registrare la scansione nel Pokédex. I dati restituiti dipendono dal livello DEX e il valore dei PS attuali richiede MED. Finché gli incontri sono importati, in presenza di una lotta attiva o sospesa la scansione blocca anche i bersagli senza un allenatore D1 associato.
 
 Il prossimo blocco riguarda le **interazioni dei moduli con le entità**. Restano aperte anche la scoperta delle destinazioni, SILPH LIVE e l'integrazione degli aggiornamenti Luoghi con la sincronizzazione centralizzata.
 

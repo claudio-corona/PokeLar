@@ -284,6 +284,22 @@ const detach={action:'door_link',id:20,expectedRevision:1,linkId:2,attach:false}
 assert.equal((await call('1','admin/entities','POST',detach)).status,200);
 const detached=(await (await call('1','admin/entities')).json()).links.find(link=>link.id===2);
 assert.deepEqual([detached.controller_poi_id,detached.access_state],[null,'blocked']);
+const scan=()=>call('2','dex/scan','POST',{presenceKey:follower.public_key});
+assert.equal((await scan()).status,403);
+const scanners=[{moduleId:'DEX',level:1,enabled:true,equippedSlot:2},{moduleId:'MED',level:1,enabled:true,equippedSlot:3}];
+for(const scanner of scanners)sql.prepare("UPDATE roster SET state=json_insert(state,'$.modules[#]',json(?)) WHERE trainer=2")
+  .run(JSON.stringify(scanner));
+assert.equal((await scan()).status,404);
+sql.exec("UPDATE scene_master_state SET data=json_set(data,'$.visibility[0].identity_masked',0) WHERE campaign='master'");
+sql.prepare("INSERT INTO dex_members VALUES ('master',8,?)").run(JSON.stringify({
+  name:'Compagno',species:'Demo',hpCurrent:3,hpMax:5,notes:'riservato',stats:{strength:4}
+}));
+const dexScene=await (await call('2','locations/me')).json();
+assert.deepEqual([dexScene.dexLevel,dexScene.dexMed],[1,true]);
+const scanResult=await (await scan()).json();
+assert.equal(scanResult.dexTarget.currentHp,3);
+assert.deepEqual(scanResult.dexTarget.pokemon,{name:'Compagno',species:'Demo'});
+assert.equal(sql.prepare("SELECT count(*) n FROM dex_scans WHERE trainer=2").get().n,1);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

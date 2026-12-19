@@ -1,5 +1,6 @@
 import {maskAllows,redactMapPng,type MaskArea} from './map-mask.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
+import {dexEquipment} from './devices.ts';
 
 export async function locationDirectory(db:D1Database,member:Member,path:string,request:Request){
   if(path==='/admin/locations'&&member.role!=='master')fail(403,'MASTER_ONLY');
@@ -34,21 +35,24 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   const map=visible?{...publicMap(visible),obscured:!visible.rendered_for_scene,
     imageUrl:'/api/locations/me/image/'+await mapVersion(member,visible,'scene')}:null;
   const context=row?(visible??await movementContext(db,member)):null;
-  const [policy,requests,links,squad]=await Promise.all([
+  const [policy,requests,links,squad,equipment,suspended]=await Promise.all([
     context&&member.status==='active'?movePolicy(db,member,context):null,
     db.prepare(`SELECT id,CASE WHEN pokemon_id IS NOT NULL THEN 'pokemon_command' WHEN link_id IS NOT NULL THEN 'transfer' ELSE 'move' END type,status FROM scene_move_receipts
       WHERE campaign=? AND trainer=? ORDER BY id DESC LIMIT 100`).bind(member.campaignId,member.trainerId).all(),
     context?sceneLinks(db,member,context,visible):[],
-    sceneSquad(db,member,context)
+    sceneSquad(db,member,context),
+    dexEquipment(db,member),
+    db.prepare(`SELECT 1 WHERE ${trainerInBattle}`).bind(member.campaignId,member.trainerId).first()
   ]);
   const mode=policy?.mode??'locked';
+  const dexLevel=context&&!suspended?equipment?.level??0:0,dexMed=dexLevel>0&&!!equipment?.med;
   const pois=context?scenePois(member,context,visible):[];
   const presences=context?scenePresences(member,context,visible,plan):[];
   return {
-    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois])),
+    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,dexLevel,dexMed,!!suspended])),
     current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
     movementMode:mode,location,map,presences,pois,links:links.map(link=>link.view),squad,requests:requests.results,loot:[],
-    dexLevel:0,dexMed:false
+    dexLevel,dexMed,suspended:!!suspended
   };
 }
 
@@ -285,6 +289,25 @@ function scenePresences(member:Member,context:SceneContext,map:SceneMapRow|null,
     const subjectKind=position.trainer_id==null?'pokemon':subject.trainer_type==='PG'?'pg':'png';
     return [{...marker,visibility:'identified',subjectKind,label:subject.name}];
   });
+}
+
+const trainerInBattle=`EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a
+  ON a.campaign=b.campaign AND a.battle=b.id
+  WHERE b.campaign=? AND a.trainer=? AND b.status IN ('active','paused'))`;
+
+export async function contextualDexSubject(db:D1Database,member:Member,key:unknown){
+  if(typeof key!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key))
+    fail(400,'INVALID_SCAN');
+  const [context,map]=await Promise.all([movementContext(db,member),currentPlayerMap(db,member)]);
+  if(!context?.snapshot||map&&map.snapshot!==context.snapshot)fail(409,'SCENE_NOT_AVAILABLE');
+  const plan=map?scenePlan(map):null;
+  const visible=scenePresences(member,context,plan?map:null,plan).some(p=>
+    p.publicKey===key&&p.visibility==='identified'&&p.subjectKind==='pokemon');
+  if(!visible)fail(404,'POKEMON_NOT_FOUND');
+  const state=JSON.parse(context.snapshot) as MovementState;
+  const pokemonId=Number(state.positions.find(p=>p.public_key===key)?.pokemon_id);
+  if(!Number.isSafeInteger(pokemonId)||pokemonId<1)fail(404,'POKEMON_NOT_FOUND');
+  return {pokemonId,snapshot:context.snapshot};
 }
 
 const followingPokemon=`

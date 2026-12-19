@@ -3,13 +3,14 @@ import {createApi,ok,headers,type Session} from './http.ts';
 import {locationsRouter} from './locations-router.ts';
 import {confirmRest} from './item-effects.ts';
 import {battery,pokemonCenter,collectiveMeal,advanceClock,cancelCampaignEffects} from './battery.ts';
-import {saveTarget,readTarget} from './target.ts';
+import {readTarget} from './target.ts';
+import {dexRouter} from './dex-router.ts';
 import {devices,devicePath,projection} from './devices.ts';
 import {gift,slots} from './team.ts';
 import {inventory,inventoryPath,bag,useItem} from './inventory.ts';
 import {rules} from './rules.ts';
 import {archive,upload} from './archive.ts';
-import {modules,dexView} from './dex.ts';
+import {modules} from './dex.ts';
 import {roster} from './roster.ts';
 import {audioRouter} from './audio-router.ts';
 import {entitiesRouter} from './entities-router.ts';
@@ -107,15 +108,6 @@ async function existingRoutes(env:Env,req:Request,path:string,ctx:ExecutionConte
     });
     return ok(result,req.method==='POST'&&path.endsWith('/messages')?201:200);
   }
-  const scan=path==="/dex/scan"&&req.method==="POST"&&m.role==="trainer";
-  if(path==='/admin/dex-target'){
-    if(m.role!=='master')fail(403,'MASTER_ONLY');
-    if(get)return ok({dexTarget:(await readTarget(db,m)).dexTarget});
-    if(req.method!=='PUT')fail(405,'METHOD');
-    await saveTarget(db,m.campaignId,req);
-    return ok({});
-  }
-  if(scan||get&&path==='/master/modules/DEX')return ok(await dexView(db,m,scan?req:undefined));
   if(get){
     const resource=await db.prepare(`SELECT object_key,mime FROM resources
       WHERE campaign=? AND account=? AND context=? AND route=?`).bind(campaign,account.id,m.revision,path).first<{object_key:string;mime:string}>();
@@ -149,6 +141,7 @@ const api=createApi();
 api.route('/',locationsRouter);
 api.route('/',audioRouter);
 api.route('/',entitiesRouter);
+api.route('/',dexRouter);
 api.all('*',c=>existingRoutes(c.env,c.req.raw,c.req.path,c.executionCtx,c.get('member'),c.get('session')));
 
 export default {

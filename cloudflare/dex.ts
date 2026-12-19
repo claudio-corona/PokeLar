@@ -1,5 +1,7 @@
 import {readTarget} from './target.ts';
-import {fail,type Member} from './auth.ts';
+import {fail,membershipSQL,type Member} from './auth.ts';
+import {contextualDexSubject} from './locations.ts';
+import {dexEquipment} from './devices.ts';
 
 export async function entries(db:D1Database,c:string,t:string,id?:number){
   const rows=await db.prepare(`SELECT species speciesId,dex dexNumber,coalesce(nullif(catalog,''),name) name,
@@ -48,24 +50,40 @@ export async function modules(db:D1Database,m:Member,email:string,req:Request,pa
   return {trainerId:Number(t),entry:(await entries(db,c,t,id))[0]};
 }
 
-export async function dexView(db:D1Database,m:Member,req?:Request){
+export async function dexView(db:D1Database,m:Member,req?:Request,account?:string){
   const c=m.campaignId,t=m.trainerId;
-  const {dexTarget:d,revision}=await readTarget(db,m);
-  if(!req)return {moduleId:'DEX',dexTarget:d,lastUpdated:d?.lastUpdated??''};
+  if(!req){
+    const {dexTarget:d}=await readTarget(db,m);
+    return {moduleId:'DEX',dexTarget:d,lastUpdated:d?.lastUpdated??''};
+  }
   if(!t||m.role!=='trainer')fail(403,'TRAINER_REQUIRED');
-  if(!d)fail(409,'NO_ACCESSIBLE_TARGET','Verifica il modulo DEX e il bersaglio del Master.');
   const b=await req.json<Record<string,unknown>>();
-  if(!b||typeof b!=='object')fail(400,'INVALID_SCAN');
-  if('presenceKey' in b)fail(409,'LOCATION_REQUIRED','Scansione contestuale non ancora disponibile.');
+  if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'INVALID_SCAN');
+  const equipment=await dexEquipment(db,m);
+  if(!equipment)fail(403,'DEVICE_OFF');
+  if(!equipment.level)fail(403,'DEX_NOT_EQUIPPED','Equipaggia il modulo DEX per scansionare.');
+  const subject='presenceKey' in b?await contextualDexSubject(db,m,b.presenceKey):null;
+  const {dexTarget:d,revision}=await readTarget(db,m,subject?.pokemonId,equipment);
+  if(!d)fail(409,'NO_ACCESSIBLE_TARGET','Verifica il modulo DEX e il bersaglio.');
   if((b.pokemonName??d.pokemonName)!==d.pokemonName||(b.speciesId??d.speciesId)!==d.speciesId||
     (b.lastUpdated??d.lastUpdated)!==d.lastUpdated)fail(409,'TARGET_CHANGED');
+
+  const source=subject?`EXISTS(SELECT 1 FROM scene_master_state WHERE campaign=? AND data=?)
+    AND NOT EXISTS(SELECT 1 FROM audio_encounters b WHERE b.campaign=? AND b.status IN ('active','paused') AND (
+      EXISTS(SELECT 1 FROM audio_participants a WHERE a.campaign=b.campaign AND a.battle=b.id AND
+        (a.trainer=? OR a.trainer IN (SELECT h.trainer FROM holders h WHERE h.campaign=b.campaign AND h.pokemon=?)))
+      OR NOT EXISTS(SELECT 1 FROM holders h WHERE h.campaign=b.campaign AND h.pokemon=?)))`
+    :`EXISTS(SELECT 1 FROM dex_targets WHERE campaign=? AND target->>'$.lastUpdated'=?)`;
+  const sourceParams=subject?[c,subject.snapshot,c,t,subject.pokemonId,subject.pokemonId]:[c,d.lastUpdated];
   const ops=[db.prepare(`INSERT INTO dex_scans(campaign,trainer,species,name,level)
     SELECT ?,?,?,?,? FROM roster WHERE campaign=? AND trainer=? AND revision=?
-      AND EXISTS(SELECT 1 FROM dex_targets WHERE campaign=? AND target->>'$.lastUpdated'=?)
-      AND EXISTS(SELECT 1 FROM trainers WHERE campaign=? AND id=? AND powered=1)`)
-    .bind(c,t,d.speciesId,d.pokemonName,d.authorizedDexLevel,c,t,revision,c,d.lastUpdated,c,t)];
+      AND ${source}
+      AND EXISTS(SELECT 1 FROM trainers WHERE campaign=? AND id=? AND powered=1)
+      AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND trainerId=?
+        AND role='trainer' AND status='active' AND revision=?)`)
+    .bind(c,t,d.speciesId,d.pokemonName,d.authorizedDexLevel,c,t,revision,...sourceParams,c,t,c,account,t,m.revision)];
   if(d.speciesId!=null)ops.push(db.prepare(`INSERT INTO pokedex(campaign,trainer,species,seen,caught)
     SELECT ?,?,?,1,0 WHERE changes()=1 ON CONFLICT(campaign,trainer,species) DO UPDATE SET seen=1`).bind(c,t,d.speciesId));
-  if(!(await db.batch(ops))[0].meta.changes)fail(409,'ROSTER_STALE');
+  if(!(await db.batch(ops))[0].meta.changes)fail(409,subject?'SCENE_NOT_AVAILABLE':'ROSTER_STALE');
   return {dexTarget:d,trainerId:Number(t),speciesId:d.speciesId,entry:d.speciesId?(await entries(db,c,t,d.speciesId))[0]:null};
 }
