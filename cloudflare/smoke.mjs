@@ -716,6 +716,27 @@ const distributionHistory=(await (await distribution({action:'inspect'})).json()
 assert.equal(distributionHistory.rows.length,0);
 assert.deepEqual(distributionHistory.history.map(row=>row.action),['distribution.remove_row','distribution.restock']);
 
+const livePolicy={...policy,expectedRevision:0,operations:{...policy.operations,deposit:'free'}};
+assert.equal((await distribution(livePolicy)).status,200);
+assert.equal((await newEntity({action:'instance_update',id:station,expectedRevision:0,state:{power:'on',access:'free'}})).status,200);
+assert.equal((await distribution({action:'add_row',itemId:91,stock:4,buyPrice:null,sellPrice:null,delivery:'bag'})).status,200);
+const playerStation=body=>call('2','distribution','POST',{stationId:station,...body});
+const catalog=(await (await playerStation({action:'catalog'})).json());
+assert.equal(catalog.items[0].stock,4);
+const withdraw={action:'submit',operation:'withdraw',rowId:catalog.items[0].id,delivery:'bag',quantity:1,expectedUnitPrice:0,requestKey:crypto.randomUUID()};
+const withdrawal=(await (await playerStation(withdraw)).json());
+assert.equal(withdrawal.status,'pending',JSON.stringify(withdrawal));
+assert.equal((await (await playerStation(withdraw)).json()).id,withdrawal.id);
+assert.equal((await distribution({action:'remove_row',rowId:catalog.items[0].id,expectedRevision:0})).status,409);
+const decision={action:'resolve',decision:'approve',id:withdrawal.id};
+assert.equal((await (await call('1','admin/entities/operations','POST',decision)).json()).status,'applied');
+assert.equal((await (await call('1','admin/entities/operations','POST',decision)).json()).status,'applied');
+const owned=(await (await playerStation({action:'owned'})).json()).owned.find(row=>row.itemId===91&&row.transferableQty===1);
+const deposit={action:'submit',operation:'deposit',inventoryId:owned.inventoryId,quantity:1,expectedUnitPrice:0,requestKey:crypto.randomUUID()};
+assert.equal((await (await playerStation(deposit)).json()).status,'applied');
+assert.equal((await (await playerStation({action:'catalog'})).json()).items[0].stock,4);
+assert.equal((await call('3','distribution','POST',{stationId:station,action:'catalog'})).status,409);
+
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

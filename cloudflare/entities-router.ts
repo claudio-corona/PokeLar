@@ -1,3 +1,4 @@
+import {playerDistribution} from './distribution-player.ts';
 import {masterDistribution} from './distribution-admin.ts';
 import {machineryMedia} from './machinery-media.ts';
 import {Hono,type Context} from 'hono';
@@ -58,3 +59,8 @@ entitiesRouter.get('/media/asset/:id',async(c,next)=>{
 
 entitiesRouter.all('/admin/distribution',async c=>
   ok(await masterDistribution(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
+
+entitiesRouter.all('/distribution',async c=>{
+  const member=c.get('member');
+  return ok(await playerDistribution(c.env.DB,member,c.get('session').account.id,c.req.raw,inventoryChanged(c,member.campaignId)));
+});

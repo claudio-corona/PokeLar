@@ -1,3 +1,4 @@
+import {resolveDistribution} from './distribution-player.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {poweredDevice,trainerActions,hostedPokemon,rocketAvailableSql} from './entity-actions.ts';
 import {nextState,type Entity} from './entities.ts';
@@ -161,6 +162,7 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
   const read=()=>db.prepare('SELECT * FROM scene_entity_operations WHERE campaign=? AND id=?').bind(c,id).first<Operation>();
   const row=await read();
   if(!row||row.interaction_type==='DECRYPT')fail(404,'ENTITY_OPERATION_NOT_FOUND');
+  if(row.interaction_type==='distribution')return resolveDistribution(db,m,account,b,onInventoryChanged);
   const key=await hash(JSON.stringify(install?[decision,outcome,effects,'install']:consume?[decision,outcome,effects,consume]:[decision,outcome,effects]));
   const closed=(op:Operation)=>{
     if(op.decision_key!==key)fail(409,'ENTITY_OPERATION_CLOSED','Tentativo già chiuso.');

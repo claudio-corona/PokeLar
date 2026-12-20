@@ -74,9 +74,9 @@ export async function masterDistribution(db:D1Database,m:Member,account:string,r
       if(entity.poi_id===null)fail(409,'DISTRIBUTION_NOT_PLACED');
       if(!entityId(itemId)||!amount(stock))fail(400,'INVALID_DISTRIBUTION_ROW');
       write=db.prepare(`INSERT INTO scene_distribution_stock(id,campaign,entity_id,item_id,stock_qty,available,buy_price,sell_price,delivery)
-        SELECT coalesce((SELECT max(id) FROM scene_distribution_stock WHERE campaign=?),0)+1,?,?,?,?,1,?,?,?
+        SELECT ?,?,?,?,?,1,?,?,?
         WHERE ${stockGuard} AND EXISTS(SELECT 1 FROM scene_loot_catalog WHERE item=?)
-        ON CONFLICT(campaign,entity_id,item_id) DO NOTHING`).bind(c,c,id,itemId,stock,buyPrice,sellPrice,delivery,...stockArgs,itemId);
+        ON CONFLICT(campaign,entity_id,item_id) DO NOTHING`).bind(crypto.getRandomValues(new Uint32Array(1))[0]+4294967296,c,id,itemId,stock,buyPrice,sellPrice,delivery,...stockArgs,itemId);
     }else{
       if(!entityId(rowId)||!revision(expectedRevision))fail(400,'INVALID_DISTRIBUTION_ROW');
       const where=`WHERE campaign=? AND entity_id=? AND id=? AND revision=? AND legacy_source IS NULL AND ${stockGuard}`;
@@ -105,7 +105,9 @@ export async function masterDistribution(db:D1Database,m:Member,account:string,r
           after:action==='restock'?stock:null,revision:expectedRevision+1,campaignHour:hour,campaignDay:hour===null?null:Math.floor(hour/24)};
         write=action==='restock'?db.prepare(`UPDATE scene_distribution_stock SET stock_qty=?,revision=revision+1 ${where}
           AND NOT EXISTS(SELECT 1 FROM scene_distribution_history WHERE campaign=? AND entity_id=? AND actor_user_id=? AND request_key=?)`)
-          .bind(stock,...bindings,c,id,account,requestKey):db.prepare(`DELETE FROM scene_distribution_stock ${where}`).bind(...bindings);
+          .bind(stock,...bindings,c,id,account,requestKey):db.prepare(`DELETE FROM scene_distribution_stock ${where}
+          AND NOT EXISTS(SELECT 1 FROM scene_entity_operations WHERE campaign=? AND entity_id=? AND status='pending'
+            AND interaction_type='distribution' AND config_json->>'$.receipt.itemId'=?)`).bind(...bindings,c,id,row!.item_id);
       }else fail(400,'INVALID_DISTRIBUTION_ACTION');
     }
   }
