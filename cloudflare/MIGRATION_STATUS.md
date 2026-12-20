@@ -136,3 +136,11 @@ Restano da migrare cattura e DEX in battaglia, Mega e forme, oggetti, strumenti 
 La prova locale di esportazione MariaDB è stata interrotta per spazio insufficiente sul filesystem. Il file temporaneo creato per la prova è stato rimosso. I controlli sintattici PHP restano superati; l’esportazione end-to-end richiede spazio disponibile o lo staging.
 
 **Combattimenti · Coerenza Audio e cancellazione** · La creazione assegna un ID successivo a quelli già presenti sia nel motore nuovo sia nei riferimenti Audio importati. Questo impedisce che la creazione sovrascriva un incontro legacy. L’eliminazione acquisisce la revisione dell’incontro e rimuove i riferimenti di scena e audio nello stesso batch solo se il controllo riesce. Un cambiamento concorrente verso combattimento attivo o sospeso blocca la cancellazione. Controlli Worker/SQLite e TypeScript passati. Il filesystem resta quasi pieno; la verifica MariaDB richiede spazio aggiuntivo. Le immagini e i volumi Docker esistenti sono associati ad altri contenitori e non sono stati rimossi.
+
+## Verifica locale MariaDB e importazione D1
+
+Liberati circa 2,3 GB eliminando directory temporanee di test già terminate e log npm. Ripristinato il blob dello snapshot previsto dal workflow di staging in un contenitore MariaDB 10.11.19 isolato dalla rete. L’esportatore PHP 8.4 ha completato la lettura con utente di sola lettura e l’importatore ha validato localmente 6.197 righe e 51 oggetti su SQLite con tutte le migrazioni D1.
+
+Lo snapshot comprende finestre e budget Attività, due configurazioni Foraging, 147 riferimenti materiali, 15 candidati, una ricetta personalizzata e tre postazioni. Poiché le tabelle Sinergie dello snapshot erano vuote, sono stati aggiunti quattro record di prova alla sola copia temporanea per verificare impostazioni, operazioni, replay e risposte. La seconda esportazione ha validato 6.201 righe e 51 oggetti.
+
+Entrambe le prove usano `--defer-media`, come il workflow attuale. Restano da verificare i file locali delle immagini CAMERA e delle mappe con uno snapshot completo di upload, oltre al trasferimento remoto D1/R2. Il contenitore e i file della prova sono eliminati dopo la verifica.
