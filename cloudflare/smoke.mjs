@@ -634,6 +634,22 @@ assert.equal(returnedParts.length,2);
 
 assert.equal(sql.prepare("SELECT status FROM scene_entity_operations WHERE id=?").get(pendingRepair.operationId).status,'cancelled');
 assert.equal((await (await call('2','trainers/me/inventory')).json()).items.find(i=>i.dbId===73).availableQuantity,2);
+const lootEditorPath='admin/location-editor';
+sql.prepare("INSERT INTO scene_loot_catalog VALUES (91,'Fusibile','Componenti')").run();
+const container=(await (await newEntity({action:'instance_create',poiId:40,newModel:{
+  category:'container',config:{name:'Cassa'}
+}})).json()).id;
+const lootRevision=(await (await call('1',lootEditorPath)).json()).revision;
+const createLoot={kind:'loot',id:null,operation:'create',expectedRevision:lootRevision,
+  fields:{containerEntityId:container,locationId:2,poiId:40,itemId:91,name:'Ricambio',quantity:2}};
+assert.equal((await call('2',lootEditorPath,'POST',createLoot)).status,403);
+const lootRow=(await (await call('1',lootEditorPath,'POST',createLoot)).json());
+assert.ok(lootRow.id>0,JSON.stringify(lootRow));
+assert.equal((await call('1',lootEditorPath,'POST',createLoot)).status,409);
+assert.equal((await newEntity({action:'instance_update',id:container,expectedRevision:0,poiId:null})).status,409);
+assert.equal((await newEntity({action:'instance_delete',id:container,expectedRevision:0})).status,200);
+assert.equal((await (await call('1','admin/location-live')).json()).loot.find(row=>row.id===lootRow.id).quantity,2);
+
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

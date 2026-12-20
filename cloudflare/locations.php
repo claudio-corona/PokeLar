@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'||!isset($db))exit;
+foreach($db->query('SELECT id,name,category FROM items ORDER BY id') as $item)row('scene_loot_catalog',$item);
 foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')") as $campaign){
     $scope=$campaign['id'];
     $players=[];
@@ -101,6 +102,13 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
     $pokemon=$db->prepare('SELECT p.id,p.trainer_id,p.name FROM trainer_pokemon p LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=p.campaign_id WHERE p.campaign_id=? AND p.is_reserve=0 AND (p.trainer_id IS NULL OR t.is_archived=0) ORDER BY p.name,p.id');
     $pokemon->execute([$scope]);$master['pokemon']=$pokemon->fetchAll(PDO::FETCH_ASSOC);
     row('scene_master_state',[$scope,json_encode($master,JSON_THROW_ON_ERROR)]);
+    if(pokelar_table_exists($db,'location_loot')){
+        $loot=$db->prepare('SELECT ll.id,l.campaign_id,ll.location_id,ll.poi_id,ll.item_id,ll.item_name,
+            ll.quantity,ll.notes,ll.is_collected,ll.collected_by_trainer_id
+          FROM location_loot ll JOIN locations l ON l.id=ll.location_id WHERE l.campaign_id=? AND ll.quantity>0');
+        $loot->execute([$scope]);
+        foreach($loot as $item)row('scene_loot',$item);
+    }
     require_once dirname(__DIR__).'/public/api/campaign_entities.php';
     $archive=pokelar_entity_master($db,['role'=>'master','campaignId'=>$scope]);
     foreach($archive['models'] as $model){

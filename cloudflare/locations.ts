@@ -1,3 +1,4 @@
+import {masterLoot} from './location-loot.ts';
 import {maskAllows,redactMapPng,type MaskArea} from './map-mask.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {dexEquipment} from './devices.ts';
@@ -98,7 +99,7 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   if(request.method!=='GET')fail(501,'LOCATION_WRITE_UNAVAILABLE');
   const scope=member.campaignId;
-  const [state,locations,maps,trainers,requests]=await Promise.all([
+  const [state,locations,maps,trainers,requests,loot]=await Promise.all([
     db.prepare('SELECT data FROM scene_master_state WHERE campaign=?').bind(scope).first<{data:string}>(),
     db.prepare('SELECT master_view data FROM location_directory WHERE campaign=? ORDER BY sort_order,location DESC')
       .bind(scope).all<{data:string}>(),
@@ -107,12 +108,13 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
     db.prepare(`SELECT id,trainer requester_trainer_id,CASE WHEN pokemon_id IS NOT NULL THEN 'pokemon_command' WHEN link_id IS NOT NULL THEN 'transfer' ELSE 'move' END action_type,
       status,link_id,command,target_location target_location_id,
       target_map target_map_id,target_x,target_y FROM scene_move_receipts
-      WHERE campaign=? AND status='pending' ORDER BY id`).bind(scope).all()
+      WHERE campaign=? AND status='pending' ORDER BY id`).bind(scope).all(),
+    masterLoot(db,scope)
   ]);
   if(!state)fail(409,'RUNTIME_NOT_READY','Regia Luoghi non predisposta per questa campagna.');
   const scene=JSON.parse(state.data);
   return {...scene,locations:locations.results.map(row=>JSON.parse(row.data)),
-    maps:maps.results.map(row=>JSON.parse(row.data)),entities:scene.entities??[],trainers:trainers.results,pokemon:scene.pokemon??[],requests:requests.results,loot:[]};
+    maps:maps.results.map(row=>JSON.parse(row.data)),entities:scene.entities??[],trainers:trainers.results,pokemon:scene.pokemon??[],requests:requests.results,loot};
 }
 
 export async function setMovementMode(db:D1Database,member:Member,request:Request){

@@ -272,7 +272,10 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
       const poi=body.poiId;
       if(poi!==undefined&&poi!==(entity.poi_id===null?null:Number(entity.poi_id))){
         if(poi!==null&&!isId(poi))fail(400,'INVALID_ENTITY_POI');
-        if(entity.category==='container'&&entity.poi_id!==null)fail(409,'ENTITY_CONTAINER_RELOCATION_UNAVAILABLE');
+        if(entity.category==='container'&&entity.poi_id!==null){
+          checks.push('NOT EXISTS(SELECT 1 FROM scene_loot WHERE campaign=? AND poi_id=? AND is_collected=0)');
+          params.push(c,entity.poi_id);
+        }
         checks.push(freePoi,`NOT EXISTS(SELECT 1 FROM scene_master_state s,json_each(s.data,'$.links') j
           WHERE s.campaign=? AND j.value->>'$.controller_poi_id'=?)`);
         params.push(poi,c,poi,c,poi,id,c,entity.poi_id);
