@@ -957,6 +957,18 @@ assert.equal(sql.prepare("SELECT status FROM scene_move_receipts WHERE link_id=?
 assert.equal((await linkWrite({id:newLink.id,operation:'delete'})).status,409);
 const unusedLink=await (await linkWrite({operation:'create',fields:{name:'Varco bozza',from:{locationId:2},to:{locationId:1}}})).json();
 assert.equal((await linkWrite({id:unusedLink.id,operation:'delete'})).status,200);
+const areaWrite=async body=>{
+  const revision=(await (await call('1',lootEditorPath)).json()).revision;
+  return call('1',lootEditorPath,'POST',{kind:'area',expectedRevision:revision,...body});
+};
+const square=[{x:0.1,y:0.1},{x:0.4,y:0.1},{x:0.4,y:0.4},{x:0.1,y:0.4}];
+const areaFields={mapId:1,locationId:1,polygon:square,defaultVisible:false};
+assert.equal((await areaWrite({operation:'create',fields:{...areaFields,polygon:[square[0],square[2],square[1],square[3]]}})).status,400);
+const savedArea=(await (await areaWrite({operation:'create',fields:areaFields})).json()).id;
+assert.ok(savedArea>0);
+assert.equal((await areaWrite({operation:'patch',id:savedArea,fields:{defaultVisible:true}})).status,200);
+assert.equal((await (await call('1','admin/location-live')).json()).areas.find(area=>area.id===savedArea).default_visible,1);
+assert.equal((await areaWrite({operation:'delete',id:savedArea})).status,200);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
