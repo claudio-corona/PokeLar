@@ -930,6 +930,20 @@ assert.equal((await directoryWrite({operation:'patch',id:1,fields:{parentId:room
 assert.equal((await directoryWrite({operation:'patch',id:roomReceipt.id,fields:{parentId:null}})).status,200);
 assert.equal((await directoryWrite({operation:'delete',id:roomReceipt.id})).status,200);
 assert.ok(!(await (await call('1','admin/location-live')).json()).locations.some(room=>room.id===roomReceipt.id));
+const poiWrite=async body=>{
+  const revision=(await (await call('1',lootEditorPath)).json()).revision;
+  return call('1',lootEditorPath,'POST',{kind:'poi',expectedRevision:revision,...body});
+};
+const newPoi=await (await poiWrite({operation:'create',fields:{name:'Indicatore',locationId:1,defaultVisible:true}})).json();
+assert.ok(newPoi.id>0);
+assert.equal((await poiWrite({id:newPoi.id,operation:'patch',fields:{mapId:1,x:0.6,y:0.6}})).status,200);
+const poiEntity=(await (await newEntity({action:'instance_create',poiId:newPoi.id,newModel:{
+  category:'other',config:{name:'Controllo'}
+}})).json()).id;
+assert.ok(poiEntity>0);
+assert.equal((await poiWrite({id:newPoi.id,operation:'patch',fields:{locationId:2,mapId:null,x:null,y:null}})).status,409);
+assert.equal((await poiWrite({id:newPoi.id,operation:'delete'})).status,200);
+assert.equal((await (await call('1','admin/entities')).json()).instances.find(entity=>entity.id===poiEntity).poi_id,null);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
