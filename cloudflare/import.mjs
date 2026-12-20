@@ -25,6 +25,7 @@ for(const [table,params] of rows){
   const sql='INSERT INTO '+table+' VALUES ('+params.map(()=>'?').join(',')+')';
   db.prepare(sql).run(...params);
   if(['resources','audio_files','archive_files','scene_map_assets','scene_player_maps','scene_machinery_media','scene_portraits'].includes(table))objects.add(params.at(-2));
+  if(table==='camera_location_assets')objects.add(params[3]);
   if(table==='notes'&&hash(params[3])!==params[4])throw Error('Versione NOTE incoerente');
   commands.push({sql,params});
 }
@@ -129,6 +130,7 @@ if(extension){
   commands.push(...subset);
   objects.clear();
   for(const command of subset){
+    if(command.sql.startsWith('INSERT INTO camera_location_assets '))objects.add(command.params[3]);
     if(command.sql.startsWith('INSERT INTO scene_map_assets ')||command.sql.startsWith('INSERT INTO scene_player_maps ')||command.sql.startsWith('INSERT INTO scene_machinery_media ')||command.sql.startsWith('INSERT INTO scene_portraits '))objects.add(command.params.at(-2));
   }
 }
