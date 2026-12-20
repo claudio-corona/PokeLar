@@ -1,3 +1,4 @@
+import {saveDirectoryLocation} from './location-directory-editor.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
 import {entityId,entityRecord} from './entity-config.ts';
 
@@ -50,8 +51,9 @@ export async function lootEditor(db:D1Database,member:Member,account:string,req:
   if(req.method!=='POST')fail(405,'METHOD');
   const body:unknown=await req.json().catch(()=>null);
   if(!entityRecord(body))fail(400,'INVALID_LOOT');
-  if(body.kind!=='loot')fail(501,'LOCATION_WRITE_UNAVAILABLE');
   if(body.expectedRevision!==revision)fail(409,'STALE_EDITOR');
+  if(body.kind==='location')return saveDirectoryLocation(db,member,account,body,scene,revision);
+  if(body.kind!=='loot')fail(501,'LOCATION_WRITE_UNAVAILABLE');
   const {operation,fields}=body;
   const id=body.id??null;
   if(!entityRecord(fields)||operation!=='create'&&operation!=='patch'&&operation!=='delete'||

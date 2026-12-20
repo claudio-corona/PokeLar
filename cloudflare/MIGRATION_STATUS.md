@@ -69,6 +69,8 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 **Scoperta e storico MAP** · Gli spostamenti fisici dei PG registrano i luoghi pubblicati e le aree attraversate quando la scoperta è consentita. Un accesso verso una destinazione sconosciuta richiede l’approvazione Master. L’autorizzazione del luogo viene scritta insieme alla posizione e le regole di oscuramento individuali e globali continuano a valere. Al cambio di planimetria, MAP registra la mappa precedente se era consultabile. La riapertura dallo storico ricontrolla i permessi correnti. Questa logica si applica ai passaggi dei PG e agli spostamenti confermati in Regia. Sola osservazione e SILPH LIVE non registrano visite. Non serve una nuova migrazione D1.
 
+**Archivio Luoghi · Schede luogo** · L’editor Master può creare luoghi e modificare testi, pubblicazione, riservatezza e ambienti naturali su D1. I nuovi luoghi possono avere un genitore esistente. Restano aperti ricollocazione gerarchica dei luoghi esistenti, eliminazione, copertine e scrittura di mappe, aree, POI e accessi dall’Archivio. Non serve una nuova migrazione D1.
+
 ## Verifiche e staging
 
 Le modifiche a Luoghi sono state verificate con compilazione TypeScript e controlli locali Worker/SQLite. Il controllo più recente copre anche la chiusura di una porta tra la richiesta di accesso e l'approvazione Master. L'esportatore aggiornato degli stati delle entità va verificato da una macchina con PHP e una copia MariaDB privata. Il deploy e il collaudo sulla copia reale di staging restano da verificare.

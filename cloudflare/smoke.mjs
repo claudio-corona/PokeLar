@@ -911,6 +911,16 @@ const privatePlacement=(await (await call('1','admin/location-live')).json()).re
 assert.equal((await sendPlace({...masterPlace,position:{locationId:3},expectedRevision:privatePlacement})).status,200);
 assert.equal((await (await call('2','locations/me')).json()).current,null);
 assert.equal(sql.prepare("SELECT allowed FROM scene_location_acl WHERE trainer=2 AND location=3").get(),undefined);
+const directoryRevision=(await (await call('1',lootEditorPath)).json()).revision;
+const newRoom={kind:'location',id:null,operation:'create',expectedRevision:directoryRevision,
+  fields:{name:'Sala archivio',parentId:1,isPublished:true,isSecret:true,masterNotes:'Riservato'}};
+const roomReceipt=await (await call('1',lootEditorPath,'POST',newRoom)).json();
+assert.ok(roomReceipt.id>0);
+assert.equal((await call('1',lootEditorPath,'POST',newRoom)).status,409);
+assert.equal((await call('1',lootEditorPath,'POST',{...newRoom,id:roomReceipt.id,operation:'patch',
+  expectedRevision:roomReceipt.revision,fields:{name:'Sala aggiornata'}})).status,200);
+assert.ok((await (await call('1','admin/location-live')).json()).locations.some(room=>room.name==='Sala aggiornata'));
+assert.ok(!(await (await call('2','locations/published')).json()).locations.some(room=>room.id===roomReceipt.id));
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
