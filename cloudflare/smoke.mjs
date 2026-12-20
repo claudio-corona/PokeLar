@@ -318,20 +318,23 @@ const approved=await (await call('2','locations/me')).json();
 assert.equal(approved.current.positionRevision,3);
 assert.equal(approved.requests[0].status,'applied');
 sql.prepare("INSERT INTO location_directory VALUES ('master',2,1,?,NULL)").run(JSON.stringify({
-  name:'Laboratorio',is_published:1,is_secret:0,discovery_blocked:0
+  name:'Laboratorio',is_published:1,is_secret:1,discovery_blocked:0
 }));
 const link={id:1,name:'Corridoio',from_location_id:1,from_map_id:1,to_location_id:2,is_bidirectional:1,
-  default_visible:1,access_state:'available',requires_master_approval:1,min_access_level:0};
+  default_visible:1,access_state:'available',requires_master_approval:0,min_access_level:0};
 sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.links',json(?)) WHERE campaign='master'")
-  .run(JSON.stringify([link,{...link,id:2,controller_poi_id:7}]));
+  .run(JSON.stringify([link,{...link,id:2,controller_poi_id:7,requires_master_approval:1}]));
 const accessScene=await (await call('2','locations/me')).json();
 assert.deepEqual(accessScene.links.map(l=>l.accessState),['available','blocked']);
 const transfer={type:'transfer',linkId:1,requestKey:crypto.randomUUID(),expectedPositionRevision:3};
 const passage=await (await call('2','locations/actions','POST',transfer)).json();
 assert.equal(passage.status,'pending');
+assert.equal(sql.prepare("SELECT allowed FROM scene_location_acl WHERE trainer=2 AND location=2").get(),undefined);
 assert.equal((await (await call('1','admin/location-live/requests/'+passage.requestId,'PATCH',{decision:'approve'})).json()).status,'applied');
 const arrived=await (await call('2','locations/me')).json();
 assert.deepEqual([arrived.current.locationId,arrived.current.mapId,arrived.links[0].id],[2,null,1]);
+assert.equal(sql.prepare("SELECT allowed FROM scene_location_acl WHERE trainer=2 AND location=2").get().allowed,1);
+assert.ok((await (await call('2','locations/map-history')).json()).maps.some(map=>map.id===1&&!map.current));
 const finalPositions=(await (await call('1','admin/location-live')).json()).positions;
 assert.deepEqual(finalPositions.slice(1).map(p=>[p.location_id,p.map_id,p.x,p.y,p.revision]),[
   [2,null,null,null,4],[1,1,0.5,0.5,1]
@@ -901,6 +904,13 @@ assert.equal((await sendPlace({...masterPlace,ids:[4],expectedRevision:placedSce
 const npcPosition=(await (await call('1','admin/location-live')).json()).positions.find(p=>p.trainer_id===4);
 assert.ok(npcPosition?.public_key);
 assert.equal(npcPosition.location_id,1);
+sql.prepare("INSERT INTO location_directory VALUES ('master',3,2,?,NULL)").run(JSON.stringify({
+  name:'Area oscurata',is_published:1,is_secret:1,discovery_blocked:1,parent_id:1
+}));
+const privatePlacement=(await (await call('1','admin/location-live')).json()).revision;
+assert.equal((await sendPlace({...masterPlace,position:{locationId:3},expectedRevision:privatePlacement})).status,200);
+assert.equal((await (await call('2','locations/me')).json()).current,null);
+assert.equal(sql.prepare("SELECT allowed FROM scene_location_acl WHERE trainer=2 AND location=3").get(),undefined);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
