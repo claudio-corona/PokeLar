@@ -695,6 +695,27 @@ assert.ok(!(await (await call('2','locations/me')).json()).loot.some(item=>item.
 assert.deepEqual((await (await call('2','trainers/me/inventory')).json()).items.filter(item=>item.section==='BORSA'&&item.itemId===91)
   .map(item=>item.quantity),[2]);
 
+const station=(await (await newEntity({action:'instance_create',poiId:40,newModel:{
+  category:'distribution',config:{name:'Distribuzione'}
+}})).json()).id;
+const distribution=body=>call('1','admin/distribution','POST',{stationId:station,...body});
+assert.equal((await call('2','admin/distribution','POST',{action:'inspect',stationId:station})).status,403);
+const policy={action:'policy',expectedRevision:null,operations:{withdraw:'request',deposit:'disabled',purchase:'free',sell:'disabled'},acceptUnlisted:false};
+assert.equal((await distribution(policy)).status,200);
+assert.equal((await distribution(policy)).status,409);
+assert.equal((await distribution({action:'add_row',itemId:91,stock:2,buyPrice:5,sellPrice:null,delivery:'bag'})).status,200);
+const stockRow=(await (await distribution({action:'inspect'})).json()).rows[0];
+assert.equal(stockRow.stock_qty,2);
+const refill={action:'restock',rowId:stockRow.id,stock:7,expectedRevision:0,requestKey:crypto.randomUUID()};
+assert.equal((await distribution(refill)).status,200);
+assert.equal((await (await distribution(refill)).json()).duplicate,true);
+assert.equal((await distribution({...refill,stock:8})).status,409);
+assert.equal((await distribution({action:'edit_row',rowId:stockRow.id,expectedRevision:1,available:false,buyPrice:6,sellPrice:null,delivery:'bag'})).status,200);
+assert.equal((await distribution({action:'remove_row',rowId:stockRow.id,expectedRevision:2})).status,200);
+const distributionHistory=(await (await distribution({action:'inspect'})).json());
+assert.equal(distributionHistory.rows.length,0);
+assert.deepEqual(distributionHistory.history.map(row=>row.action),['distribution.remove_row','distribution.restock']);
+
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

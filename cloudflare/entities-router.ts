@@ -1,3 +1,4 @@
+import {masterDistribution} from './distribution-admin.ts';
 import {machineryMedia} from './machinery-media.ts';
 import {Hono,type Context} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
@@ -54,3 +55,6 @@ entitiesRouter.get('/media/asset/:id',async(c,next)=>{
   if(!/^[1-9]\d{0,14}$/.test(raw))return next();
   return await machineryMedia(c.env,c.get('member'),Number(raw))??await next();
 });
+
+entitiesRouter.all('/admin/distribution',async c=>
+  ok(await masterDistribution(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));

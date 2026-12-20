@@ -147,6 +147,7 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         if(isset($machineComponents[$entity['id']]))$entity['installedComponents']=(object)$machineComponents[$entity['id']];
         row('scene_entity_instances',[$scope,$entity['id'],json_encode($entity,JSON_THROW_ON_ERROR)]);
     }
+    require __DIR__.'/distribution.php';
     if(!$noFiles){
         $media=$db->prepare("SELECT id FROM media_assets WHERE campaign_id=? AND asset_type='machinery_image'");
         $media->execute([$scope]);
