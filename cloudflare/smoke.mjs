@@ -204,6 +204,29 @@ assert.equal(avatarResponse.status,200);
 assert.equal(avatarResponse.headers.get('cache-control'),'private, no-store');
 assert.equal(await avatarResponse.text(),'portrait-fixture');
 assert.equal((await call('3','locations/me/avatar/'+observedToken)).status,404);
+const profileForm=new FormData();
+const profilePng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==','base64');
+profileForm.append('file',new File([profilePng],'ritratto.png',{type:'image/png'}));
+profileForm.append('assetType','trainer_avatar');
+const profileObjects=new Map(),oldGet=env.MEDIA.get;
+env.MEDIA.put=async(key,stream)=>profileObjects.set(key,await new Response(stream).arrayBuffer());
+env.MEDIA.get=key=>profileObjects.has(key)?{body:profileObjects.get(key)}:oldGet(key);
+env.MEDIA.delete=async key=>profileObjects.delete(key);
+const uploadPortrait=account=>worker.fetch(new Request('https://example.test/api/player/avatar-upload',{method:'POST',
+  headers:{Authorization:'Bearer '+account.repeat(64),'X-Pokelar-Campaign':'master','X-Pokelar-Context-Revision':'1:1:1'},
+  body:profileForm}),env,{waitUntil(){}});
+assert.equal((await uploadPortrait('1')).status,403);
+const uploadedPortrait=(await (await uploadPortrait('2')).json()).asset;
+assert.ok(uploadedPortrait.id>0);
+assert.equal((await call('3',uploadedPortrait.url.slice(5))).status,404);
+assert.deepEqual(Buffer.from(await (await call('2',uploadedPortrait.url.slice(5))).arrayBuffer()),profilePng);
+const refreshedAvatar=(await (await call('3',live)).json()).scene.presences[0].avatarUrl;
+assert.equal(refreshedAvatar,'/api/'+livePortrait+'/'+uploadedPortrait.id);
+assert.deepEqual(Buffer.from(await (await call('3',refreshedAvatar.slice(5))).arrayBuffer()),profilePng);
+assert.equal((await call('2','player/avatar','DELETE')).status,200);
+assert.equal((await call('2',uploadedPortrait.url.slice(5))).status,404);
+assert.equal((await call('3',refreshedAvatar.slice(5))).status,404);
+assert.equal((await (await call('2','locations/me')).json()).selfAvatarUrl,undefined);
 sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.visibility',json(?)) WHERE campaign='master'")
   .run(JSON.stringify([{viewer_trainer_id:3,map_id:1,visibility:'hidden'}]));
 assert.equal((await (await call('3',live)).json()).scene.map,null);

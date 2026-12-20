@@ -1,3 +1,4 @@
+import {servePortrait,type Portrait} from './portrait-media.ts';
 import {broadcastStatus,type Broadcast} from './silph-live.ts';
 import {availableLootRow,masterLoot,playerLoot,visibleLoot} from './location-loot.ts';
 import {maskAllows,redactMapPng,type MaskArea} from './map-mask.ts';
@@ -26,7 +27,6 @@ const centerOf=(map:SceneMapRow|null,plan:ReturnType<typeof scenePlan>)=>
   map&&plan&&map.x!==null&&map.y!==null&&maskAllows({x:map.x,y:map.y},map.width,map.height,plan.full,plan.areas)
     ?{x:map.x,y:map.y}:{x:null,y:null};
 
-type Portrait={trainer:number;object_key:string;mime:string};
 async function portraits(db:D1Database,member:Member,scene:SceneContext|null,
   markers:ReturnType<typeof scenePresences>,self=false){
   const visible=new Set(markers.filter(p=>p.visibility==='identified'&&p.subjectKind!=='pokemon'&&p.x!==null&&p.y!==null)
@@ -40,9 +40,12 @@ async function portraits(db:D1Database,member:Member,scene:SceneContext|null,
   }
   if(self)subjects.set('self',Number(member.trainerId));
   if(!subjects.size)return new Map<string,Portrait>();
-  const entries=await db.prepare(`SELECT trainer,object_key,mime FROM scene_portraits
-    WHERE campaign=? AND trainer IN (SELECT value FROM json_each(?))`)
-    .bind(member.campaignId,JSON.stringify([...new Set(subjects.values())])).all<Portrait>();
+  const entries=await db.prepare(`WITH wanted AS (SELECT value trainer FROM json_each(?))
+    SELECT o.trainer,o.asset,o.object_key,o.mime FROM scene_portrait_overrides o JOIN wanted w USING(trainer)
+    WHERE o.campaign=? AND o.asset IS NOT NULL
+    UNION ALL SELECT p.trainer,NULL,p.object_key,p.mime FROM scene_portraits p JOIN wanted w USING(trainer)
+    WHERE p.campaign=? AND NOT EXISTS(SELECT 1 FROM scene_portrait_overrides o WHERE o.campaign=p.campaign AND o.trainer=p.trainer)`)
+    .bind(JSON.stringify([...new Set(subjects.values())]),member.campaignId,member.campaignId).all<Portrait>();
   const bySubject=new Map(entries.results.map(row=>[row.trainer,row]));
   return new Map([...subjects].flatMap(([key,id])=>{
     const row=bySubject.get(id);
@@ -50,26 +53,23 @@ async function portraits(db:D1Database,member:Member,scene:SceneContext|null,
   }));
 }
 
-async function servePortrait(bucket:R2Bucket,asset:Portrait|undefined){
-  if(!asset)fail(404,'MEDIA_NOT_AVAILABLE');
-  const object=await bucket.get(asset.object_key);
-  if(!object)fail(404,'MEDIA_NOT_AVAILABLE');
-  return new Response(object.body,{headers:{'content-type':asset.mime,'cache-control':'private, no-store',
-    'x-content-type-options':'nosniff'}});
+function portraitPath(prefix:string,key:string,asset:Portrait|undefined){
+  return asset?prefix+key+(asset.asset===null?'':'/'+asset.asset):undefined;
 }
-
 function withPortraits(markers:ReturnType<typeof scenePresences>,assets:Map<string,Portrait>,prefix:string){
-  return markers.map(marker=>assets.has(marker.publicKey)?{...marker,avatarUrl:prefix+marker.publicKey}:marker);
+  return markers.map(marker=>assets.has(marker.publicKey)?{...marker,avatarUrl:portraitPath(prefix,marker.publicKey,assets.get(marker.publicKey))}:marker);
 }
 
-export async function physicalPortrait(db:D1Database,bucket:R2Bucket,member:Member,key:string){
+export async function physicalPortrait(db:D1Database,bucket:R2Bucket,member:Member,key:string,version?:string){
   if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
   const map=await currentPlayerMap(db,member);
   const plan=map?scenePlan(map):null;
   if(!map||!plan)fail(404,'MEDIA_NOT_AVAILABLE');
   const markers=key==='self'?[]:scenePresences(member,map,map,plan);
   const assets=await portraits(db,member,map,markers,key==='self'&&centerOf(map,plan).x!==null);
-  return servePortrait(bucket,assets.get(key));
+  const asset=assets.get(key);
+  if(version&&String(asset?.asset)!==version)fail(404,'MEDIA_NOT_AVAILABLE');
+  return servePortrait(bucket,asset);
 }
 
 export async function playerLocation(db:D1Database,member:Member,request:Request){
@@ -141,7 +141,7 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   const markers=context?scenePresences(member,context,visible,plan):[];
   const assets=await portraits(db,member,context,markers,point.x!==null);
   const presences=withPortraits(markers,assets,physicalPortraitPath);
-  const selfAvatarUrl=assets.has('self')?physicalPortraitPath+'self':undefined;
+  const selfAvatarUrl=portraitPath(physicalPortraitPath,'self',assets.get('self'));
   return {
     version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,loot,selfAvatarUrl,dexLevel,dexMed,!!suspended])),
     current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
@@ -935,7 +935,7 @@ async function renderPlayerMap(bucket:R2Bucket,map:SceneMapRow,plan:ReturnType<t
   return new Response(body,{headers:{'content-type':'image/png','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 }
 
-export async function broadcastProjection(db:D1Database,bucket:R2Bucket,member:Member,image?:string,avatar?:string){
+export async function broadcastProjection(db:D1Database,bucket:R2Bucket,member:Member,image?:string,avatar?:string,avatarVersion?:string){
   if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
   const status=await broadcastStatus(db,member.campaignId);
   if(!status.active){if(image||avatar)fail(404,'MAP_NOT_AVAILABLE');return {scene:null};}
@@ -955,7 +955,11 @@ export async function broadcastProjection(db:D1Database,bucket:R2Bucket,member:M
   }
   const markers=map&&plan?scenePresences(member,map,map,plan,true):[];
   const assets=await portraits(db,member,map,markers);
-  if(avatar)return servePortrait(bucket,assets.get(avatar));
+  if(avatar){
+    const asset=assets.get(avatar);
+    if(avatarVersion&&String(asset?.asset)!==avatarVersion)fail(404,'MEDIA_NOT_AVAILABLE');
+    return servePortrait(bucket,asset);
+  }
   const presences=withPortraits(markers,assets,livePortraitPath);
   const meaningful=!!plan&&(plan.full||plan.areas.some(area=>area.visible));
   const pois=map&&plan?scenePois(member,map,map).filter(poi=>poi.x!==null||meaningful)

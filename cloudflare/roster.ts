@@ -1,3 +1,4 @@
+import {personalPortraitUrl} from './portrait-media.ts';
 import {projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {defenseModeJoin,isDefensiveTrait,projectDefense,type DefensiveTraits} from './defensive-traits.ts';
 import {config,type Module} from './devices.ts';
@@ -108,7 +109,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   const obj=await env.MEDIA.get(key.object_key);
   if(!obj)fail(503,'RESOURCE_MISSING');
   const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
-  const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance]=await Promise.all([
+  const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance,portrait]=await Promise.all([
     bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
     env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
     env.DB.prepare(`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
@@ -128,11 +129,14 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
          SELECT 1 FROM holders h WHERE h.campaign=p.campaign AND h.trainer=? AND h.pokemon=p.subject)))`)
       .bind(m.campaignId,id,id).all<{kind:string;subject:number;profile:string}>(),
     env.DB.prepare('SELECT pokedollars FROM trainer_balances WHERE campaign=? AND trainer=?')
-      .bind(m.campaignId,id).first<number>('pokedollars')
+      .bind(m.campaignId,id).first<number>('pokedollars'),
+    env.DB.prepare('SELECT asset FROM scene_portrait_overrides WHERE campaign=? AND trainer=?')
+      .bind(m.campaignId,id).first<{asset:number|null}>()
   ]);
   Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
   if(balance!==null)trainer.trainerStatus.pokedollars=balance;
+  if(portrait)trainer.trainerStatus.imageUrl=portrait.asset===null?null:personalPortraitUrl(portrait.asset);
   trainer.pokelarConfig=config(state.modules);
   trainer.members=await members(env.DB,m,id,state,inventory);
   if(clock){

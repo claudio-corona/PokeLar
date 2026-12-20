@@ -1,3 +1,4 @@
+import {changePersonalPortrait,personalPortrait} from './portrait-media.ts';
 import {broadcastStatus,masterBroadcast} from './silph-live.ts';
 import {room,sceneChanged} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
@@ -57,14 +58,28 @@ locationsRouter.get('/locations/silph-live/image/:version',async (c,next)=>{
 
 
 const portraitToken=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-locationsRouter.get('/locations/me/avatar/:key',async(c,next)=>{
+locationsRouter.get('/locations/me/avatar/:key/:version?',async(c,next)=>{
   const key=c.req.param('key');
   if(key!=='self'&&!portraitToken.test(key))return next();
-  return physicalPortrait(c.env.DB,c.env.MEDIA,c.get('member'),key);
+  return physicalPortrait(c.env.DB,c.env.MEDIA,c.get('member'),key,c.req.param('version'));
 });
-locationsRouter.get('/locations/silph-live/avatar/:key',async(c,next)=>{
+locationsRouter.get('/locations/silph-live/avatar/:key/:version?',async(c,next)=>{
   const key=c.req.param('key');
   if(!portraitToken.test(key))return next();
-  const result=await broadcastProjection(c.env.DB,c.env.MEDIA,c.get('member'),undefined,key);
+  const result=await broadcastProjection(c.env.DB,c.env.MEDIA,c.get('member'),undefined,key,c.req.param('version'));
   return result instanceof Response?result:ok(result);
+});
+
+
+for(const path of ['/player/avatar-upload','/player/avatar']){
+  locationsRouter.all(path,async c=>{
+    const member=c.get('member');
+    return ok(await changePersonalPortrait(c.env,member,c.get('session').account.id,c.req.raw,
+      sceneChanged(c.env,c.executionCtx,member.campaignId),path==='/player/avatar'),path==='/player/avatar'?200:201);
+  });
+}
+locationsRouter.get('/media/portrait/:id',async(c,next)=>{
+  const raw=c.req.param('id');
+  if(!/^[1-9]\d{0,14}$/.test(raw))return next();
+  return personalPortrait(c.env,c.get('member'),Number(raw));
 });
