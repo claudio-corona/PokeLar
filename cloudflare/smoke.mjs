@@ -762,6 +762,31 @@ assert.equal(cash(),7);
 const trades=(await (await distribution({action:'inspect'})).json()).history.slice(0,2);
 assert.deepEqual(trades.map(row=>row.event.moneyDelta),[3,-6]);
 
+const newPending=(await (await playerStation({...withdraw,requestKey:crypto.randomUUID()})).json());
+assert.equal(newPending.status,'pending');
+sql.prepare("INSERT INTO scene_loot_catalog (item,name,category) VALUES (92,'Ricambio alternativo','Componenti')").run();
+assert.equal((await distribution({action:'add_row',itemId:92,stock:null,buyPrice:1,sellPrice:null,delivery:'bag'})).status,200);
+const beforeCopy=await (await distribution({action:'inspect'})).json();
+const clone=(await (await newEntity({action:'instance_duplicate',id:station,expectedRevision:1,name:'Copia emporio'})).json()).id;
+assert.ok(clone>0);
+const copied=await (await call('1','admin/distribution','POST',{action:'inspect',stationId:clone})).json();
+const stockValues=rows=>rows.map(row=>[row.item_id,row.stock_qty,row.available,row.buy_price,row.sell_price,row.delivery]);
+assert.deepEqual(stockValues(copied.rows),stockValues(beforeCopy.rows));
+assert.ok(copied.rows.every(row=>!beforeCopy.rows.some(old=>old.id===row.id)&&row.revision===0));
+assert.equal(copied.station.operations_json,beforeCopy.station.operations_json);
+assert.equal(copied.history.length,0);
+assert.equal(sql.prepare("SELECT count(*) n FROM scene_entity_operations WHERE entity_id=?").get(clone).n,0);
+assert.equal(sql.prepare("SELECT record->>'$.poi_id' poi FROM scene_entity_instances WHERE entity=?").get(clone).poi,null);
+
+sql.prepare("UPDATE scene_distribution_stations SET legacy_source='mensa' WHERE entity_id=?").run(clone);
+assert.equal((await newEntity({action:'instance_duplicate',id:clone,expectedRevision:0})).status,409);
+assert.equal((await newEntity({action:'instance_delete',id:clone,expectedRevision:0})).status,409);
+assert.equal((await newEntity({action:'instance_delete',id:station,expectedRevision:1})).status,200);
+assert.equal(sql.prepare("SELECT count(*) n FROM scene_distribution_stock WHERE entity_id=?").get(station).n,0);
+assert.equal(sql.prepare("SELECT count(*) n FROM scene_distribution_stations WHERE entity_id=?").get(station).n,0);
+assert.equal(sql.prepare("SELECT count(*) n FROM scene_distribution_history WHERE entity_id=?").get(station).n,beforeCopy.history.length);
+assert.equal((await (await playerStation({action:'receipt',requestKey:newPending.requestKey})).json()).status,'cancelled');
+
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

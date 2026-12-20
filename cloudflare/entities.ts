@@ -98,22 +98,43 @@ export function nextState(category:Entity['category'],base:States,patch:unknown)
   return {...base,...patch};
 }
 
+const ordinaryDistribution=`NOT EXISTS(SELECT 1 FROM scene_distribution_stations
+  WHERE campaign=? AND entity_id=? AND legacy_source IS NOT NULL)
+  AND NOT EXISTS(SELECT 1 FROM scene_distribution_stock
+  WHERE campaign=? AND entity_id=? AND legacy_source IS NOT NULL)`;
+
 async function duplicateInstance(db:D1Database,actor:[string,string,string],source:Entity,record:string,body:Record<string,unknown>){
-  if(source.category==='distribution')fail(501,'DISTRIBUTION_DUPLICATION_NOT_MIGRATED');
   const [campaign,account]=actor,id=newId(),poi=body.poiId??null;
   if(poi!==null&&!isId(poi))fail(400,'INVALID_ENTITY_POI');
   const name=body.name??source.config.name;
   if(typeof name!=='string'||!name.trim()||name.length>160)fail(400,'INVALID_ENTITY_TEXT');
   const copy={id,model_id:source.model_id,category:source.category,poi_id:poi,revision:0,
     config:{...source.config,name:name.trim(),masterNotes:''},initialState:source.initialState,state:source.initialState};
-  const [added]=await db.batch([
+  const distribution=source.category==='distribution';
+  const distributionArgs=distribution?[campaign,source.id,campaign,source.id]:[];
+  const writes=[
     db.prepare(`INSERT INTO scene_entity_instances SELECT ?,?,? WHERE ${masterGuard} AND ${freePoi}
-      AND EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND entity=? AND record=?)`)
-      .bind(campaign,id,JSON.stringify(copy),...actor,poi,campaign,poi,campaign,poi,id,campaign,source.id,record),
+      AND EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND entity=? AND record=?)
+      ${distribution?'AND '+ordinaryDistribution:''}`)
+      .bind(campaign,id,JSON.stringify(copy),...actor,poi,campaign,poi,campaign,poi,id,campaign,source.id,record,...distributionArgs),
     db.prepare("INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1")
       .bind(campaign,account,'entity.instance_duplicate/'+id)
-  ]);
-  if(!added.meta.changes)conflict();
+  ];
+  if(distribution)writes.push(
+    db.prepare(`INSERT INTO scene_distribution_stations(campaign,entity_id,operations_json,accept_unlisted)
+      SELECT campaign,?,operations_json,accept_unlisted FROM scene_distribution_stations
+      WHERE campaign=? AND entity_id=? AND changes()=1`).bind(id,campaign,source.id),
+    db.prepare(`INSERT INTO scene_distribution_stock(id,campaign,entity_id,item_id,stock_qty,available,buy_price,sell_price,delivery)
+      SELECT max(coalesce((SELECT max(id) FROM scene_distribution_stock WHERE campaign=?),0),4294967296)
+        + row_number() OVER (ORDER BY id),campaign,?,item_id,stock_qty,available,buy_price,sell_price,delivery
+      FROM scene_distribution_stock WHERE campaign=? AND entity_id=? AND changes()=1`).bind(campaign,id,campaign,source.id)
+  );
+  const [added]=await db.batch(writes);
+  if(!added.meta.changes){
+    if(distribution&&!await db.prepare(`SELECT 1 WHERE ${ordinaryDistribution}`).bind(...distributionArgs).first())
+      fail(409,'LEGACY_DISTRIBUTION_READ_ONLY','Completa prima la riconciliazione della distribuzione.');
+    conflict();
+  }
   return {id};
 }
 
@@ -134,7 +155,8 @@ async function deleteEntity(db:D1Database,actor:[string,string,string],entity:En
       AND EXISTS(SELECT 1 FROM scene_entity_models WHERE campaign=? AND entity=? AND record->>'$.category'=?)`)
       .bind(replacement,campaign,id,...actor,campaign,id,record,campaign,replacement,entity.category));
   }
-  if(!model&&entity.category==='distribution')fail(501,'DISTRIBUTION_DELETION_NOT_MIGRATED');
+  const distribution=!model&&entity.category==='distribution';
+  const distributionArgs=distribution?[campaign,id,campaign,id]:[];
   const slots=Object.entries(entity.installed??{});
   if(!model&&slots.length){
     const trainer=body.recipientTrainerId;
@@ -157,12 +179,17 @@ async function deleteEntity(db:D1Database,actor:[string,string,string],entity:En
   const removedIndex=statements.length;
   statements.push(db.prepare(`DELETE FROM ${table} WHERE campaign=? AND entity=? AND record=? AND ${masterGuard}
     ${recipient?'AND changes()=1':''}
-    ${model?`AND NOT EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND CAST(record->>'$.model_id' AS INTEGER)=?)`:''}`)
-    .bind(campaign,id,record,...actor,...(model?[campaign,id]:[])));
+    ${model?`AND NOT EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND CAST(record->>'$.model_id' AS INTEGER)=?)`:''}
+    ${distribution?'AND '+ordinaryDistribution:''}`)
+    .bind(campaign,id,record,...actor,...(model?[campaign,id]:[]),...distributionArgs));
   statements.push(db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
     .bind(campaign,account,'entity.'+body.action+'/'+id));
   const result=await db.batch(statements);
-  if(!result[removedIndex].meta.changes)fail(409,'ENTITY_DELETE_CONFLICT','Entità modificata, modello ancora in uso o destinatario non disponibile.');
+  if(!result[removedIndex].meta.changes){
+    if(distribution&&!await db.prepare(`SELECT 1 WHERE ${ordinaryDistribution}`).bind(...distributionArgs).first())
+      fail(409,'LEGACY_DISTRIBUTION_READ_ONLY','Completa prima la riconciliazione della distribuzione.');
+    fail(409,'ENTITY_DELETE_CONFLICT','Entità modificata, modello ancora in uso o destinatario non disponibile.');
+  }
   if(!model){
     const affected=await db.prepare(`SELECT DISTINCT trainer_id FROM scene_entity_operations
       WHERE campaign=? AND entity_id=? AND status='cancelled' AND inventory_id IS NOT NULL`)
