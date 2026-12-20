@@ -29,7 +29,7 @@ function useLiveRead<T>(client:BoundCampaignClient|undefined,path:string,enabled
     setFailed(false);
     setSnapshot(old=>old?.client===client?sameScene(old,{client,value}):{client,value});
    },()=>{setFailed(true);setSnapshot(null);});
-  },3000);
+  },3000,0,'scene');
   return()=>{sync.dispose();stop();};
  },[client,path,sync,enabled]);
  return {

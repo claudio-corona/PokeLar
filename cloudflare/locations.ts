@@ -1,3 +1,4 @@
+import {broadcastStatus,type Broadcast} from './silph-live.ts';
 import {availableLootRow,masterLoot,playerLoot,visibleLoot} from './location-loot.ts';
 import {maskAllows,redactMapPng,type MaskArea} from './map-mask.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
@@ -180,8 +181,9 @@ const roomAllowed=(directory:string,acl:string)=>`
   AND coalesce(${acl}.allowed,CAST(json_extract(${directory}.master_view,'$.is_secret') AS INTEGER)=0
     AND CAST(json_extract(${directory}.master_view,'$.discovery_blocked') AS INTEGER)=0)=1`;
 
-async function playerMaps(db:D1Database,member:Member,history=false){
+async function playerMaps(db:D1Database,member:Member,history=false,broadcast?:Broadcast){
   if(member.role!=='trainer'||!member.trainerId)return [];
+  const areaAllowed=broadcast?`(${roomAllowed('room','ra')} OR room.location=p.location AND ra.allowed IS NOT 0)`:roomAllowed('room','ra');
   const {results}=await db.prepare(`WITH viewer AS (
     SELECT ? campaign,CAST(? AS INTEGER) trainer
   ), physical AS (
@@ -191,7 +193,9 @@ async function playerMaps(db:D1Database,member:Member,history=false){
     JOIN json_each(s.data,'$.positions') pos ON CAST(pos.value->>'$.trainer_id' AS INTEGER)=p.trainer
       AND CAST(pos.value->>'$.location_id' AS INTEGER)=p.location AND CAST(pos.value->>'$.revision' AS INTEGER)=p.revision
   ), candidates AS (
-    SELECT * FROM physical
+    ${broadcast?`SELECT v.campaign,v.trainer,b.location,b.revision,1 current,b.map,NULL x,NULL y
+    FROM viewer v JOIN scene_broadcasts b USING(campaign)
+    WHERE b.location=? AND b.map=? AND b.revision=?`:'SELECT * FROM physical'}
     ${history?`UNION ALL
     SELECT v.campaign,v.trainer,m.location,0,0,m.map,NULL,NULL
     FROM viewer v JOIN scene_master_state s USING(campaign)
@@ -204,7 +208,7 @@ async function playerMaps(db:D1Database,member:Member,history=false){
   SELECT m.map id,m.data->>'$.name' name,CAST(m.data->>'$.width_px' AS INTEGER) width,
     CAST(m.data->>'$.height_px' AS INTEGER) height,media.object_key,p.revision,p.location,p.current,p.x,p.y,
     CASE WHEN p.current=1 THEN s.data END AS snapshot,
-    CASE WHEN m.data->>'$.initial_visibility'='full' AND NOT EXISTS(
+    CASE WHEN m.data->>'$.initial_visibility'='full' ${broadcast?'AND m.location=p.location':''} AND NOT EXISTS(
       SELECT 1 FROM json_each(s.data,'$.areas') g
       WHERE CAST(g.value->>'$.map_id' AS INTEGER)=m.map AND NOT EXISTS(
         SELECT 1 FROM location_directory room
@@ -212,10 +216,12 @@ async function playerMaps(db:D1Database,member:Member,history=false){
         LEFT JOIN json_each(s.data,'$.visibility') va ON CAST(va.value->>'$.viewer_trainer_id' AS INTEGER)=p.trainer
           AND CAST(va.value->>'$.area_id' AS INTEGER)=CAST(g.value->>'$.id' AS INTEGER)
         WHERE room.campaign=p.campaign AND room.location=CAST(g.value->>'$.location_id' AS INTEGER)
-          AND ${roomAllowed('room','ra')}
+          AND ${areaAllowed}
           AND coalesce(CAST(va.value->>'$.discovery_blocked_override' AS INTEGER),CAST(g.value->>'$.discovery_blocked' AS INTEGER))=0
           AND coalesce(va.value->>'$.visibility'='identified',CAST(g.value->>'$.default_visible' AS INTEGER)=1)=1))
-      THEN 1 ELSE 0 END rendered_for_scene,m.data->>'$.initial_visibility' coverage,
+      THEN 1 ELSE 0 END rendered_for_scene,
+    ${broadcast?`CASE WHEN m.location=p.location THEN m.data->>'$.initial_visibility' ELSE 'partial' END`:
+      `m.data->>'$.initial_visibility'`} coverage,
     (SELECT json_group_array(json_object(
       'polygon',g.value->>'$.polygon_json',
       'visible',CASE WHEN EXISTS(
@@ -224,7 +230,7 @@ async function playerMaps(db:D1Database,member:Member,history=false){
         LEFT JOIN json_each(s.data,'$.visibility') va ON CAST(va.value->>'$.viewer_trainer_id' AS INTEGER)=p.trainer
           AND CAST(va.value->>'$.area_id' AS INTEGER)=CAST(g.value->>'$.id' AS INTEGER)
         WHERE room.campaign=p.campaign AND room.location=CAST(g.value->>'$.location_id' AS INTEGER)
-          AND ${roomAllowed('room','ra')}
+          AND ${areaAllowed}
           AND coalesce(CAST(va.value->>'$.discovery_blocked_override' AS INTEGER),CAST(g.value->>'$.discovery_blocked' AS INTEGER))=0
           AND coalesce(va.value->>'$.visibility'='identified',CAST(g.value->>'$.default_visible' AS INTEGER)=1)=1)
         THEN 1 ELSE 0 END))
@@ -232,15 +238,15 @@ async function playerMaps(db:D1Database,member:Member,history=false){
   FROM candidates p JOIN location_directory d USING(campaign,location)
   LEFT JOIN scene_location_acl a USING(campaign,trainer,location)
   JOIN scene_master_state s USING(campaign)
-  JOIN scene_maps m ON m.campaign=p.campaign AND m.location=p.location AND m.map=p.map
+  JOIN scene_maps m ON m.campaign=p.campaign AND m.map=p.map ${broadcast?'':'AND m.location=p.location'}
   JOIN scene_player_maps media ON media.campaign=m.campaign AND media.map=m.map
   LEFT JOIN json_each(s.data,'$.visibility') vis ON CAST(vis.value->>'$.viewer_trainer_id' AS INTEGER)=p.trainer
     AND CAST(vis.value->>'$.map_id' AS INTEGER)=m.map
-  WHERE ${roomAllowed('d','a')}
-    AND coalesce(vis.value->>'$.visibility'='identified',CAST(m.data->>'$.default_visible' AS INTEGER)=1)=1
+  WHERE ${broadcast?`coalesce(vis.value->>'$.visibility','identified')='identified'`:
+    `${roomAllowed('d','a')} AND coalesce(vis.value->>'$.visibility'='identified',CAST(m.data->>'$.default_visible' AS INTEGER)=1)=1`}
     AND CAST(m.data->>'$.width_px' AS INTEGER)>0 AND CAST(m.data->>'$.height_px' AS INTEGER)>0
     ORDER BY p.current DESC,CAST(m.data->>'$.sort_order' AS INTEGER),m.map`)
-    .bind(member.campaignId,member.trainerId).all<SceneMapRow>();
+    .bind(member.campaignId,member.trainerId,...(broadcast?[broadcast.locationId,broadcast.mapId,Number(broadcast.revision)]:[])).all<SceneMapRow>();
   return results;
 }
 
@@ -299,7 +305,7 @@ function scenePois(member:Member,context:SceneContext,map:SceneMapRow|null){
   });
 }
 
-function scenePresences(member:Member,context:SceneContext,map:SceneMapRow|null,plan:ReturnType<typeof scenePlan>){
+function scenePresences(member:Member,context:SceneContext,map:SceneMapRow|null,plan:ReturnType<typeof scenePlan>,observer=false){
   if(!context.snapshot)return [];
   const state=JSON.parse(context.snapshot) as MovementState;
   const labels={person:'Persona sconosciuta',pokemon:'Pokémon sconosciuto',presence:'Presenza sconosciuta'};
@@ -311,12 +317,13 @@ function scenePresences(member:Member,context:SceneContext,map:SceneMapRow|null,
   type Marker={publicKey:string;x:number|null;y:number|null;label:string}&(
     {visibility:'unknown';anonymousKind:keyof typeof labels}|{visibility:'identified';subjectKind:'pg'|'png'|'pokemon'});
   return state.positions.flatMap<Marker>(position=>{
-    if(Number(position.location_id)!==context.location||String(position.trainer_id)===member.trainerId||
+    if(Number(position.location_id)!==context.location||(!observer&&String(position.trainer_id)===member.trainerId)||
       position.pokemon_mode==='ball'||(position.map_id==null?null:Number(position.map_id))!==(map?.id??null))return [];
     const key=position.public_key;
     if(!key||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key))return [];
     const x=position.x==null?null:Number(position.x),y=position.y==null?null:Number(position.y);
     if((x!==null||y!==null)&&(x===null||y===null||!map||!plan||!maskAllows({x,y},map.width,map.height,plan.full,plan.areas)))return [];
+    if(observer&&(x===null||y===null))return [];
     const acl=overrides.get(Number(position.id));
     const visibility=acl?.visibility??position.default_visibility;
     if(visibility!=='unknown'&&visibility!=='identified')return [];
@@ -858,6 +865,10 @@ export async function playerMapRoute(db:D1Database,bucket:R2Bucket,member:Member
   const version=await mapVersion(member,map,fullModuleView?'MAP-current':history?'MAP-history':'scene');
   if(history&&path===prefix)return Response.json({ok:true,map:{...publicMap(map),current:!!map.current,imageUrl:'/api'+prefix+'/image/'+version}});
   if(path!==prefix+'/image/'+version)fail(404,'MAP_NOT_AVAILABLE');
+  return renderPlayerMap(bucket,map,plan);
+}
+
+async function renderPlayerMap(bucket:R2Bucket,map:SceneMapRow,plan:ReturnType<typeof scenePlan>){
   const object=await bucket.get(map.object_key);
   if(!object)fail(404,'MAP_NOT_AVAILABLE');
   let body:BodyInit|null=object.body;
@@ -866,4 +877,32 @@ export async function playerMapRoute(db:D1Database,bucket:R2Bucket,member:Member
     catch{fail(404,'MAP_NOT_AVAILABLE');}
   }
   return new Response(body,{headers:{'content-type':'image/png','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+}
+
+export async function broadcastProjection(db:D1Database,bucket:R2Bucket,member:Member,image?:string){
+  if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
+  const status=await broadcastStatus(db,member.campaignId);
+  if(!status.active){if(image)fail(404,'MAP_NOT_AVAILABLE');return {scene:null};}
+  const [maps,physical]=await Promise.all([
+    playerMaps(db,member,false,status),
+    db.prepare(`SELECT coalesce(nullif(d.master_view->>'$.public_name',''),d.master_view->>'$.name') name
+      FROM scene_positions p JOIN location_directory d USING(campaign,location)
+      LEFT JOIN scene_location_acl a USING(campaign,trainer,location)
+      WHERE p.campaign=? AND p.trainer=? AND ${roomAllowed('d','a')}`)
+      .bind(member.campaignId,member.trainerId).first<string>('name')
+  ]);
+  const map=maps[0]??null,plan=map?scenePlan(map):null;
+  const version=map&&plan?await mapVersion(member,map,'silph-live/'+status.revision):null;
+  if(image){
+    if(!map||!plan||image!==version)fail(404,'MAP_NOT_AVAILABLE');
+    return renderPlayerMap(bucket,map,plan);
+  }
+  const presences=map&&plan?scenePresences(member,map,map,plan,true):[];
+  const meaningful=!!plan&&(plan.full||plan.areas.some(area=>area.visible));
+  const pois=map&&plan?scenePois(member,map,map).filter(poi=>poi.x!==null||meaningful)
+    .map(({entity,...poi})=>({...poi,...(entity?{entity:{id:entity.id,category:entity.category,stateLabel:entity.stateLabel}}:{})})):[];
+  const scene={current:null,movementMode:'locked',location:{id:status.locationId,name:status.locationName},
+    physicalLocation:physical,map:map&&version?{...publicMap(map),imageUrl:'/api/locations/silph-live/image/'+version,
+      obscured:!map.rendered_for_scene}:null,presences,pois,links:[],squad:[],requests:[],loot:[]};
+  return {scene:{...scene,version:await hash(JSON.stringify(scene))}};
 }

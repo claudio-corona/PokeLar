@@ -26,9 +26,10 @@ export function connectCampaign(ticket:()=>Promise<{ticket:string}>) {
         refreshChannel('audio');
         refreshChannel('archive');
         refreshChannel('inventory');
+        refreshChannel('scene');
         timer=window.setTimeout(()=>ws.close(),540000);
       };
-      ws.onmessage=e=>{if(!stopped && ['com','audio','archive','inventory'].includes(e.data))refreshChannel(e.data);};
+      ws.onmessage=e=>{if(!stopped && ['com','audio','archive','inventory','scene'].includes(e.data))refreshChannel(e.data);};
       ws.onclose=()=>{if(!stopped){window.clearTimeout(timer);later();}};
     }catch{if(!stopped)later();}
   }

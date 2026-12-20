@@ -9,11 +9,12 @@ export class CampaignRoom {
       const targets=await req.json<string[]>();
       const path=new URL(req.url).pathname;
       const audio=path==='/audio';
-      const sockets=audio?this.state.getWebSockets():[...new Set(targets)].flatMap(tag=>this.state.getWebSockets(tag));
+      const scene=path==='/scene';
+      const sockets=audio||scene?this.state.getWebSockets():[...new Set(targets)].flatMap(tag=>this.state.getWebSockets(tag));
       for(const ws of sockets){
         try {
           if(ws.deserializeAttachment().expires<=Date.now())ws.close(1000);
-          else ws.send(audio?'audio':path==='/archive'?'archive':path==='/inventory'?'inventory':'com');
+          else ws.send(audio?'audio':scene?'scene':path==='/archive'?'archive':path==='/inventory'?'inventory':'com');
         } catch { ws.close(1011); }
       }
       return new Response(null,{status:204});

@@ -1,8 +1,9 @@
+import {broadcastStatus,masterBroadcast} from './silph-live.ts';
 import {room} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
 import {Hono} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
-import {locationDirectory,masterScene,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
+import {broadcastProjection,locationDirectory,masterScene,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
 
 export const locationsRouter=new Hono<ApiEnv>();
 for(const path of ['/locations/published','/admin/locations']){
@@ -35,3 +36,21 @@ for(const route of ['/locations/me/image/:version','/locations/map-history','/lo
     return playerMapRoute(c.env.DB,c.env.MEDIA,c.get('member'),path,c.req.raw);
   });
 }
+
+
+locationsRouter.all('/admin/location-live/broadcast',async c=>{
+  const member=c.get('member');
+  return ok(await masterBroadcast(c.env.DB,member,c.get('session').account.id,c.req.raw,()=>{
+    c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/scene',{
+      method:'POST',body:'[]'
+    }).then(()=>{}));
+  }));
+});
+locationsRouter.get('/locations/silph-live/status',async c=>ok(await broadcastStatus(c.env.DB,c.get('member').campaignId)));
+locationsRouter.get('/locations/silph-live',async c=>ok(await broadcastProjection(c.env.DB,c.env.MEDIA,c.get('member'))));
+locationsRouter.get('/locations/silph-live/image/:version',async (c,next)=>{
+  const version=c.req.param('version');
+  if(!/^[a-f0-9]{64}$/.test(version))return next();
+  const result=await broadcastProjection(c.env.DB,c.env.MEDIA,c.get('member'),version);
+  return result instanceof Response?result:ok(result);
+});
