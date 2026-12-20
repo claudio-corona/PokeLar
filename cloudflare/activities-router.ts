@@ -1,3 +1,4 @@
+import {saveCraftingRecipe,saveCraftingStation} from './crafting-editor.ts';
 import {masterCraftingRecipes,playerCraftingCatalogue} from './crafting-catalogue.ts';
 import {foragingCooperation,foragingInviteHistory,inviteForaging,updateForagingInvite} from './foraging-invites.ts';
 import {activityHistory} from './activity-history.ts';
@@ -61,6 +62,8 @@ for(const master of [false,true]){
 activitiesRouter.get('/activities/cf/receipt/:key',async c=>ok(await foragingReceipt(
   c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('key'))));
 activitiesRouter.get('/admin/activities/cf/recipes',async c=>ok(await masterCraftingRecipes(c.env.DB,c.get('member'))));
+activitiesRouter.put('/admin/activities/cf/recipes',async c=>ok(await saveCraftingRecipe(c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
+activitiesRouter.put('/admin/activities/cf/station',async c=>ok(await saveCraftingStation(c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
 activitiesRouter.get('/admin/activities/cf',async c=>ok(await masterForaging(c.env.DB,c.get('member'))));
 activitiesRouter.put('/admin/activities/cf/resources',async c=>ok(await saveForaging(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
 activitiesRouter.put('/admin/activities/cf/materials',async c=>ok(await provisionForagingMaterials(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));

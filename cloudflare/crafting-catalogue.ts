@@ -15,7 +15,7 @@ export type Recipe={
   roll_policy:{mode:string};is_recycling:boolean;master_review_required?:boolean;module_id:string|null;
   _recipeRefs?:Reference[];
 };
-type ItemModel={item:number;slug:string;name:string;category:string|null;description:string;imageUrl:string|null;inventory:string|null};
+export type ItemModel={item:number;slug:string;name:string;category:string|null;description:string;imageUrl:string|null;inventory:string|null};
 type StationRow={entity_id:number;specialization:string;station_level:number;capabilities_json:string;enabled:number;revision:number;
   poi_id:number|null;entity_revision:number;category:string;integrity:string|null;power:string|null};
 export const craftingSpecializations=stationSeed.specializations;
@@ -32,20 +32,24 @@ export async function craftingRecipes(db:D1Database,campaign:string){
   return [...recipes.values()];
 }
 
-const modelSQL=`SELECT r.item,r.slug,i.name,i.category,r.description,r.image_url imageUrl,i.inventory
+export const craftingModelSQL=`SELECT r.item,r.slug,i.name,i.category,r.description,r.image_url imageUrl,i.inventory
   FROM crafting_item_refs r JOIN scene_loot_catalog i USING(item)
   UNION ALL
   SELECT a.item,a.slug,i.name,i.category,'',NULL,i.inventory
   FROM activity_material_candidates a JOIN scene_loot_catalog i USING(item)
   WHERE NOT EXISTS(SELECT 1 FROM crafting_item_refs r WHERE r.item=a.item)`;
 
+export function editableCraftingFormula(recipe:Recipe){
+  return !recipe.is_recycling&&!recipe.master_review_required&&recipe.category!=='Poké Ball'&&
+    recipe.roll_policy.mode==='required'&&!recipe.ingredients.some(group=>group.group!==undefined);
+}
+
 export async function masterCraftingRecipes(db:D1Database,member:Member){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   const [recipes,models]=await Promise.all([craftingRecipes(db,member.campaignId),
-    db.prepare(modelSQL+' ORDER BY name,item').all<ItemModel>()]);
-  return {editable:false,recipes:recipes.map(({_recipeRefs,...recipe})=>({...recipe,
-    formula_editable:!recipe.is_recycling&&!recipe.master_review_required&&recipe.category!=='Poké Ball'&&
-      recipe.roll_policy.mode==='required'&&!recipe.ingredients.some(group=>group.group!==undefined)})),
+    db.prepare(craftingModelSQL+' ORDER BY name,item').all<ItemModel>()]);
+  return {editable:member.status==='active',recipes:recipes.map(({_recipeRefs,...recipe})=>({...recipe,
+    formula_editable:editableCraftingFormula(recipe)})),
     items:models.results.map(({slug,name,category,description,imageUrl})=>({slug,name,category,description,imageUrl})),
     specializations:craftingSpecializations};
 }
@@ -91,7 +95,7 @@ export async function playerCraftingCatalogue(db:D1Database,member:Member,locati
   });
   const specializations=craftingSpecializations.filter(spec=>spec.portable_level_1_item);
   for(const spec of specializations)needed.add(spec.portable_level_1_item!);
-  const models=await db.prepare(`SELECT model.*,a.item bound_item FROM (${modelSQL}) model
+  const models=await db.prepare(`SELECT model.*,a.item bound_item FROM (${craftingModelSQL}) model
     LEFT JOIN activity_materials a ON a.campaign=? AND a.slug=model.slug
     WHERE model.slug IN (SELECT value FROM json_each(?))`)
     .bind(campaign,JSON.stringify([...needed])).all<ItemModel&{bound_item:number|null}>();

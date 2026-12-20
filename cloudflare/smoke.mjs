@@ -1179,7 +1179,7 @@ const provisioned=await (await publishMaterials([proposal.slug])).json();
 assert.ok(provisioned.bindings?.[proposal.slug]);
 assert.deepEqual((await (await publishMaterials([proposal.slug])).json()).bindings,provisioned.bindings);
 const masterRecipes=await (await call('1','admin/activities/cf/recipes')).json();
-assert.equal(masterRecipes.editable,false);
+assert.equal(masterRecipes.editable,true);
 assert.ok(masterRecipes.recipes.length>20);
 assert.equal((await call('3','admin/activities/cf/recipes')).status,403);
 const baseRecipe=masterRecipes.recipes.find(recipe=>recipe.visibility==='normal');
@@ -1193,6 +1193,32 @@ assert.ok(playerRecipes.craftingPresentation.recipes[baseRecipe.recipe_id]);
 assert.ok(!playerRecipes.recipes.some(recipe=>recipe.id===hiddenRecipe.recipe_id));
 assert.ok(!playerRecipes.craftingPresentation.recipes[hiddenRecipe.recipe_id]);
 assert.ok(!JSON.stringify(playerRecipes).includes('Note Master'));
+const recipeInput={recipeId:baseRecipe.recipe_id,expectedRevision:'2',name:'Ricetta dalla Regia',notes:'',
+  timeUT:2,visibility:'normal',stationLevel:baseRecipe.station.min_level,formula:null};
+assert.equal((await call('3','admin/activities/cf/recipes','PUT',recipeInput)).status,403);
+assert.equal((await call('1','admin/activities/cf/recipes','PUT',recipeInput)).status,200);
+assert.equal((await call('1','admin/activities/cf/recipes','PUT',recipeInput)).status,409);
+for(const [id,slug,name] of [[9080,'materiale-prova-ricetta','Materiale prova'],[9081,'risultato-prova-ricetta','Risultato prova']]){
+  sql.prepare("INSERT INTO scene_loot_catalog VALUES (?,?, 'Materiali',NULL)").run(id,name);
+  sql.prepare("INSERT INTO crafting_item_refs VALUES (?,?, '',NULL)").run(id,slug);
+}
+const recipeFormula={specialization:'crafts',attribute:'dexterity',skill:'crafts',module:null,bonus:0,difficulty:2,cooling:false,
+  ingredients:[{slug:'materiale-prova-ricetta',quantity:1}],
+  tiers:[{successes:2,outputs:[{slug:'risultato-prova-ricetta',quantity:1}]}],
+  loss:{mode:'none'},criticalLoss:{mode:'all_inputs'}};
+const customInput={...recipeInput,recipeId:null,expectedRevision:null,stationLevel:0,formula:recipeFormula};
+const customRecipe=await (await call('1','admin/activities/cf/recipes','PUT',customInput)).json();
+assert.match(customRecipe.recipeId??'',/^CUS-/,JSON.stringify(customRecipe));
+assert.equal((await call('1','admin/activities/cf/recipes','PUT',{...customInput,
+  formula:{...recipeFormula,loss:{mode:'specified',items:[{slug:'materiale-prova-ricetta',quantity:2}]}}})).status,400);
+const stationPoi=JSON.parse(sql.prepare("SELECT data FROM scene_master_state WHERE campaign='master'").get().data).pois[0].id;
+const entityStation={id:10001,category:'other',poi_id:stationPoi,revision:1,state:{integrity:'intact'}};
+sql.prepare("INSERT INTO scene_entity_instances VALUES ('master',?,?)").run(entityStation.id,JSON.stringify(entityStation));
+const stationInput={entityId:entityStation.id,specialization:'crafts',level:2,capabilities:['cooling'],enabled:true,expectedRevision:null};
+assert.equal((await call('1','admin/activities/cf/station','PUT',stationInput)).status,200);
+assert.equal((await call('1','admin/activities/cf/station','PUT',stationInput)).status,409);
+assert.equal((await call('1','admin/activities/cf/station','PUT',{...stationInput,expectedRevision:'1',level:3})).status,200);
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
