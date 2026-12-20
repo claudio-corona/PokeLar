@@ -19,6 +19,7 @@ $hasAudio=pokelar_table_exists($db,'campaign_audio_parts');
 if(!str_starts_with($dir,'/')||file_exists($dir)||!mkdir($dir,0700)||!mkdir("$dir/objects",0700))
     throw new RuntimeException('Indica una nuova directory assoluta privata.');
 $out=fopen("$dir/rows.partial",'xb');
+$exportedArchiveDocuments=[];
 function row(string $table,array $values):void{
     global $out;
     $line=json_encode([$table,array_values($values)],JSON_THROW_ON_ERROR)."\n";
@@ -72,6 +73,7 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         }
         unset($doc['fileUrl'],$doc['assignedTrainerIds'],$doc['canShare']);
         row('documents',[$id,$scope,json_encode($doc,JSON_THROW_ON_ERROR),json_encode((object)$access,JSON_THROW_ON_ERROR),$ref,0]);
+        $exportedArchiveDocuments[$scope][(string)$id]=true;
     }
 }
 foreach($db->query("SELECT id,campaign_id,channel,sender_trainer_id,recipient_trainer_id,recipient_is_base,sender_name,message,recipient_has_read,created_at

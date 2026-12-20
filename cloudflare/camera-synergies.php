@@ -20,6 +20,28 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         }
     }
 
+    if(!$noFiles&&pokelar_table_exists($db,'archive_camera_captures')){
+        $captures=$db->prepare('SELECT c.*,d.storage_path,d.owner_trainer_id,d.category,d.content_type,d.file_size_bytes
+            FROM archive_camera_captures c JOIN archive_documents d ON d.campaign_id=c.campaign_id AND d.id=c.document_id
+            JOIN trainers t ON t.campaign_id=c.campaign_id AND t.id=c.trainer_id
+            WHERE c.campaign_id=? AND t.is_archived=0 ORDER BY c.document_id');
+        $captures->execute([$scope]);
+        foreach($captures->fetchAll(PDO::FETCH_ASSOC) as $capture){
+            if(empty($exportedArchiveDocuments[$scope][(string)$capture['document_id']]))continue;
+            $doc=$capture;
+            $doc['id']=$capture['document_id'];
+            $reference=pokelar_camera_archive_reference($db,$doc,$scope);
+            if(!$reference)throw new RuntimeException('Ricevuta CAMERA da riconciliare prima dell’esportazione.');
+            $file=pokelar_camera_bytes($cfg,$reference['asset']);
+            $contentHash=hash('sha256',$file['bytes']);
+            if(!hash_equals($reference['contentHash'],$contentHash))
+                throw new RuntimeException('Contenuto CAMERA diverso dalla ricevuta originale.');
+            $key=blob($file['bytes']);
+            row('archive_camera_captures',[$scope,$capture['document_id'],$capture['trainer_id'],$capture['asset_id'],
+                $capture['location_id'],$capture['request_key'],hash('sha256',$key),$contentHash,$capture['created_at']]);
+        }
+    }
+
     // Only campaign-scoped source tables are suitable for migration.
     foreach([
         'synergy_settings'=>["campaign_id,synergy_id,COALESCE(description,''),is_enabled,updated_at",'campaign_id=?'],

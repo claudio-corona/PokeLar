@@ -27,6 +27,7 @@ export const groups={
   activityHistory:['legacy_activity_history','legacy_activity_participants'],
   craftingCatalogue:['crafting_recipe_edits','crafting_stations','crafting_item_refs'],
   cameraAssets:['camera_location_assets'],
+  cameraReceipts:['archive_camera_captures'],
   synergies:['synergy_settings','synergy_operations','synergy_request_replays','synergy_responses'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
