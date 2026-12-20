@@ -285,6 +285,23 @@ const detach={action:'door_link',id:20,expectedRevision:1,linkId:2,attach:false}
 assert.equal((await call('1','admin/entities','POST',detach)).status,200);
 const detached=(await (await call('1','admin/entities')).json()).links.find(link=>link.id===2);
 assert.deepEqual([detached.controller_poi_id,detached.access_state],[null,'blocked']);
+const newEntity=command=>call('1','admin/entities','POST',command);
+const createModel={action:'model_create',category:'other',config:{name:'Modello prova'}};
+const model=(await (await newEntity(createModel)).json()).id;
+assert.ok(model>0);
+assert.equal((await newEntity({action:'model_update',id:model,expectedRevision:0,config:{name:'Modello aggiornato'}})).status,200);
+assert.equal((await newEntity({action:'model_update',id:model,expectedRevision:0,config:{name:'Modello obsoleto'}})).status,409);
+const newInstance={action:'instance_create',modelId:model};
+const instance=(await (await newEntity(newInstance)).json()).id;
+assert.ok(instance>0);
+const editInstance={action:'instance_update',id:instance,expectedRevision:0,config:{name:'Istanza aggiornata'}};
+assert.equal((await newEntity(editInstance)).status,200);
+assert.equal((await newEntity({...editInstance,expectedRevision:1,poiId:99999})).status,409);
+const embeddedModel={category:'other',config:{name:'Modello incorporato'}};
+assert.equal((await newEntity({action:'instance_create',newModel:embeddedModel,poiId:99999})).status,409);
+assert.equal(sql.prepare("SELECT count(*) n FROM scene_entity_models WHERE record->>'$.config.name'='Modello incorporato'").get().n,0);
+assert.equal((await newEntity({action:'instance_create',newModel:embeddedModel})).status,200);
+
 const basic={type:'ACCESS',label:'Sblocca porta',mode:'simple',subject:'trainer',quantity:0,itemId:null,limit:1,level:1};
 sql.prepare("UPDATE scene_entity_instances SET record=json_set(record,'$.config.interactions',json(?)) WHERE entity=20")
   .run(JSON.stringify([basic]));

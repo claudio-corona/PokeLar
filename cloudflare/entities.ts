@@ -1,3 +1,4 @@
+import {entityConfig,entityId as isId,entityRecord} from './entity-config.ts';
 import {bag,returnComponent,type ComponentSnapshot} from './inventory.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
 
@@ -21,7 +22,52 @@ type Scene={revision:number;pois:{id:number;name:string;location_id:number}[];
   links:{id:number;name:string;from_location_id:number;to_location_id:number;controller_poi_id:number|null;access_state:string}[]};
 
 const conflict=()=>fail(409,'ENTITY_CHANGED','Entità modificata. Aggiorna i dati.');
-const isId=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
+const newId=()=>crypto.getRandomValues(new Uint32Array(1))[0]+4294967296;
+const masterGuard=`EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)`;
+const freePoi=`(? IS NULL OR (EXISTS(SELECT 1 FROM scene_master_state s,json_each(s.data,'$.pois') j
+  WHERE s.campaign=? AND j.value->>'$.id'=?)
+  AND NOT EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND record->>'$.poi_id'=? AND entity<>?)))`;
+
+function newModel(input:Record<string,unknown>,id=newId()){
+  const category=input.category;
+  if(typeof category!=='string'||!Object.hasOwn(categories,category))fail(400,'INVALID_ENTITY_CATEGORY');
+  const cat=category as Entity['category'];
+  const defaults=Object.fromEntries(Object.entries(dimensions[cat]).map(([key,values])=>[key,values[0]]));
+  return {id,category:cat,revision:0,config:entityConfig(input.config),initialState:nextState(cat,defaults,input.initialState)};
+}
+
+async function createEntity(db:D1Database,c:string,actor:unknown[],body:Record<string,unknown>){
+  const id=newId(),poi=body.poiId??null;
+  if(poi!==null&&!isId(poi))fail(400,'INVALID_ENTITY_POI');
+  const writes:D1PreparedStatement[]=[];
+  if(body.action==='model_create'){
+    const model=newModel(body,id);
+    writes.push(db.prepare(`INSERT INTO scene_entity_models SELECT ?,?,? WHERE ${masterGuard}`)
+      .bind(c,id,JSON.stringify(model),...actor));
+  }else{
+    const embedded=body.newModel;
+    if((embedded===undefined)===!isId(body.modelId)||embedded!==undefined&&!entityRecord(embedded))
+      fail(400,'INVALID_ENTITY_MODEL');
+    const stored=embedded===undefined?await db.prepare('SELECT record FROM scene_entity_models WHERE campaign=? AND entity=?')
+      .bind(c,body.modelId).first<string>('record'):null;
+    if(embedded===undefined&&!stored)fail(404,'ENTITY_MODEL_NOT_AVAILABLE');
+    const model=stored?JSON.parse(stored) as ReturnType<typeof newModel>:newModel(embedded as Record<string,unknown>);
+    const config=body.config===undefined?model.config:entityConfig(body.config,undefined,model.config);
+    const initialState=nextState(model.category,model.initialState,body.initialState);
+    const instance={id,model_id:model.id,category:model.category,poi_id:poi,revision:0,config,initialState,state:initialState};
+    const location=[poi,c,poi,c,poi,id];
+    if(!stored)writes.push(db.prepare(`INSERT INTO scene_entity_models SELECT ?,?,?
+      WHERE ${masterGuard} AND ${freePoi}`).bind(c,model.id,JSON.stringify(model),...actor,...location));
+    writes.push(db.prepare(`INSERT INTO scene_entity_instances SELECT ?,?,? WHERE ${stored?
+      `${masterGuard} AND ${freePoi} AND EXISTS(SELECT 1 FROM scene_entity_models WHERE campaign=? AND entity=? AND record=?)`:
+      'changes()=1'}`).bind(c,id,JSON.stringify(instance),...(stored?[...actor,...location,c,model.id,stored]:[])));
+  }
+  writes.push(db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
+    .bind(c,actor[1],'entity.'+body.action+'/'+id));
+  const result=await db.batch(writes);
+  if(!result[result.length-2].meta.changes)conflict();
+  return {id};
+}
 
 export function sameValue(a:unknown,b:unknown):boolean{
   if(a===b)return true;
@@ -67,15 +113,19 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
   }
   if(req.method!=='POST')fail(405,'METHOD');
   const body=await req.json().catch(()=>null) as Record<string,unknown>|null;
-  if(body?.action!=='door_link'&&body?.action!=='instance_update'&&body?.action!=='remove_component')fail(501,'ENTITY_ACTION_NOT_MIGRATED');
+  const actor=[c,account,member.revision];
+  if(body?.action==='model_create'||body?.action==='instance_create')return createEntity(db,c,actor,body);
+  if(body?.action!=='door_link'&&body?.action!=='instance_update'&&body?.action!=='remove_component'&&body?.action!=='model_update')
+    fail(501,'ENTITY_ACTION_NOT_MIGRATED');
   const {id,expectedRevision}=body;
   if(!isId(id)||!(typeof expectedRevision==='number'&&Number.isSafeInteger(expectedRevision)&&expectedRevision>=0))fail(400,'INVALID_ENTITY_ID');
-  const stored=await db.prepare('SELECT record FROM scene_entity_instances WHERE campaign=? AND entity=?')
+  const table=body.action==='model_update'?'scene_entity_models':'scene_entity_instances';
+  const stored=await db.prepare(`SELECT record FROM ${table} WHERE campaign=? AND entity=?`)
     .bind(c,id).first<{record:string}>();
   if(!stored)fail(404,'ENTITY_NOT_AVAILABLE');
   const entity=JSON.parse(stored.record) as Entity;
   if(Number(entity.revision)!==expectedRevision)conflict();
-  const master=`EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)`;
+  const master=masterGuard;
 
   if(body.action==='remove_component'){
     const {slotId,recipientTrainerId}=body;
@@ -110,6 +160,7 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
   }
 
   let changedLink:number|null=null;
+  const checks:string[]=[],params:unknown[]=[];
   if(body.action==='door_link'){
     if(entity.category!=='door'||entity.poi_id==null||typeof body.attach!=='boolean'||!isId(body.linkId))
       fail(400,'INVALID_DOOR_LINK');
@@ -126,12 +177,27 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
     link.access_state='blocked';
     changedLink=Number(link.id);
   }else{
-    if(body.config!==undefined&&!sameValue(body.config,entity.config)||
-      body.modelId!==undefined&&body.modelId!==Number(entity.model_id)||
-      body.poiId!==undefined&&body.poiId!==(entity.poi_id===null?null:Number(entity.poi_id)))
-      fail(501,'ENTITY_EDIT_NOT_MIGRATED','In questa versione puoi salvare gli stati dell’entità.');
-    entity.state=nextState(entity.category,entity.state,body.state);
+    if(body.config!==undefined&&!sameValue(body.config,entity.config))
+      entity.config=entityConfig(body.config,entity.installed,entity.config);
     entity.initialState=nextState(entity.category,entity.initialState,body.initialState);
+    if(body.action==='instance_update'){
+      entity.state=nextState(entity.category,entity.state,body.state);
+      if(body.modelId!==undefined&&body.modelId!==Number(entity.model_id)){
+        if(!isId(body.modelId))fail(400,'INVALID_ENTITY_MODEL');
+        checks.push("EXISTS(SELECT 1 FROM scene_entity_models WHERE campaign=? AND entity=? AND record->>'$.category'=?)");
+        params.push(c,body.modelId,entity.category);
+        entity.model_id=body.modelId;
+      }
+      const poi=body.poiId;
+      if(poi!==undefined&&poi!==(entity.poi_id===null?null:Number(entity.poi_id))){
+        if(poi!==null&&!isId(poi))fail(400,'INVALID_ENTITY_POI');
+        if(entity.category==='container'&&entity.poi_id!==null)fail(409,'ENTITY_CONTAINER_RELOCATION_UNAVAILABLE');
+        checks.push(freePoi,`NOT EXISTS(SELECT 1 FROM scene_master_state s,json_each(s.data,'$.links') j
+          WHERE s.campaign=? AND j.value->>'$.controller_poi_id'=?)`);
+        params.push(poi,c,poi,c,poi,id,c,entity.poi_id);
+        entity.poi_id=poi;
+      }
+    }
   }
   entity.revision=expectedRevision+1;
 
@@ -141,9 +207,10 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
       AND EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND entity=? AND record=?)`)
       .bind(JSON.stringify(scene),c,snapshot.data,c,account,member.revision,c,id,stored.record));
   }
-  writes.push(db.prepare(`UPDATE scene_entity_instances SET record=? WHERE campaign=? AND entity=? AND record=?
-    ${changedLink!==null?'AND changes()=1':`AND ${master}`}`)
-    .bind(JSON.stringify(entity),c,id,stored.record,...(changedLink===null?[c,account,member.revision]:[])));
+  writes.push(db.prepare(`UPDATE ${table} SET record=? WHERE campaign=? AND entity=? AND record=?
+    ${changedLink!==null?'AND changes()=1':`AND ${master}`}
+    ${checks.map(check=>'AND '+check).join(' ')}`)
+    .bind(JSON.stringify(entity),c,id,stored.record,...(changedLink===null?actor:[]),...params));
   writes.push(db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
     .bind(c,account,'entity.'+body.action+'/'+id));
   if(changedLink!==null)writes.push(db.prepare(`UPDATE scene_move_receipts SET status='cancelled'
