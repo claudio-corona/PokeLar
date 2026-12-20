@@ -69,7 +69,6 @@ export function returnComponent(current:Bag,item:ComponentSnapshot){
     units:[],usedCount:0,maxUses:null,useRevision:crypto.randomUUID()};
   position(returned,slot);
   current.items.push(returned);
-  return snapshot(current);
 }
 function ledger(i:Item){
   if(!Array.isArray(i.units)||i.units.length&&i.units.length!==i.quantity)fail(409,'INVALID_DOSES');

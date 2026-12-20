@@ -302,6 +302,15 @@ assert.equal((await newEntity({action:'instance_create',newModel:embeddedModel,p
 assert.equal(sql.prepare("SELECT count(*) n FROM scene_entity_models WHERE record->>'$.config.name'='Modello incorporato'").get().n,0);
 assert.equal((await newEntity({action:'instance_create',newModel:embeddedModel})).status,200);
 
+const copy=(await (await newEntity({action:'instance_duplicate',id:instance,expectedRevision:1,name:'Copia'})).json()).id;
+assert.ok(copy>0);
+const removeModel={action:'model_delete',id:model,expectedRevision:1};
+assert.equal((await newEntity(removeModel)).status,409);
+const replacement=(await (await newEntity(createModel)).json()).id;
+assert.equal((await newEntity({...removeModel,replacementModelId:replacement})).status,200);
+assert.equal(sql.prepare("SELECT record->>'$.model_id' model FROM scene_entity_instances WHERE entity=?").get(copy).model,replacement);
+assert.equal((await newEntity({action:'instance_delete',id:copy,expectedRevision:1})).status,200);
+
 const basic={type:'ACCESS',label:'Sblocca porta',mode:'simple',subject:'trainer',quantity:0,itemId:null,limit:1,level:1};
 sql.prepare("UPDATE scene_entity_instances SET record=json_set(record,'$.config.interactions',json(?)) WHERE entity=20")
   .run(JSON.stringify([basic]));
@@ -614,6 +623,16 @@ const repairs=await (await call('2','entities/operations','POST',{action:'puzzle
   version:diagnosis.version,requestKey:crypto.randomUUID(),submission:{installed:{'slot-fusibile':'73','slot-scheda':'73'}}})).json();
 assert.equal(repairs.evaluation?.solved,true,JSON.stringify(repairs));
 assert.equal((await call('1','admin/entities/operations','POST',{action:'resolve',decision:'approve',id:diagnosis.operationId})).status,200);
+assert.equal((await (await call('2','trainers/me/inventory')).json()).items.find(i=>i.dbId===73).availableQuantity,2);
+const pendingRepair=(await (await startEntity({...touch,entityId:40,type:'REPAIR',inventoryId:73,requestKey:crypto.randomUUID()})).json()).challenge;
+assert.ok(pendingRepair?.operationId);
+const machineRevision=sql.prepare("SELECT record->>'$.revision' AS revision FROM scene_entity_instances WHERE entity=40").get().revision;
+assert.equal((await newEntity({action:'instance_delete',id:40,expectedRevision:machineRevision,recipientTrainerId:2})).status,200);
+assert.equal(sql.prepare("SELECT count(*) AS n FROM scene_entity_instances WHERE entity=40").get().n,0);
+const returnedParts=(await (await call('2','trainers/me/inventory')).json()).items.filter(i=>i.name==='Fusibile'&&i.dbId!==72&&i.dbId!==73);
+assert.equal(returnedParts.length,2);
+
+assert.equal(sql.prepare("SELECT status FROM scene_entity_operations WHERE id=?").get(pendingRepair.operationId).status,'cancelled');
 assert.equal((await (await call('2','trainers/me/inventory')).json()).items.find(i=>i.dbId===73).availableQuantity,2);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);

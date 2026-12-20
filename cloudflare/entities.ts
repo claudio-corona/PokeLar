@@ -1,5 +1,5 @@
 import {entityConfig,entityId as isId,entityRecord} from './entity-config.ts';
-import {bag,returnComponent,type ComponentSnapshot} from './inventory.ts';
+import {bag,returnComponent,snapshot as inventorySnapshot,type ComponentSnapshot} from './inventory.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
 
 const categories={
@@ -86,6 +86,82 @@ export function nextState(category:Entity['category'],base:States,patch:unknown)
   return {...base,...patch};
 }
 
+async function duplicateInstance(db:D1Database,actor:[string,string,string],source:Entity,record:string,body:Record<string,unknown>){
+  if(source.category==='distribution')fail(501,'DISTRIBUTION_DUPLICATION_NOT_MIGRATED');
+  const [campaign,account]=actor,id=newId(),poi=body.poiId??null;
+  if(poi!==null&&!isId(poi))fail(400,'INVALID_ENTITY_POI');
+  const name=body.name??source.config.name;
+  if(typeof name!=='string'||!name.trim()||name.length>160)fail(400,'INVALID_ENTITY_TEXT');
+  const copy={id,model_id:source.model_id,category:source.category,poi_id:poi,revision:0,
+    config:{...source.config,name:name.trim(),masterNotes:''},initialState:source.initialState,state:source.initialState};
+  const [added]=await db.batch([
+    db.prepare(`INSERT INTO scene_entity_instances SELECT ?,?,? WHERE ${masterGuard} AND ${freePoi}
+      AND EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND entity=? AND record=?)`)
+      .bind(campaign,id,JSON.stringify(copy),...actor,poi,campaign,poi,campaign,poi,id,campaign,source.id,record),
+    db.prepare("INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1")
+      .bind(campaign,account,'entity.instance_duplicate/'+id)
+  ]);
+  if(!added.meta.changes)conflict();
+  return {id};
+}
+
+async function deleteEntity(db:D1Database,actor:[string,string,string],entity:Entity,record:string,body:Record<string,unknown>,
+  onInventoryChanged:(trainerId:string)=>void){
+  const [campaign,account]=actor,id=entity.id;
+  const statements:D1PreparedStatement[]=[];
+  const model=body.action==='model_delete';
+  const table=model?'scene_entity_models':'scene_entity_instances';
+  let recipient:string|undefined;
+  if(model&&body.replacementModelId!==undefined){
+    const replacement=body.replacementModelId;
+    if(!isId(replacement)||replacement===id)fail(400,'INVALID_REPLACEMENT_MODEL');
+    statements.push(db.prepare(`UPDATE scene_entity_instances SET record=json_set(record,
+      '$.model_id',?,'$.revision',CAST(record->>'$.revision' AS INTEGER)+1)
+      WHERE campaign=? AND CAST(record->>'$.model_id' AS INTEGER)=? AND ${masterGuard}
+      AND EXISTS(SELECT 1 FROM scene_entity_models WHERE campaign=? AND entity=? AND record=?)
+      AND EXISTS(SELECT 1 FROM scene_entity_models WHERE campaign=? AND entity=? AND record->>'$.category'=?)`)
+      .bind(replacement,campaign,id,...actor,campaign,id,record,campaign,replacement,entity.category));
+  }
+  if(!model&&entity.category==='distribution')fail(501,'DISTRIBUTION_DELETION_NOT_MIGRATED');
+  const slots=Object.entries(entity.installed??{});
+  if(!model&&slots.length){
+    const trainer=body.recipientTrainerId;
+    if(!isId(trainer))fail(400,'MACHINE_COMPONENT_RECIPIENT_REQUIRED');
+    recipient=String(trainer);
+    const current=await bag(db,campaign,recipient);
+    for(const [slot,itemId] of slots){
+      const parts=entity.installedComponents;
+      if(!parts||!Object.hasOwn(parts,slot)||parts[slot].itemId!==itemId)fail(409,'MACHINE_COMPONENT_UNAVAILABLE');
+      returnComponent(current,parts[slot]);
+    }
+    const next=await inventorySnapshot(current);
+    statements.push(db.prepare(`UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND token=? AND ${masterGuard}
+      AND EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND entity=? AND record=?)
+      AND EXISTS(SELECT 1 FROM trainers WHERE campaign=? AND id=? AND trainerType='PG')
+      AND NOT EXISTS(SELECT 1 FROM audio_encounters e JOIN audio_participants a ON a.campaign=e.campaign AND a.battle=e.id
+        WHERE e.campaign=? AND a.trainer=? AND e.status IN ('active','paused'))`)
+      .bind(next.items,next.token,campaign,trainer,current.token,...actor,campaign,id,record,campaign,trainer,campaign,trainer));
+  }
+  const removedIndex=statements.length;
+  statements.push(db.prepare(`DELETE FROM ${table} WHERE campaign=? AND entity=? AND record=? AND ${masterGuard}
+    ${recipient?'AND changes()=1':''}
+    ${model?`AND NOT EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND CAST(record->>'$.model_id' AS INTEGER)=?)`:''}`)
+    .bind(campaign,id,record,...actor,...(model?[campaign,id]:[])));
+  statements.push(db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
+    .bind(campaign,account,'entity.'+body.action+'/'+id));
+  const result=await db.batch(statements);
+  if(!result[removedIndex].meta.changes)fail(409,'ENTITY_DELETE_CONFLICT','Entità modificata, modello ancora in uso o destinatario non disponibile.');
+  if(!model){
+    const affected=await db.prepare(`SELECT DISTINCT trainer_id FROM scene_entity_operations
+      WHERE campaign=? AND entity_id=? AND status='cancelled' AND inventory_id IS NOT NULL`)
+      .bind(campaign,id).all<{trainer_id:number}>();
+    const trainers=new Set(affected.results.map(row=>String(row.trainer_id)));
+    if(recipient)trainers.add(recipient);
+    for(const trainer of trainers)onInventoryChanged(trainer);
+  }
+  return {id};
+}
+
 export async function masterEntities(db:D1Database,member:Member,account:string,req:Request,onInventoryChanged:(trainerId:string)=>void){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   const c=member.campaignId;
@@ -108,23 +184,27 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
     return {ready:true,categories,dimensions,models:models.results.map(row=>JSON.parse(row.record)),
       instances:instances.results.map(row=>{
         const {installedComponents,...entity}=JSON.parse(row.record) as Entity;
-        return entity;
+        return {...entity,location_id:pois.find(p=>Number(p.id)===Number(entity.poi_id))?.location_id??null};
       }),pois,links:scene.links,componentRecipients:recipients.results};
   }
   if(req.method!=='POST')fail(405,'METHOD');
   const body=await req.json().catch(()=>null) as Record<string,unknown>|null;
-  const actor=[c,account,member.revision];
+  const actor:[string,string,string]=[c,account,member.revision];
   if(body?.action==='model_create'||body?.action==='instance_create')return createEntity(db,c,actor,body);
-  if(body?.action!=='door_link'&&body?.action!=='instance_update'&&body?.action!=='remove_component'&&body?.action!=='model_update')
+  if(body?.action!=='door_link'&&body?.action!=='instance_update'&&body?.action!=='remove_component'&&body?.action!=='model_update'&&
+    body?.action!=='model_delete'&&body?.action!=='instance_delete'&&body?.action!=='instance_duplicate')
     fail(501,'ENTITY_ACTION_NOT_MIGRATED');
   const {id,expectedRevision}=body;
   if(!isId(id)||!(typeof expectedRevision==='number'&&Number.isSafeInteger(expectedRevision)&&expectedRevision>=0))fail(400,'INVALID_ENTITY_ID');
-  const table=body.action==='model_update'?'scene_entity_models':'scene_entity_instances';
+  const table=(body.action==='model_update'||body.action==='model_delete')?'scene_entity_models':'scene_entity_instances';
   const stored=await db.prepare(`SELECT record FROM ${table} WHERE campaign=? AND entity=?`)
     .bind(c,id).first<{record:string}>();
   if(!stored)fail(404,'ENTITY_NOT_AVAILABLE');
   const entity=JSON.parse(stored.record) as Entity;
   if(Number(entity.revision)!==expectedRevision)conflict();
+  if(body.action==='instance_duplicate')return duplicateInstance(db,actor,entity,stored.record,body);
+  if(body.action==='model_delete'||body.action==='instance_delete')
+    return deleteEntity(db,actor,entity,stored.record,body,onInventoryChanged);
   const master=masterGuard;
 
   if(body.action==='remove_component'){
@@ -135,7 +215,8 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
       !entity.installed||!Object.hasOwn(entity.installed,slotId)||parts[slotId].itemId!==entity.installed[slotId])
       fail(409,'MACHINE_COMPONENT_UNAVAILABLE','Componente installato non disponibile.');
     const current=await bag(db,c,String(recipientTrainerId));
-    const next=await returnComponent(current,parts[slotId]);
+    returnComponent(current,parts[slotId]);
+    const next=await inventorySnapshot(current);
     delete parts[slotId];
     delete entity.installed[slotId];
     entity.revision=expectedRevision+1;
