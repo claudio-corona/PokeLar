@@ -878,6 +878,29 @@ assert.equal(sql.prepare("SELECT count(*) n FROM scene_distribution_stations WHE
 assert.equal(sql.prepare("SELECT count(*) n FROM scene_distribution_history WHERE entity_id=?").get(station).n,beforeCopy.history.length);
 assert.equal((await (await playerStation({action:'receipt',requestKey:newPending.requestKey})).json()).status,'cancelled');
 
+const placementScene=await (await call('1','admin/location-live')).json();
+const masterPlace={type:'place',kind:'trainer',ids:[2],position:{locationId:1},pokemonMode:null,
+  expectedRevision:placementScene.revision};
+const sendPlace=body=>call('1','admin/location-live','POST',body);
+assert.equal((await call('2','admin/location-live','POST',masterPlace)).status,403);
+const setFollower={...masterPlace,kind:'pokemon',ids:[8],position:{locationId:2},pokemonMode:'follow'};
+assert.equal((await sendPlace(setFollower)).status,200);
+masterPlace.expectedRevision++;
+sql.exec("INSERT INTO scene_battle_subjects VALUES ('master',999,'pokemon',8)");
+assert.equal((await sendPlace(masterPlace)).status,409);
+assert.equal((await (await call('2','locations/me')).json()).current.locationId,2);
+sql.exec("DELETE FROM scene_battle_subjects WHERE battle=999");
+assert.equal((await sendPlace({...masterPlace,position:{locationId:null}})).status,409);
+assert.equal((await sendPlace(masterPlace)).status,200);
+assert.equal((await sendPlace(masterPlace)).status,409);
+const placedScene=await (await call('1','admin/location-live')).json();
+assert.equal(placedScene.positions.find(p=>p.pokemon_id===8).location_id,1);
+assert.equal((await (await call('2','locations/me')).json()).current.locationId,1);
+sql.exec("INSERT INTO trainers VALUES ('master',4,'PNG prova','PNG',NULL,NULL,1)");
+assert.equal((await sendPlace({...masterPlace,ids:[4],expectedRevision:placedScene.revision})).status,200);
+const npcPosition=(await (await call('1','admin/location-live')).json()).positions.find(p=>p.trainer_id===4);
+assert.ok(npcPosition?.public_key);
+assert.equal(npcPosition.location_id,1);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

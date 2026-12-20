@@ -48,6 +48,23 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
          WHERE a.campaign_id=? AND t.trainer_type='PG' AND t.is_archived=0");
     $access->execute([$scope]);
     foreach($access as $entry)row('scene_location_acl',[$scope,$entry['viewer_trainer_id'],$entry['location_id'],$entry['allowed']]);
+    $sceneBattles=$db->prepare("SELECT id,status,state_json FROM battle_encounters
+        WHERE campaign_id=? AND status IN ('active','paused','ended')");
+    $sceneBattles->execute([$scope]);
+    foreach($sceneBattles as $battle){
+        $battleState=json_decode($battle['state_json'],true,512,JSON_THROW_ON_ERROR);
+        if($battle['status']==='ended'&&($battleState['sceneEnded']??true)!==false)continue;
+        if(!is_array($battleState['participants']??null))throw new RuntimeException('Stato del combattimento non disponibile.');
+        $locked=[];
+        foreach($battleState['participants'] as $participant){
+            $kind=$participant['kind']??null;$id=(int)($participant['sourceId']??0);
+            if(!in_array($kind,['trainer','pokemon'],true)||$id<1)throw new RuntimeException('Partecipante non valido.');
+            $locked[$kind][$id]=true;
+            if(!empty($participant['trainerId']))$locked['trainer'][(int)$participant['trainerId']]=true;
+        }
+        foreach($locked as $kind=>$subjects)foreach(array_keys($subjects) as $id)
+            row('scene_battle_subjects',[$scope,$battle['id'],$kind,$id]);
+    }
     $ctx=['campaignId'=>$scope,'role'=>'master'];
     $maps=$db->prepare('SELECT id,location_id,name,asset_id,width_px,height_px,default_visible,initial_visibility,sort_order
         FROM location_maps WHERE campaign_id=? ORDER BY sort_order,id');

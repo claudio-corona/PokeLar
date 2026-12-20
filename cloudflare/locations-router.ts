@@ -1,3 +1,4 @@
+import {masterPlacement} from './location-placement.ts';
 import {entityRecord} from './entity-config.ts';
 import {changeVisibility} from './location-visibility.ts';
 import {changePersonalPortrait,personalPortrait} from './portrait-media.ts';
@@ -24,6 +25,8 @@ locationsRouter.all('/admin/location-live',async c=>{
   const {DB}=c.env,member=c.get('member'),req=c.req.raw;
   if(req.method!=='POST')return ok(await masterScene(DB,member,req));
   const body=await req.json().catch(()=>null);
+  if(entityRecord(body)&&body.type==='place')
+    return ok(await masterPlacement(DB,member,c.get('session').account.id,body,sceneChanged(c.env,c.executionCtx,member.campaignId)));
   if(entityRecord(body)&&(body.type==='visibility'||body.type==='mask'))
     return ok(await changeVisibility(DB,member,c.get('session').account.id,body,sceneChanged(c.env,c.executionCtx,member.campaignId)));
   return ok(await setMovementMode(DB,member,body));
