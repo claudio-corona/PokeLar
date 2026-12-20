@@ -537,6 +537,32 @@ const stabilization=newPuzzle('energy_stabilization');
 const evidence=checkPuzzle(stabilization,{values:{temp:50,press:50,stab:70},heldSeconds:8},puzzleNow());
 assert.equal(evidence.result.outcome,'review');
 assert.equal(puzzleSequence([{type:'timing_precision',difficulty:'normale'}],true),null);
+const hardware={...keyItem,dbId:72,name:'Fusibile',quantity:3,availableQuantity:3};
+sql.prepare("UPDATE bags SET items=json_insert(items,'$[#]',json(?)) WHERE trainer=2").run(JSON.stringify(hardware));
+sql.prepare("UPDATE scene_master_state SET data=json_insert(data,'$.pois[#]',json(?)) WHERE campaign='master'")
+  .run(JSON.stringify({...terminalPoi,id:40,name:'Macchinario'}));
+const control=(id,type,extra={})=>({id,type,label:id,displayText:'',linkedKnobId:null,requiresElementIds:[],
+  requiredForStart:false,itemId:null,...extra});
+const machinery={elements:[
+  control('dial','knob'),control('slot-a','item_slot',{itemId:91}),control('slot-b','item_slot',{itemId:91}),
+  control('run','button',{requiresElementIds:['dial','slot-a','slot-b']})
+],requiredStabilityMin:40,requiredStabilityMax:60,circuitGrid:null,startupSequenceText:'',completionMessage:''};
+sql.prepare("INSERT INTO scene_entity_instances VALUES ('master',40,?)").run(JSON.stringify({
+  id:40,category:'machine',poi_id:40,revision:0,config:{name:'Macchinario',interactions:[{...basic,limit:null}],machinery},
+  state:{integrity:'intact',power:'on',alarm:'off'},installed:{}
+}));
+const machineAction=(await (await call('2','locations/me')).json()).pois.find(p=>p.id===40).entity.interactions[0];
+assert.equal(machineAction.quantity,2);
+assert.deepEqual(machineAction.components,[{id:72,name:'Fusibile',free:3}]);
+const machineOrder={...touch,entityId:40,requestKey:crypto.randomUUID(),inventoryId:72,
+  machineValues:{dial:50,'slot-a':true,'slot-b':true,run:true},circuitOverrides:{}};
+const machineResult=await (await startEntity(machineOrder)).json();
+assert.equal(machineResult.operation?.result.outcome,'success',JSON.stringify(machineResult));
+const stockCount=async()=>(await (await call('2','trainers/me/inventory')).json()).items.find(i=>i.dbId===72);
+assert.equal((await stockCount()).availableQuantity,1);
+const consumeParts={action:'resolve',decision:'approve',id:machineResult.operation.id,consume:true};
+assert.equal((await call('1','admin/entities/operations','POST',consumeParts)).status,200);
+assert.deepEqual([(await stockCount()).quantity,(await stockCount()).availableQuantity],[1,1]);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

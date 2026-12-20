@@ -8,24 +8,27 @@ function matches(item:Item,id:number){
   return item.itemId===id&&item.maxUses==null&&!item.usedCount&&!item.units?.length;
 }
 
-export async function terminalItems(db:D1Database,c:string,t:string,id:number){
-  const current=await bag(db,c,t);
-  return current.items.filter(item=>matches(item,id)&&item.availableQuantity>0)
-    .map(item=>({id:item.dbId,name:item.name}));
+export function entityComponents(current:Inventory,id:number,quantity:number){
+  return current.items.filter(item=>matches(item,id)&&item.availableQuantity>=quantity)
+    .map(item=>({id:item.dbId,name:item.name,free:item.availableQuantity}));
 }
 
-export async function terminalStock(db:D1Database,c:string,t:string,id:number,itemId:number,options:{reserved?:boolean;consume?:boolean}={}){
+export async function terminalItems(db:D1Database,c:string,t:string,id:number){
+  return entityComponents(await bag(db,c,t),id,1).map(({id,name})=>({id,name}));
+}
+
+export async function entityStock(db:D1Database,c:string,t:string,id:number,itemId:number,quantity:number,options:{reserved?:boolean;consume?:boolean}={}){
   const current=await bag(db,c,t);
   const item=current.items.find(row=>row.dbId===id);
-  if(!item||!matches(item,itemId)||item.quantity<=item.equippedTo.length||!options.reserved&&item.availableQuantity<1)
+  if(!item||!matches(item,itemId)||item.quantity-item.equippedTo.length<quantity||!options.reserved&&item.availableQuantity<quantity)
     fail(409,'TERMINAL_ITEM_NOT_AVAILABLE','Oggetto richiesto non disponibile in Borsa.');
   const token=current.token;
   if(!options.consume)return {token,next:null};
   if(!item.consumable||await db.prepare(`SELECT 1 FROM held_catalog WHERE campaign=? AND item=? AND metadata->>'$.kind'='megaStone'`)
     .bind(c,itemId).first())fail(409,'TERMINAL_ITEM_NOT_CONSUMABLE','Oggetto non consumabile.');
-  item.quantity--;
+  item.quantity-=quantity;
   if(item.quantity===0)current.items.splice(current.items.indexOf(item),1);
-  // One reserved unit is released and simultaneously removed, so the free count remains unchanged.
+  // Releasing and consuming the same reservation leaves the free count unchanged.
   item.useRevision=crypto.randomUUID();
   return {token,next:await snapshot(current)};
 }

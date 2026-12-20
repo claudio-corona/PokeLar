@@ -4,14 +4,15 @@ import {nextState,type Entity} from './entities.ts';
 import {interactionContext} from './locations.ts';
 import {entityTestRoll} from './entity-rolls.ts';
 import {acceptsTerminalAnswer,terminalSupported,type Profile,type TerminalRow} from './terminals.ts';
-import {terminalStock} from './entity-stock.ts';
+import {entityStock} from './entity-stock.ts';
+import {evaluateMachine} from './machinery.ts';
 import {terminalPuzzleGuard} from './terminal-player.ts';
 
 import {createPuzzle,puzzleChallenge,memorySequence,checkPuzzle,directPuzzle,puzzleNow,type PuzzleRun,type PuzzleResult} from './entity-puzzles.ts';
 
 type Operation={id:number;entity_id:number;trainer_id:number;requester:string;context_revision:string;
   interaction_type:string;entity_revision:number;location:number;position_revision:number;status:string;
-  puzzle_json:string|null;inventory_id:number|null;inventory_item:number|null;decision_key:string|null;roll_fingerprint:string|null;config_json:string;result_json:string|null};
+  puzzle_json:string|null;inventory_id:number|null;inventory_item:number|null;reserved_quantity:number;decision_key:string|null;roll_fingerprint:string|null;config_json:string;result_json:string|null};
 type Input=Record<string,unknown>;
 const validId=(id:unknown):id is number=>typeof id==='number'&&Number.isSafeInteger(id)&&id>0;
 const unavailable=()=>fail(409,'ENTITY_CONTEXT_CHANGED','Condizioni cambiate: rivaluta il tentativo.');
@@ -36,7 +37,7 @@ async function loadAction(db:D1Database,m:Member,id:number,type:unknown,terminal
   if(terminalRequest&&(entity.category!=='terminal'||entity.state.power!=='on'||entity.state.integrity==='destroyed'||!terminal||type==='ACCESS'&&!terminalSupported((JSON.parse(terminal.config) as Profile).mode)))
     fail(403,'TERMINAL_ACCESS_UNAVAILABLE');
   const hosts=type==='PORYGON'?await hostedPokemon(db,m,device.revision):[];
-  const action=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,m.trainerId!,hosts,!!terminal).find(a=>a.type===type);
+  const action=trainerActions(entity.category,entity.config,JSON.parse(device.modules??'[]'),device,m.trainerId!,hosts,!!terminal,entity.installed).find(a=>a.type===type);
   if(!entity.poi_id||!action)fail(403,'ENTITY_ACTION_UNAVAILABLE');
   const context=await interactionContext(db,m,Number(entity.poi_id),id);
   return {stored,entity,action,context,device,hosts,terminal};
@@ -63,13 +64,15 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
   const terminalRequest=b.terminalPurpose==='unlock';
   if(!m.trainerId)fail(403,'TRAINER_REQUIRED');
   if(b.action!=='start'||!validId(id)||typeof type!=='string'||typeof key!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(key)||
-    Object.keys(b).some(k=>!['action','entityId','type','requestKey','roll',...(terminalRequest?['terminalPurpose','answer','inventoryId']:[])].includes(k)))fail(400,'INVALID_ENTITY_OPERATION');
+    Object.keys(b).some(k=>!['action','entityId','type','requestKey','roll','inventoryId','machineValues','circuitOverrides',...(terminalRequest?['terminalPurpose','answer']:[])].includes(k)))fail(400,'INVALID_ENTITY_OPERATION');
   const c=m.campaignId,t=m.trainerId;
   const stockId=b.inventoryId;
   if(stockId!=null&&!validId(stockId))fail(400,'INVALID_ENTITY_INVENTORY');
+  const machineInput=b.machineValues===undefined&&b.circuitOverrides===undefined?null:
+    await hash(JSON.stringify([b.machineValues,b.circuitOverrides]));
   const fingerprint=terminalRequest
     ?(b.roll==null?'terminal:unlock':'terminal:unlock:'+await hash(JSON.stringify(b.roll)))
-    :b.roll==null?null:await hash(JSON.stringify(b.roll));
+    :b.roll==null?machineInput:await hash(JSON.stringify(machineInput===null?b.roll:[b.roll,machineInput]));
   const read=()=>db.prepare('SELECT * FROM scene_entity_operations WHERE campaign=? AND trainer_id=? AND request_key=?')
     .bind(c,t,key).first<Operation>();
   const check=async(row:Operation)=>{
@@ -96,11 +99,16 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
   const roll=host&&input?Object.fromEntries(Object.entries(input).filter(([key])=>key!=='pokemonId')):b.roll;
   if(terminal&&type!=='ACCESS'&&b.answer!=null)fail(400,'INVALID_TERMINAL_ANSWER');
   const profile=terminal?JSON.parse(terminal.config) as Profile:null;
-  const needsItem=type==='ACCESS'&&profile?.mode==='virtual_item';
-  if(needsItem?!validId(stockId)||!validId(profile?.itemId)||b.answer!=null:stockId!=null)
-    fail(400,'TERMINAL_ITEM_REQUIRED','Seleziona l’oggetto richiesto dal terminale.');
-  const stock=needsItem?await terminalStock(db,c,t,Number(stockId),profile!.itemId!):null;
-  const accepted=terminal&&type==='ACCESS'?(needsItem?true:await acceptsTerminalAnswer(terminal,profile!.mode,b.answer)):null;
+  const virtualItem=type==='ACCESS'&&profile?.mode==='virtual_item';
+  const itemId=virtualItem?profile!.itemId:action.itemId,quantity=virtualItem?1:action.quantity;
+  const needsItem=itemId!==null;
+  if(needsItem?!validId(stockId)||virtualItem&&b.answer!=null:stockId!=null)
+    fail(400,'ENTITY_COMPONENT_REQUIRED','Seleziona il componente richiesto.');
+  const stock=needsItem?await entityStock(db,c,t,Number(stockId),itemId!,quantity):null;
+  const machine=action.mode==='simple'?action.machinery:undefined;
+  if(!machine&&machineInput)fail(400,'MACHINE_CONTROLS_NOT_CONFIGURED');
+  const machineResult=machine?evaluateMachine(machine,b.machineValues,b.circuitOverrides,itemId,quantity):null;
+  const accepted=terminal&&type==='ACCESS'?(virtualItem?true:await acceptsTerminalAnswer(terminal,profile!.mode,b.answer)):null;
   const testResult=action.mode==='test'?{...option,...entityTestRoll(roll,device,t,
     option?{...action,pool:option.pool,formula:option.formula}:action,host)}:null;
   let puzzle:PuzzleRun|null=null;
@@ -112,19 +120,19 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
   }
   const result=puzzle?null:terminal
     ?(type==='ACCESS'?{outcome:accepted?'success':'failure',credentialAccepted:accepted}:testResult??{outcome:'success'})
-    :testResult;
+    :machineResult??testResult;
   const config=terminal?{...action,terminalRevision:terminal.revision,terminalCredential:accepted===true}:action;
   const guard=sceneGuard(m,id,planned,host?.id??hosts[0]?.id);
   const insert=db.prepare(`INSERT INTO scene_entity_operations
-    (campaign,entity_id,trainer_id,requester,context_revision,request_key,interaction_type,entity_revision,location,position_revision,config_json,roll_fingerprint,result_json,inventory_id,inventory_item,puzzle_json)
-    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard.sql} AND ${memberGuard}
+    (campaign,entity_id,trainer_id,requester,context_revision,request_key,interaction_type,entity_revision,location,position_revision,config_json,roll_fingerprint,result_json,inventory_id,inventory_item,puzzle_json,reserved_quantity)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard.sql} AND ${memberGuard}
     AND (? IS NULL OR (SELECT count(*) FROM scene_entity_operations
       WHERE campaign=? AND trainer_id=? AND entity_id=? AND interaction_type=?)<?)
     AND (? IS NULL OR EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?))
     AND (? IS NULL OR EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=? AND revision=?))
     ON CONFLICT DO NOTHING`)
     .bind(c,id,t,account,m.revision,key,type,Number(entity.revision),context.location,context.revision,JSON.stringify(config),fingerprint,
-      result?JSON.stringify(result):null,stockId??null,stock?profile!.itemId:null,puzzle?JSON.stringify(puzzle):null,...guard.params,...identity(m,account),action.limit,c,t,id,type,action.limit,
+      result?JSON.stringify(result):null,stockId??null,stock?itemId:null,puzzle?JSON.stringify(puzzle):null,stock?quantity:1,...guard.params,...identity(m,account),action.limit,c,t,id,type,action.limit,
       stock?.token??null,c,t,stock?.token??null,result?device.clockRevision:null,c,device.clockRevision);
   if(testResult?.will){
     const [,will]=await db.batch([insert,db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,?,?)
@@ -161,8 +169,8 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
   const guard=decision==='approve'?await loadAction(db,actor,row.entity_id,row.interaction_type,terminalRevision!==undefined):null;
   if(guard?.terminal&&guard.terminal.revision!==terminalRevision)unavailable();
   if(consume&&row.inventory_id===null)fail(400,'NO_RESERVED_TERMINAL_ITEM');
-  const stock=guard&&row.inventory_id!==null?await terminalStock(db,c,String(row.trainer_id),row.inventory_id,
-    row.inventory_item!,{reserved:true,consume}):null;
+  const stock=guard&&row.inventory_id!==null?await entityStock(db,c,String(row.trainer_id),row.inventory_id,
+    row.inventory_item!,row.reserved_quantity,{reserved:true,consume}):null;
   if(guard&&(Number(guard.entity.revision)!==row.entity_revision||guard.context.location!==row.location||
     guard.context.revision!==row.position_revision))unavailable();
 
@@ -212,12 +220,12 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
       WHERE campaign=? AND id=? AND status='pending' AND ${memberGuard}
       ${current?`AND ${current.sql} AND ${memberGuard}`:''}
       ${stock?`AND EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?)
-        AND EXISTS(SELECT 1 FROM reservations WHERE campaign=? AND trainer=? AND inventory=? AND quantity>=1)`:''}
+        AND EXISTS(SELECT 1 FROM reservations WHERE campaign=? AND trainer=? AND inventory=? AND quantity>=?)`:''}
       AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM scene_entity_instances e
         WHERE e.campaign=? AND e.entity=j.value->>'$.id' AND e.record=j.value->>'$.before'))`)
       .bind(status,key,...resultParams,c,id,...identity(m,account),
         ...(current?[...current.params,...identity(actor,row.requester)]:[]),
-        ...(stock?[c,row.trainer_id,stock.token,c,row.trainer_id,row.inventory_id]:[]),plan,c)
+        ...(stock?[c,row.trainer_id,stock.token,c,row.trainer_id,row.inventory_id,row.reserved_quantity]:[]),plan,c)
   ];
   if(stock?.next)statements.push(db.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND changes()=1')
     .bind(stock.next.items,stock.next.token,c,row.trainer_id));
@@ -243,7 +251,15 @@ async function livePuzzle(db:D1Database,m:Member,row:Operation,account:string){
   if(action.action.mode!=='minigame'||Number(action.entity.revision)!==row.entity_revision||
     action.context.location!==row.location||action.context.revision!==row.position_revision||
     action.terminal&&action.terminal.revision!==stored.terminalRevision)unavailable();
-  return sceneGuard(m,row.entity_id,action,action.hosts[0]?.id);
+  const guard=sceneGuard(m,row.entity_id,action,action.hosts[0]?.id);
+  if(row.inventory_id!==null){
+    const stock=await entityStock(db,m.campaignId,String(row.trainer_id),row.inventory_id,row.inventory_item!,
+      row.reserved_quantity,{reserved:true});
+    guard.sql+=` AND EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?)
+      AND EXISTS(SELECT 1 FROM reservations WHERE campaign=? AND trainer=? AND inventory=? AND quantity>=?)`;
+    guard.params.push(m.campaignId,m.trainerId,stock.token,m.campaignId,m.trainerId,row.inventory_id,row.reserved_quantity);
+  }
+  return guard;
 }
 
 async function playPuzzle(db:D1Database,m:Member,account:string,b:Input){
@@ -333,7 +349,7 @@ export async function entityOperations(db:D1Database,m:Member,account:string,req
     if(master){
       const {results}=await db.prepare(`SELECT o.id,o.entity_id,t.name trainer_name,o.interaction_type,o.status,
         o.result_json,CASE WHEN o.puzzle_json IS NULL THEN o.config_json ELSE
-        json_set(o.config_json,'$.puzzleRun',json(o.puzzle_json)) END config_json,CASE WHEN o.inventory_id IS NULL THEN 0 ELSE 1 END reserved_quantity FROM scene_entity_operations o LEFT JOIN trainers t
+        json_set(o.config_json,'$.puzzleRun',json(o.puzzle_json)) END config_json,CASE WHEN o.inventory_id IS NULL THEN 0 ELSE o.reserved_quantity END reserved_quantity FROM scene_entity_operations o LEFT JOIN trainers t
         ON t.campaign=o.campaign AND t.id=o.trainer_id WHERE o.campaign=? AND o.interaction_type<>'DECRYPT'
         ORDER BY (o.status='pending') DESC,o.id DESC LIMIT 300`).bind(c).all();
       return {ready:true,operations:results};

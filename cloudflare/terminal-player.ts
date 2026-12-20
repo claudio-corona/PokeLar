@@ -4,7 +4,8 @@ import {poweredDevice,trainerActions,hostedPokemon,rocketAvailableSql} from './e
 import type {Entity} from './entities.ts';
 import {interactionContext} from './locations.ts';
 import {terminalSupported,type Profile,type TerminalRow} from './terminals.ts';
-import {terminalItems} from './entity-stock.ts';
+import {terminalItems,entityComponents} from './entity-stock.ts';
+import {bag} from './inventory.ts';
 import {createPuzzle,puzzleChallenge,puzzleSequence,type PuzzleRun} from './entity-puzzles.ts';
 
 type Document={id:number;title:string;folder:string|null;acquired:number;decrypted?:number;text?:string|null;contentType?:string|null;
@@ -137,8 +138,13 @@ export async function playerTerminal(env:Env,m:Member,account:string,id:number,r
     const byId=new Map(policies.map(policy=>[policy.id,policy]));
     const items=!granted&&config.mode==='virtual_item'&&config.itemId!==null&&actions.some(a=>a.type==='ACCESS')
       ?await terminalItems(db,c,t,config.itemId):[];
+    const inventory=!granted&&actions.some(action=>action.itemId!==null)?await bag(db,c,t).catch(error=>{
+      if(error instanceof Response&&error.status===404)return null;
+      throw error;
+    }):null;
     return {name:(entity.config.name as string)??'Terminale',requiredAccessLevel:actions.find(a=>a.type==='ACCESS')?.level??null,
       actions:actions.map(action=>({type:action.type,mode:action.mode,label:action.label,quantity:action.quantity,
+        ...(action.itemId!==null?{components:inventory?entityComponents(inventory,action.itemId,action.quantity):[]}:{}),
         ...(action.mode==='test'?{pool:action.pool,formula:action.formula,pokemonOptions:action.pokemonOptions}:{})})),
       theme:config.theme,mode:config.mode,prompt:config.prompt,palette:config.palette,granted,items,
       documents:results.map(doc=>{
