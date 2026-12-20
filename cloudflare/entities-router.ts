@@ -1,4 +1,4 @@
-import {Hono} from 'hono';
+import {Hono,type Context} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
 import {masterEntities} from './entities.ts';
 import {masterTerminal} from './terminals.ts';
@@ -7,17 +7,22 @@ import {entityOperations} from './entity-operations.ts';
 import {room} from './sync.ts';
 
 export const entitiesRouter=new Hono<ApiEnv>();
-entitiesRouter.all('/admin/entities',async c=>
-  ok(await masterEntities(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
+function inventoryChanged(c:Context<ApiEnv>,campaignId:string){
+  return (trainerId:string)=>c.executionCtx.waitUntil(room(c.env,campaignId).fetch('https://room/inventory',{
+    method:'POST',body:JSON.stringify(['master',trainerId])
+  }).then(()=>{}));
+}
+
+entitiesRouter.all('/admin/entities',async c=>{
+  const member=c.get('member');
+  return ok(await masterEntities(c.env.DB,member,c.get('session').account.id,c.req.raw,inventoryChanged(c,member.campaignId)));
+});
 
 for(const path of ['/entities/operations','/admin/entities/operations']){
   entitiesRouter.all(path,async c=>{
     const member=c.get('member');
-    return ok(await entityOperations(c.env.DB,member,c.get('session').account.id,c.req.raw,path.startsWith('/admin/'),trainerId=>{
-      c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
-        method:'POST',body:JSON.stringify(['master',trainerId])
-      }).then(()=>{}));
-    }));
+    return ok(await entityOperations(c.env.DB,member,c.get('session').account.id,c.req.raw,
+      path.startsWith('/admin/'),inventoryChanged(c,member.campaignId)));
   });
 }
 

@@ -1,3 +1,4 @@
+import {bag,returnComponent,type ComponentSnapshot} from './inventory.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
 
 const categories={
@@ -15,7 +16,7 @@ const dimensions:Record<keyof typeof categories,Record<string,string[]>>={
 
 type States=Record<string,string>;
 export type Entity={id:number;category:keyof typeof categories;revision:number;config:Record<string,unknown>&{interactions?:unknown[]};initialState:States;
-  model_id:number;poi_id:number|null;state:States;installed?:Record<string,number>;installedComponents?:Record<string,unknown>};
+  model_id:number;poi_id:number|null;state:States;installed?:Record<string,number>;installedComponents?:Record<string,ComponentSnapshot>};
 type Scene={revision:number;pois:{id:number;name:string;location_id:number}[];
   links:{id:number;name:string;from_location_id:number;to_location_id:number;controller_poi_id:number|null;access_state:string}[]};
 
@@ -39,7 +40,7 @@ export function nextState(category:Entity['category'],base:States,patch:unknown)
   return {...base,...patch};
 }
 
-export async function masterEntities(db:D1Database,member:Member,account:string,req:Request){
+export async function masterEntities(db:D1Database,member:Member,account:string,req:Request,onInventoryChanged:(trainerId:string)=>void){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   const c=member.campaignId;
   const snapshot=await db.prepare('SELECT data FROM scene_master_state WHERE campaign=?').bind(c).first<{data:string}>();
@@ -59,11 +60,14 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
     const names=new Map(rooms.results.map(row=>[row.location,row.name]));
     const pois=scene.pois.map(p=>({id:p.id,name:p.name,location_id:p.location_id,location_name:names.get(Number(p.location_id))??''}));
     return {ready:true,categories,dimensions,models:models.results.map(row=>JSON.parse(row.record)),
-      instances:instances.results.map(row=>JSON.parse(row.record)),pois,links:scene.links,componentRecipients:recipients.results};
+      instances:instances.results.map(row=>{
+        const {installedComponents,...entity}=JSON.parse(row.record) as Entity;
+        return entity;
+      }),pois,links:scene.links,componentRecipients:recipients.results};
   }
   if(req.method!=='POST')fail(405,'METHOD');
   const body=await req.json().catch(()=>null) as Record<string,unknown>|null;
-  if(body?.action!=='door_link'&&body?.action!=='instance_update')fail(501,'ENTITY_ACTION_NOT_MIGRATED');
+  if(body?.action!=='door_link'&&body?.action!=='instance_update'&&body?.action!=='remove_component')fail(501,'ENTITY_ACTION_NOT_MIGRATED');
   const {id,expectedRevision}=body;
   if(!isId(id)||!(typeof expectedRevision==='number'&&Number.isSafeInteger(expectedRevision)&&expectedRevision>=0))fail(400,'INVALID_ENTITY_ID');
   const stored=await db.prepare('SELECT record FROM scene_entity_instances WHERE campaign=? AND entity=?')
@@ -72,6 +76,38 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
   const entity=JSON.parse(stored.record) as Entity;
   if(Number(entity.revision)!==expectedRevision)conflict();
   const master=`EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)`;
+
+  if(body.action==='remove_component'){
+    const {slotId,recipientTrainerId}=body;
+    if(typeof slotId!=='string'||!isId(recipientTrainerId))fail(400,'INVALID_COMPONENT_REMOVAL');
+    const parts=entity.installedComponents;
+    if(entity.category!=='machine'||entity.poi_id==null||!parts||!Object.hasOwn(parts,slotId)||
+      !entity.installed||!Object.hasOwn(entity.installed,slotId)||parts[slotId].itemId!==entity.installed[slotId])
+      fail(409,'MACHINE_COMPONENT_UNAVAILABLE','Componente installato non disponibile.');
+    const current=await bag(db,c,String(recipientTrainerId));
+    const next=await returnComponent(current,parts[slotId]);
+    delete parts[slotId];
+    delete entity.installed[slotId];
+    entity.revision=expectedRevision+1;
+    const updated=await db.batch([
+      db.prepare(`UPDATE scene_entity_instances SET record=? WHERE campaign=? AND entity=? AND record=? AND ${master}
+        AND EXISTS(SELECT 1 FROM scene_master_state s, json_each(s.data,'$.pois') j
+          JOIN scene_positions p ON p.campaign=s.campaign AND p.location=j.value->>'$.location_id'
+          JOIN trainers t ON t.campaign=p.campaign AND t.id=p.trainer
+          JOIN bags b ON b.campaign=p.campaign AND b.trainer=p.trainer
+          WHERE s.campaign=? AND j.value->>'$.id'=? AND p.trainer=? AND t.trainerType='PG' AND b.token=?
+          AND NOT EXISTS(SELECT 1 FROM audio_encounters e JOIN audio_participants a ON a.campaign=e.campaign AND a.battle=e.id
+            WHERE e.campaign=p.campaign AND a.trainer=p.trainer AND e.status IN ('active','paused')))`)
+        .bind(JSON.stringify(entity),c,id,stored.record,c,account,member.revision,c,entity.poi_id,recipientTrainerId,current.token),
+      db.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND changes()=1')
+        .bind(next.items,next.token,c,recipientTrainerId),
+      db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
+        .bind(c,account,'entity.component.remove/'+id+'/'+slotId+'/'+recipientTrainerId)
+    ]);
+    if(!updated[0].meta.changes)fail(409,'MACHINE_COMPONENT_CHANGED','Entità, Borsa o posizione del destinatario cambiate.');
+    onInventoryChanged(String(recipientTrainerId));
+    return {id};
+  }
 
   let changedLink:number|null=null;
   if(body.action==='door_link'){

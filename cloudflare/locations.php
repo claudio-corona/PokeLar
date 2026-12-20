@@ -107,9 +107,26 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         $model['initialState']=pokelar_entity_state($model['category'],$model['initialState']);
         row('scene_entity_models',[$scope,$model['id'],json_encode($model,JSON_THROW_ON_ERROR)]);
     }
+    $machineComponents=[];
+    if($archive['ready']&&pokelar_table_exists($db,'entity_machine_installed')){
+        $components=$db->prepare('SELECT entity_id,slot_id,item_id,item_json FROM entity_machine_installed WHERE campaign_id=?');
+        $components->execute([$scope]);
+        foreach($components as $component){
+            $item=json_decode($component['item_json'],true,512,JSON_THROW_ON_ERROR);
+            $itemId=(int)$component['item_id'];
+            if((int)($item['item_id']??0)!==$itemId||!pokelar_cam_item_access($db,['campaignId'=>$scope],$itemId))continue;
+            $machineComponents[$component['entity_id']][$component['slot_id']]=[
+                'itemId'=>$itemId,'name'=>$item['item_name'],'section'=>$item['section'],
+                'category'=>$item['category']??'Strumento','description'=>$item['description']??'',
+                'imageUrl'=>pokelar_cam_local_item_media_url($db,$scope,$item['image_url']??null),
+                'isFromItemCatalog'=>true,'isStackable'=>true,
+            ];
+        }
+    }
     foreach($archive['instances'] as $entity){
         $entity['initialState']=pokelar_entity_state($entity['category'],$entity['initialState']);
         $entity['state']=pokelar_entity_state($entity['category'],$entity['state']);
+        if(isset($machineComponents[$entity['id']]))$entity['installedComponents']=(object)$machineComponents[$entity['id']];
         row('scene_entity_instances',[$scope,$entity['id'],json_encode($entity,JSON_THROW_ON_ERROR)]);
     }
     if($archive['ready']&&pokelar_table_exists($db,'entity_terminal_profiles')){

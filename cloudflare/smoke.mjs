@@ -574,6 +574,12 @@ assert.deepEqual(installed.installed,{'slot-a':91,'slot-b':91});
 assert.equal(installed.installedComponents['slot-a'].itemId,91);
 assert.ok(!(await (await call('2','trainers/me/inventory')).json()).items.some(item=>item.dbId===74));
 
+const removePart={action:'remove_component',id:40,expectedRevision:installed.revision,slotId:'slot-a',recipientTrainerId:2};
+assert.equal((await call('2','admin/entities','POST',removePart)).status,403);
+assert.equal((await call('1','admin/entities','POST',removePart)).status,200);
+assert.equal((await call('1','admin/entities','POST',removePart)).status,409);
+const restored=(await (await call('2','trainers/me/inventory')).json()).items.filter(i=>i.name==='Fusibile'&&i.dbId!==72);
+assert.deepEqual(restored.map(i=>[i.itemId,i.quantity,i.availableQuantity]),[[91,1,1]]);
 const repair={...basic,type:'REPAIR',mode:'minigame',limit:null,itemId:91,quantity:2,
   puzzles:[{type:'system_repair',difficulty:'normale'}]};
 sql.prepare("UPDATE scene_entity_instances SET record=json_insert(record,'$.config.interactions[#]',json(?)) WHERE entity=40")
