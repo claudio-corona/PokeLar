@@ -1,7 +1,8 @@
 import {activityHistory} from './activity-history.ts';
 import {foragingReceipt,resolveForaging} from './foraging-resolve.ts';
 import {room} from './sync.ts';
-import {foragingPreview} from './foraging-preview.ts';
+import {foragingSupport} from './foraging-preview.ts';
+import {authorizedForaging,decideForagingReview,listForagingReviews,requestForagingReview} from './foraging-reviews.ts';
 import {equippedModuleLevel,type Module} from './devices.ts';
 import {masterForaging,provisionForagingMaterials,saveForaging} from './foraging-config.ts';
 import {activityDay,updateActivityDay} from './activity-day.ts';
@@ -17,7 +18,18 @@ for(const master of [false,true]){
   activitiesRouter.get(path+'/:before',async c=>ok(await activityHistory(c.env.DB,c.get('member'),master,c.req.param('before'))));
 }
 
-activitiesRouter.post('/activities/cf/preview',async c=>ok(await foragingPreview(
+activitiesRouter.post('/activities/cf/preview',async c=>{
+  const body=await c.req.json<{kind?:unknown;command?:unknown}>().catch(()=>null);
+  const {plan}=await authorizedForaging(c.env.DB,c.get('member'),c.get('session').account.id,body?.kind,body?.command);
+  return ok(plan.summary);
+});
+activitiesRouter.get('/activities/cf/reviews',async c=>ok(await listForagingReviews(
+  c.env.DB,c.get('member'),c.get('session').account.id,false)));
+activitiesRouter.get('/admin/activities/cf/reviews',async c=>ok(await listForagingReviews(
+  c.env.DB,c.get('member'),c.get('session').account.id,true)));
+activitiesRouter.post('/activities/cf/request-review',async c=>ok(await requestForagingReview(
+  c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
+activitiesRouter.post('/admin/activities/cf/decide-review',async c=>ok(await decideForagingReview(
   c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
 activitiesRouter.post('/activities/cf/resolve',async c=>{
   const member=c.get('member');
@@ -104,7 +116,7 @@ activitiesRouter.get('/activities/cf',async c=>{
     day,current,foragingLocations,suspended:!!state.suspended,
     resources:foragingLocations.find(location=>location.locationId===current?.locationId)??null,
     recipes:[],stations:[],portable:[],modules,items:[...new Map(foragingLocations.flatMap(location=>
-      Object.values(location.materials).flat().map(item=>[item.slug,item] as const))).values()],supportPokemon:[]});
+      Object.values(location.materials).flat().map(item=>[item.slug,item] as const))).values()],supportPokemon:state.suspended?[]:await foragingSupport(db,member)});
 });
 
 activitiesRouter.get('/activities/cf/cover/:location/:asset',async c=>{

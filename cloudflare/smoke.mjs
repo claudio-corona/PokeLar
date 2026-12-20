@@ -1108,6 +1108,34 @@ const resolvedQuantity=resolvedForaging.result.outputs[targeted]??0;
 const targetedItem=sql.prepare("SELECT item FROM activity_materials WHERE campaign='master' AND slug=?").get(targeted).item;
 assert.equal(JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='master' AND trainer=3").get().items)
   .filter(item=>item.itemId===targetedItem).reduce((sum,item)=>sum+item.quantity,0),resolvedQuantity);
+sql.exec(`UPDATE activity_budgets SET budget=8,revision=revision+1 WHERE campaign='master' AND trainer=3;
+  UPDATE roster SET revision=revision+1,state=json_set(state,'$.pokemon',
+    json('[{"values":{"dbId":77,"name":"Supporto","hpCurrent":2,"isReserve":false}}]'))
+    WHERE campaign='master' AND trainer=3;`);
+const reviewCommand={...previewCommand,budgetRevision:'10',resourceRevision:'6',mode:'successes',evidence:6,
+  support:{pokemonId:77,mode:'die'}};
+assert.notEqual((await previewForage(reviewCommand)).status,200);
+const requestReview=await (await call('3','activities/cf/request-review','POST',{
+  kind:'foraging',command:reviewCommand,requestKey:'review-foraging-smoke-01'
+})).json();
+assert.equal(requestReview.status,'pending',JSON.stringify(requestReview));
+const foragingDecision={id:requestReview.id,revision:'1',approve:true,note:'Supporto e prova verificati'};
+assert.equal((await call('2','admin/activities/cf/decide-review','POST',foragingDecision)).status,403);
+const decisionResponse=await call('1','admin/activities/cf/decide-review','POST',foragingDecision);
+assert.equal(decisionResponse.status,200,await decisionResponse.text());
+const reviewList=await (await call('3','activities/cf/reviews')).json();
+assert.equal(reviewList.reviews[0].pokemonName,'Supporto');
+const approvedCommand=reviewList.reviews[0].command;
+assert.equal((await call('2','activities/cf/preview','POST',{kind:'foraging',command:approvedCommand})).status,404);
+const approvedPreview=await (await previewForage(approvedCommand)).json();
+assert.equal(approvedPreview.pool,8,JSON.stringify(approvedPreview));
+assert.equal((await previewForage({...approvedCommand,evidence:5})).status,409);
+const reviewResolve={kind:'foraging',command:approvedCommand,token:approvedPreview.token,requestKey:'approved-foraging-smoke-01'};
+const reviewedReceipt=await (await call('3','activities/cf/resolve','POST',reviewResolve)).json();
+assert.equal(reviewedReceipt.result?.roll.successes,6,JSON.stringify(reviewedReceipt));
+assert.equal(reviewedReceipt.result.roll.dice,null);
+assert.equal((await (await call('3','activities/cf/reviews')).json()).reviews[0].status,'used');
+assert.equal((await call('3','activities/cf/resolve','POST',{...reviewResolve,requestKey:'approved-foraging-smoke-02'})).status,409);
 const materialsAdmin=await (await call('1','admin/activities/cf')).json();
 const [proposal,collision]=materialsAdmin.references.rows.filter(row=>row.status==='proposed_missing');
 const publishMaterials=(slugs,createMissing=true)=>call('1','admin/activities/cf/materials','PUT',{slugs,createMissing});

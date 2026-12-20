@@ -1,6 +1,7 @@
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {appendInventory,bag,snapshot as inventorySnapshot,type ComponentSnapshot} from './inventory.ts';
-import {forageSnapshotSQL,prepareForaging} from './foraging-preview.ts';
+import {forageSnapshotSQL} from './foraging-preview.ts';
+import {authorizedForaging} from './foraging-reviews.ts';
 
 const validKey=(key:unknown):key is string=>typeof key==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(key);
 
@@ -44,18 +45,20 @@ export async function resolveForaging(db:D1Database,member:Member,account:{id:st
   const existing=await readReceipt(db,campaign,trainer,account.id,requestKey);
   if(existing)return replay(existing);
 
-  let plan:Awaited<ReturnType<typeof prepareForaging>>;
-  try{plan=await prepareForaging(db,member,account.id,body);}
+  let authorized:Awaited<ReturnType<typeof authorizedForaging>>;
+  try{authorized=await authorizedForaging(db,member,account.id,kind,command);}
   catch(error){
     const raced=await readReceipt(db,campaign,trainer,account.id,requestKey);
     if(raced)return replay(raced);
     throw error;
   }
+  const {plan,approval}=authorized;
   if(plan.summary.token!==token)fail(409,'FORAGING_PREVIEW_STALE','Condizioni modificate. Calcola di nuovo l’anteprima.');
   const {summary,snapshot,tiers,models}=plan;
   const current=await bag(db,campaign,trainer);
-  const dice=Array.from({length:summary.pool},()=>draw(6)+1);
-  const rawSuccesses=dice.filter(face=>face>=4).length;
+  const dice=summary.mode==='digital'?Array.from({length:summary.pool},()=>draw(6)+1):
+    summary.mode==='manual'?plan.command.evidence as number[]:null;
+  const rawSuccesses=dice?dice.filter(face=>face>=4).length:plan.command.evidence as number;
   const succeedsWithFate=Number(plan.command.pushFate);
   const successes=rawSuccesses+succeedsWithFate;
   const tier=Math.min(6,successes);
@@ -85,11 +88,17 @@ export async function resolveForaging(db:D1Database,member:Member,account:{id:st
   const status=Object.keys(outputs).length?'succeeded':'failed';
   const remainingAfter=snapshot.remaining===null?null:snapshot.remaining-summary.costUT;
   const willBefore=(JSON.parse(snapshot.vitals) as {willCurrent:number}).willCurrent;
-  const roll={mode:'digital',dice,successes,...(plan.command.pushFate?{rawSuccesses,automatic:1,willFate:true,
+  const roll={mode:summary.mode,dice,successes,...(plan.command.pushFate?{rawSuccesses,automatic:1,willFate:true,
     will:{before:willBefore,after:willBefore-1,spent:1,automatic:1,protected:true,trainerId:Number(trainer),pokemonId:null}}:{})};
   const receipt={id,requestKey,kind,day:plan.command.day,status,costUT:summary.costUT,
     result:{activity:plan.command.activity,profile:plan.profile,roll,outputs,draws,remainingAfter}};
   const written='EXISTS(SELECT 1 FROM foraging_receipts WHERE id=?)';
+  const approvalGuard=approval?`AND EXISTS(SELECT 1 FROM foraging_reviews WHERE campaign=? AND id=?
+    AND status='approved' AND revision=? AND token=?)`:'';
+  const approvalArgs=approval?[campaign,approval.id,approval.revision,approval.token]:[];
+  const supportGuard=plan.pokemon?`AND NOT EXISTS(SELECT 1 FROM scene_battle_subjects
+    WHERE campaign=? AND kind='pokemon' AND subject=?)`:'';
+  const supportArgs=plan.pokemon?[campaign,plan.pokemon.id]:[];
   const writes=[
     db.prepare(`INSERT INTO foraging_receipts(campaign,trainer,account,request_key,id,fingerprint,receipt)
       SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=?
@@ -103,24 +112,27 @@ export async function resolveForaging(db:D1Database,member:Member,account:{id:st
         SELECT 1 FROM activity_materials a JOIN scene_loot_catalog i ON i.item=a.item WHERE a.campaign=?
           AND a.slug=j.value->>'$.slug' AND a.item=j.value->>'$.item' AND i.name=j.value->>'$.name'
           AND i.category IS j.value->>'$.category' AND i.inventory IS j.value->>'$.inventory'))
+      ${approvalGuard} ${supportGuard}
       ON CONFLICT(campaign,account,request_key) DO NOTHING`)
       .bind(campaign,trainer,account.id,requestKey,id,fingerprint,JSON.stringify(receipt),
         campaign,account.id,trainer,member.revision,...plan.snapshotArgs,plan.command.day,snapshot.window_revision,
         snapshot.budget_revision,summary.costUT,snapshot.resource_revision,snapshot.remaining,snapshot.policies,
         snapshot.roster_revision,snapshot.clockRevision,snapshot.profile,snapshot.progression,snapshot.effects,snapshot.vitals,
-        snapshot.modules,snapshot.powered,campaign,trainer,current.token,JSON.stringify(models),campaign),
+        snapshot.modules,snapshot.powered,campaign,trainer,current.token,JSON.stringify(models),campaign,...approvalArgs,...supportArgs),
     db.prepare(`UPDATE activity_budgets SET spent=spent+?,revision=revision+1
       WHERE campaign=? AND trainer=? AND day=? AND ${written}`).bind(summary.costUT,campaign,trainer,plan.command.day,id),
     db.prepare(`UPDATE activity_resources SET remaining=?,revision=revision+1
       WHERE campaign=? AND location=? AND ${written}`).bind(remainingAfter,campaign,plan.command.locationId,id),
     db.prepare(`INSERT INTO dice_rolls(campaign_id,trainer_id,user_email,module_id,action_name,dice_count,results_json,successes,outcome)
       SELECT ?,?,?,?,?,?,?,?,? WHERE ${written}`).bind(campaign,trainer,account.email,plan.command.module??'ACTIVITY',
-        'Foraging · '+plan.command.activity,dice.length,JSON.stringify(dice),successes,status,id),
+        'Foraging · '+plan.command.activity,dice?.length??summary.pool,JSON.stringify(dice??[]),successes,status,id),
   ];
   if(status==='succeeded')writes.push(db.prepare(`UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND ${written}`)
     .bind(next.items,next.token,campaign,trainer,id));
   if(plan.command.pushFate)writes.push(db.prepare(`UPDATE roster SET state=json_set(state,'$.trainer.willCurrent',?),revision=revision+1
     WHERE campaign=? AND trainer=? AND ${written}`).bind(willBefore-1,campaign,trainer,id));
+  if(approval)writes.push(db.prepare(`UPDATE foraging_reviews SET status='used',receipt_id=?,revision=revision+1
+    WHERE campaign=? AND id=? AND ${written}`).bind(id,campaign,approval.id,id));
   const [changed]=await db.batch(writes);
   if(!changed.meta.changes){
     const raced=await readReceipt(db,campaign,trainer,account.id,requestKey);

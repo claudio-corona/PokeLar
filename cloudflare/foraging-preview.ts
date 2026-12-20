@@ -30,17 +30,17 @@ export const forageSnapshotSQL=`SELECT ${profileColumns},r.revision roster_revis
     LEFT JOIN activity_resources f ON f.campaign=r.campaign AND f.location=?
     WHERE r.campaign=? AND r.trainer=? AND t.trainerType='PG'`;
 
-export async function prepareForaging(db:D1Database,member:Member,account:string,body:unknown){
+export async function prepareForaging(db:D1Database,member:Member,account:string,body:unknown,review=false){
   const {campaignId,trainerId}=member;
   if(member.role!=='trainer'||member.status!=='active'||!trainerId)fail(403,'TRAINER_REQUIRED');
   if(!object(body)||body.kind!=='foraging'||!object(body.command))fail(400,'INVALID_FORAGING_REQUEST');
   const input=body.command;
   if(Object.keys(input).some(key=>!['day','windowRevision','budgetRevision','positionRevision','mode','module','pushFate','locationId',
-    'activity','resourceRevision','ut','target'].includes(key)))fail(400,'INVALID_FORAGING_REQUEST');
+    'activity','resourceRevision','ut','target','support','evidence'].includes(key)))fail(400,'INVALID_FORAGING_REQUEST');
   const {day,windowRevision,budgetRevision,positionRevision,mode,locationId,activity,resourceRevision,ut}=input;
-  const {module=null,target=null,pushFate=false}=input;
+  const {module=null,target=null,pushFate=false,support=null,evidence=null}=input;
   if(!validUT(day)||!validUT(positionRevision)||!validRevision(windowRevision)||!validRevision(budgetRevision)||
-    !validRevision(resourceRevision)||mode!=='digital'||typeof locationId!=='number'||!Number.isSafeInteger(locationId)||locationId<1||
+    !validRevision(resourceRevision)||!(mode==='digital'||review&&(mode==='manual'||mode==='successes'))||typeof locationId!=='number'||!Number.isSafeInteger(locationId)||locationId<1||
     typeof activity!=='string'||!Object.hasOwn(table.activity_rules,activity)||
     !validUT(ut)||ut<1||typeof pushFate!=='boolean'||(target!==null&&typeof target!=='string')||
     (module!==null&&module!=='SCAN'&&module!=='REPAIR'))fail(400,'INVALID_FORAGING_REQUEST');
@@ -80,19 +80,39 @@ export async function prepareForaging(db:D1Database,member:Member,account:string
     WHERE a.campaign=? AND a.slug IN (SELECT value FROM json_each(?)) ORDER BY a.slug`)
     .bind(campaignId,JSON.stringify(slugs)).all<{slug:string;item:number;name:string;category:string|null;inventory:string|null}>();
   if(models.results.length!==slugs.length)fail(409,'FORAGING_MATERIALS_MISSING','Materiali da associare o verificare nel catalogo.');
+  let pokemon:{id:number;name:string}|null=null;
+  if(support!==null){
+    if(!review||!object(support)||support.mode!=='die'||typeof support.pokemonId!=='number'||
+      !Number.isSafeInteger(support.pokemonId)||support.pokemonId<1||Object.keys(support).length!==2)
+      fail(403,'FORAGING_SUPPORT_NOT_ALLOWED','Supporto Pokémon da autorizzare.');
+    pokemon=(await foragingSupport(db,member)).find(entry=>entry.id===support.pokemonId)??null;
+    if(!pokemon)fail(409,'FORAGING_SUPPORT_UNAVAILABLE','Pokémon di supporto non disponibile.');
+  }
+  const pokemonBonus=pokemon?1:0;
   const moduleBonus=module?2:0,timeBonus=table.time_bonus_by_ut[ut];
-  const pool=attributeValue+skillValue+moduleBonus+timeBonus;
+  const pool=attributeValue+skillValue+moduleBonus+timeBonus+pokemonBonus;
+  if(mode==='digital'?evidence!==null:mode==='manual'?
+    !Array.isArray(evidence)||evidence.length!==pool||!evidence.every(face=>validUT(face)&&face>=1&&face<=6):
+    !validUT(evidence)||evidence>pool)fail(400,'INVALID_FORAGING_EVIDENCE','Dadi o successi dichiarati non validi.');
   const vitals=JSON.parse(snapshot.vitals??'{}') as {hpCurrent?:number;willCurrent?:number};
   if(pushFate&&(pool<1||!(Number(vitals.hpCurrent)>0)||!(Number(vitals.willCurrent)>0)))
     fail(409,'FORAGING_WILL_UNAVAILABLE','Pushing Fate non disponibile per questa ricerca.');
-  const breakdown={attribute:rule.attribute,attributeValue,skill:rule.skill,skillValue,module,moduleBonus};
-  const command={day,windowRevision,budgetRevision,positionRevision,mode,locationId,activity,resourceRevision,ut,target,module,pushFate};
+  const breakdown={attribute:rule.attribute,attributeValue,skill:rule.skill,skillValue,module,moduleBonus,pokemonBonus};
+  const command={day,windowRevision,budgetRevision,positionRevision,mode,locationId,activity,resourceRevision,ut,target,module,pushFate,...(pokemon?{support:{pokemonId:pokemon.id,mode:'die'}}:{}),
+    ...(evidence!==null?{evidence:evidence as number|number[]}:{})};
   const token=await hash(JSON.stringify([campaignId,trainerId,account,member.revision,command,breakdown,
     snapshot.roster_revision,snapshot.clockRevision,snapshot.remaining,policy,models.results]));
   const summary={kind:'foraging' as const,mode,costUT:ut,pool,breakdown,timeBonus,targetMinimum:target===null?null:first,token};
-  return {summary,command,snapshot,snapshotArgs,tiers,models:models.results,profile:policy.profile};
+  return {summary,command,snapshot,snapshotArgs,tiers,models:models.results,profile:policy.profile,pokemon};
 }
 
-export async function foragingPreview(db:D1Database,member:Member,account:string,body:unknown){
-  return (await prepareForaging(db,member,account,body)).summary;
+export async function foragingSupport(db:D1Database,member:Member){
+  if(member.role!=='trainer'||!member.trainerId)return [];
+  return (await db.prepare(`SELECT p.value->>'$.values.dbId' id,
+      coalesce(p.value->>'$.values.name',p.value->>'$.values.species','Pokémon') name
+    FROM roster r,json_each(r.state,'$.pokemon') p WHERE r.campaign=? AND r.trainer=?
+      AND p.value->>'$.values.dbId'>0 AND coalesce(p.value->>'$.values.isReserve',0)=0
+      AND p.value->>'$.values.hpCurrent'>0 AND NOT EXISTS(SELECT 1 FROM scene_battle_subjects b
+        WHERE b.campaign=r.campaign AND b.kind='pokemon' AND b.subject=p.value->>'$.values.dbId')
+    ORDER BY id`).bind(member.campaignId,member.trainerId).all<{id:number;name:string}>()).results;
 }

@@ -81,7 +81,7 @@ function ReviewDecision({r,disabled,save,onDirty}:{r:Review;disabled:boolean;sav
 type CraftingTab='recipes'|'stations'|'materials'|'reviews';
 type MaterialFilter='all'|'prepare'|'verify'|'ready';
 const materialStatus=(r:Ref)=>r.usable?'Pronto':r.issue?'Da riconciliare':statusNames[r.status]??r.status;
-const reviewStatuses:Record<string,string>={pending:'Da autorizzare',approved:'Autorizzata',rejected:'Rifiutata',applied:'Applicata',used:'Utilizzata',consumed:'Utilizzata',cancelled:'Annullata',expired:'Scaduta',stale:'Da aggiornare'};
+const reviewStatuses:Record<string,string>={pending:'Da autorizzare',approved:'Autorizzata',declined:'Rifiutata',rejected:'Rifiutata',applied:'Applicata',used:'Utilizzata',consumed:'Utilizzata',cancelled:'Annullata',expired:'Scaduta',stale:'Da aggiornare'};
 function CraftingConsole({client,data,busy,readOnly,error,save,refresh,selected,setSelected,reviews,reviewAction}:{client:BoundCampaignClient;data:MasterData|null;busy:boolean;readOnly:boolean;error:string;save:Save;refresh:()=>void;selected:string[];setSelected:Dispatch<SetStateAction<string[]>>;reviews:Review[];reviewAction:(r?:Review,approve?:boolean,note?:string)=>Promise<void>}){
   const [tab,setTab]=useState<CraftingTab>('recipes'),[query,setQuery]=useState(''),[stationFilter,setStationFilter]=useState('all'),[materialFilter,setMaterialFilter]=useState<MaterialFilter>('prepare'),[reviewFilter,setReviewFilter]=useState('pending');
   const [editing,setEditing]=useState<string|null>(null),[reviewId,setReviewId]=useState<string|null>(null),[draft,setDraft]=useState(false),[reviewsLoaded,setReviewsLoaded]=useState(false);
