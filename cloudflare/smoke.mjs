@@ -1,3 +1,4 @@
+import {craftingOutcome} from './crafting-outcome.ts';
 import {DatabaseSync} from 'node:sqlite';
 import {migrate} from './schema.mjs';
 import assert from 'node:assert/strict';
@@ -1207,6 +1208,19 @@ const recipeFormula={specialization:'crafts',attribute:'dexterity',skill:'crafts
   tiers:[{successes:2,outputs:[{slug:'risultato-prova-ricetta',quantity:1}]}],
   loss:{mode:'none'},criticalLoss:{mode:'all_inputs'}};
 const customInput={...recipeInput,recipeId:null,expectedRevision:null,stationLevel:0,formula:recipeFormula};
+const automaticFixture={recipe_id:'CHECK',difficulty:2,is_recycling:false,roll_policy:{mode:'automatic',automatic_outcome_threshold:2},
+  outcomes:[{min_successes:0,outputs:[]},{min_successes:2,outputs:[{slug:'result',quantity:1}]}],
+  consume_on_failure:{mode:'none'},consume_on_critical_failure:{mode:'all_inputs'}};
+const automaticResult=craftingOutcome(automaticFixture,{input:2},null,false);
+assert.deepEqual(automaticResult.outputs,{result:1});
+assert.deepEqual(automaticResult.consumed,{input:2});
+const criticalFixture={...automaticFixture,difficulty:3};
+const criticalResult=craftingOutcome(criticalFixture,{input:2},0,false);
+assert.equal(criticalResult.critical,true);
+assert.deepEqual(criticalResult.outputs,{});
+assert.deepEqual(criticalResult.consumed,{input:2});
+const recycleResult=craftingOutcome({...automaticFixture,is_recycling:true}, {input:2},0,false);
+assert.deepEqual(recycleResult.consumed,{input:2});
 const customRecipe=await (await call('1','admin/activities/cf/recipes','PUT',customInput)).json();
 assert.match(customRecipe.recipeId??'',/^CUS-/,JSON.stringify(customRecipe));
 sql.exec(`UPDATE scene_trainer_roll_profiles SET profile=json_set(profile,'$.stats.dexterity',4,'$.skills.crafts',2)
