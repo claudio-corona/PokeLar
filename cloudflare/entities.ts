@@ -15,7 +15,7 @@ const dimensions:Record<keyof typeof categories,Record<string,string[]>>={
 
 type States=Record<string,string>;
 export type Entity={id:number;category:keyof typeof categories;revision:number;config:Record<string,unknown>&{interactions?:unknown[]};initialState:States;
-  model_id:number;poi_id:number|null;state:States;installed?:Record<string,number>};
+  model_id:number;poi_id:number|null;state:States;installed?:Record<string,number>;installedComponents?:Record<string,unknown>};
 type Scene={revision:number;pois:{id:number;name:string;location_id:number}[];
   links:{id:number;name:string;from_location_id:number;to_location_id:number;controller_poi_id:number|null;access_state:string}[]};
 

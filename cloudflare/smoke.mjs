@@ -563,6 +563,17 @@ assert.equal((await stockCount()).availableQuantity,1);
 const consumeParts={action:'resolve',decision:'approve',id:machineResult.operation.id,consume:true};
 assert.equal((await call('1','admin/entities/operations','POST',consumeParts)).status,200);
 assert.deepEqual([(await stockCount()).quantity,(await stockCount()).availableQuantity],[1,1]);
+sql.prepare("UPDATE bags SET items=json_insert(items,'$[#]',json(?)) WHERE trainer=2")
+  .run(JSON.stringify({...hardware,dbId:74,quantity:2,availableQuantity:2}));
+const installOrder=await (await startEntity({...machineOrder,inventoryId:74,requestKey:crypto.randomUUID()})).json();
+const installParts={action:'resolve',decision:'approve',id:installOrder.operation.id,install:true};
+assert.equal((await call('1','admin/entities/operations','POST',installParts)).status,200);
+assert.equal((await call('1','admin/entities/operations','POST',installParts)).status,200);
+const installed=JSON.parse(sql.prepare("SELECT record FROM scene_entity_instances WHERE entity=40").get().record);
+assert.deepEqual(installed.installed,{'slot-a':91,'slot-b':91});
+assert.equal(installed.installedComponents['slot-a'].itemId,91);
+assert.ok(!(await (await call('2','trainers/me/inventory')).json()).items.some(item=>item.dbId===74));
+
 const repair={...basic,type:'REPAIR',mode:'minigame',limit:null,itemId:91,quantity:2,
   puzzles:[{type:'system_repair',difficulty:'normale'}]};
 sql.prepare("UPDATE scene_entity_instances SET record=json_insert(record,'$.config.interactions[#]',json(?)) WHERE entity=40")

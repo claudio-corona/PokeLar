@@ -152,15 +152,16 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
 }
 
 async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventoryChanged:(trainerId:string)=>void){
-  const {id,decision}=b,effects=b.effects??[],outcome=b.outcome??'success',consume=b.consume??false;
+  const {id,decision}=b,effects=b.effects??[],outcome=b.outcome??'success',consume=b.consume??false,install=b.install??false;
   if(b.action!=='resolve'||!validId(id)||(decision!=='approve'&&decision!=='reject'&&decision!=='cancel')||
-    !Array.isArray(effects)||effects.length>30||typeof consume!=='boolean'||b.install||decision!=='approve'&&(effects.length||consume)||
+    !Array.isArray(effects)||effects.length>30||typeof consume!=='boolean'||typeof install!=='boolean'||consume&&install||
+    decision!=='approve'&&(effects.length||consume||install)||install&&outcome!=='success'||
     (outcome!=='success'&&outcome!=='failure'))fail(400,'INVALID_ENTITY_DECISION');
   const c=m.campaignId;
   const read=()=>db.prepare('SELECT * FROM scene_entity_operations WHERE campaign=? AND id=?').bind(c,id).first<Operation>();
   const row=await read();
   if(!row||row.interaction_type==='DECRYPT')fail(404,'ENTITY_OPERATION_NOT_FOUND');
-  const key=await hash(JSON.stringify(consume?[decision,outcome,effects,consume]:[decision,outcome,effects]));
+  const key=await hash(JSON.stringify(install?[decision,outcome,effects,'install']:consume?[decision,outcome,effects,consume]:[decision,outcome,effects]));
   const closed=(op:Operation)=>{
     if(op.decision_key!==key)fail(409,'ENTITY_OPERATION_CLOSED','Tentativo già chiuso.');
     return publicOperation(op);
@@ -171,9 +172,9 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
   const terminalRevision=(JSON.parse(row.config_json) as {terminalRevision?:number}).terminalRevision;
   const guard=decision==='approve'?await loadAction(db,actor,row.entity_id,row.interaction_type,terminalRevision!==undefined):null;
   if(guard?.terminal&&guard.terminal.revision!==terminalRevision)unavailable();
-  if(consume&&row.inventory_id===null)fail(400,'NO_RESERVED_TERMINAL_ITEM');
+  if((consume||install)&&row.inventory_id===null)fail(400,'NO_RESERVED_TERMINAL_ITEM');
   const stock=guard&&row.inventory_id!==null?await entityStock(db,c,String(row.trainer_id),row.inventory_id,
-    row.inventory_item!,row.reserved_quantity,{reserved:true,consume}):null;
+    row.inventory_item!,row.reserved_quantity,{reserved:true,consume,install}):null;
   if(guard&&(Number(guard.entity.revision)!==row.entity_revision||guard.context.location!==row.location||
     guard.context.revision!==row.position_revision))unavailable();
 
@@ -197,8 +198,33 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
     entity.revision=Number(entity.revision)+1;
     return {id:effect.entityId,before,after:JSON.stringify(entity)};
   });
-  const plan=JSON.stringify(updates);
   const storedResult=row.result_json?JSON.parse(row.result_json):null;
+  if(install){
+    const machine=guard?.action.mode==='simple'?guard.action.machinery:undefined;
+    const slots=storedResult?.slots;
+    if(!guard||!stock||!machine||storedResult?.outcome!=='success'||!Array.isArray(slots)||
+      !slots.length||slots.length!==row.reserved_quantity||new Set(slots).size!==slots.length)
+      fail(409,'MACHINE_INSTALL_UNAVAILABLE');
+    const update=updates.find(entry=>entry.id===row.entity_id);
+    const before=guard.stored.record;
+    const entity=JSON.parse(update?.after??before) as Entity;
+    const installed={...entity.installed};
+    const components={...entity.installedComponents};
+    for(const slot of slots){
+      if(typeof slot!=='string'||Object.hasOwn(installed,slot)||!machine.elements.some(element=>
+        element.id===slot&&element.type==='item_slot'&&element.itemId===row.inventory_item))
+        fail(409,'MACHINE_SLOT_CHANGED');
+      Object.defineProperty(installed,slot,{value:row.inventory_item,enumerable:true});
+      Object.defineProperty(components,slot,{value:stock.item,enumerable:true});
+    }
+    entity.installed=installed;
+    entity.installedComponents=components;
+    entity.revision=Number(guard.entity.revision)+1;
+    const after=JSON.stringify(entity);
+    if(update)update.after=after;
+    else updates.push({id:row.entity_id,before,after});
+  }
+  const plan=JSON.stringify(updates);
   const hostId=guard?.action.type==='PORYGON'?(storedResult?.pokemonId??guard.hosts[0]?.id):undefined;
   if(hostId!==undefined&&!guard?.hosts.some(host=>host.id===hostId))unavailable();
   const current=guard?sceneGuard(actor,row.entity_id,guard,hostId):null;
@@ -223,12 +249,14 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
       WHERE campaign=? AND id=? AND status='pending' AND ${memberGuard}
       ${current?`AND ${current.sql} AND ${memberGuard}`:''}
       ${stock?`AND EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?)
-        AND EXISTS(SELECT 1 FROM reservations WHERE campaign=? AND trainer=? AND inventory=? AND quantity>=?)`:''}
+        AND EXISTS(SELECT 1 FROM reservations WHERE campaign=? AND trainer=? AND inventory=? AND quantity${install?'=':'>='}?)`:''}
+      ${install?`AND NOT EXISTS(SELECT 1 FROM team_settings WHERE campaign=? AND trainer=? AND device=?)`:''}
       AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM scene_entity_instances e
         WHERE e.campaign=? AND e.entity=j.value->>'$.id' AND e.record=j.value->>'$.before'))`)
       .bind(status,key,...resultParams,c,id,...identity(m,account),
         ...(current?[...current.params,...identity(actor,row.requester)]:[]),
-        ...(stock?[c,row.trainer_id,stock.token,c,row.trainer_id,row.inventory_id,row.reserved_quantity]:[]),plan,c)
+        ...(stock?[c,row.trainer_id,stock.token,c,row.trainer_id,row.inventory_id,row.reserved_quantity]:[]),
+        ...(install?[c,row.trainer_id,row.inventory_id]:[]),plan,c)
   ];
   if(stock?.next)statements.push(db.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND changes()=1')
     .bind(stock.next.items,stock.next.token,c,row.trainer_id));
