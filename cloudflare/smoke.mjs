@@ -1072,8 +1072,22 @@ assert.equal((await previewForage({...previewCommand,resourceRevision:'4'})).sta
 assert.equal((await previewForage({...previewCommand,ut:1})).status,400);
 assert.equal(sql.prepare("SELECT spent FROM activity_budgets WHERE campaign='master' AND trainer=3 AND day=?").get(activityDay.day).spent,2);
 assert.equal(sql.prepare("SELECT remaining FROM activity_resources WHERE campaign='master' AND location=1001").get().remaining,16);
-
-
+const foragingKey='foraging-smoke-test-0001';
+const resolveBody={kind:'foraging',command:previewCommand,requestKey:foragingKey,token:previewResult.token};
+const resolvedForaging=await (await call('3','activities/cf/resolve','POST',resolveBody)).json();
+assert.equal(resolvedForaging.requestKey,foragingKey,JSON.stringify(resolvedForaging));
+assert.equal(resolvedForaging.result.roll.dice.length,7);
+assert.equal(resolvedForaging.costUT,2);
+assert.equal(sql.prepare("SELECT spent FROM activity_budgets WHERE campaign='master' AND trainer=3 AND day=?").get(activityDay.day).spent,4);
+assert.equal(sql.prepare("SELECT remaining FROM activity_resources WHERE campaign='master' AND location=1001").get().remaining,14);
+assert.deepEqual(await (await call('3','activities/cf/resolve','POST',resolveBody)).json(),resolvedForaging);
+assert.deepEqual(await (await call('3','activities/cf/receipt/'+foragingKey)).json(),resolvedForaging);
+assert.equal((await call('2','activities/cf/receipt/'+foragingKey)).status,404);
+assert.equal((await call('3','activities/cf/resolve','POST',{...resolveBody,token:'a'.repeat(64)})).status,409);
+const resolvedQuantity=resolvedForaging.result.outputs[targeted]??0;
+const targetedItem=sql.prepare("SELECT item FROM activity_materials WHERE campaign='master' AND slug=?").get(targeted).item;
+assert.equal(JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='master' AND trainer=3").get().items)
+  .filter(item=>item.itemId===targetedItem).reduce((sum,item)=>sum+item.quantity,0),resolvedQuantity);
 const materialsAdmin=await (await call('1','admin/activities/cf')).json();
 const [proposal,collision]=materialsAdmin.references.rows.filter(row=>row.status==='proposed_missing');
 const publishMaterials=(slugs,createMissing=true)=>call('1','admin/activities/cf/materials','PUT',{slugs,createMissing});

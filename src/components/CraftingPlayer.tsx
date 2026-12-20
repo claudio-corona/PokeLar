@@ -24,7 +24,7 @@ type CraftPresentation={
   stations?:Record<string,{itemSlug:string}>;
   availableByStation:Record<string,Record<string,number>>;
 };
-type Catalogue={readOnly?:boolean;foragingPreview?:boolean;willCurrent?:number;ready:boolean;day:Day;current:{locationId:number;positionRevision:number}|null;recipes:Recipe[];stations:Station[];portable:Station[];resources:{revision:string;remaining:number|null;activities:string[]}|null;foragingLocations:ForagingLocation[];suspended?:boolean;modules:string[];items:Ref[];supportPokemon?:{id:number;name:string}[];craftingPresentation?:CraftPresentation};
+type Catalogue={readOnly?:boolean;foragingDigital?:boolean;willCurrent?:number;ready:boolean;day:Day;current:{locationId:number;positionRevision:number}|null;recipes:Recipe[];stations:Station[];portable:Station[];resources:{revision:string;remaining:number|null;activities:string[]}|null;foragingLocations:ForagingLocation[];suspended?:boolean;modules:string[];items:Ref[];supportPokemon?:{id:number;name:string}[];craftingPresentation?:CraftPresentation};
 type Preview={kind:Kind;costUT:number;mode:string;token:string;pool:number|null;difficulty?:number;timeBonus?:number;targetMinimum?:number|null;breakdown:{attribute:string;attributeValue:number;skill:string;skillValue:number;moduleBonus:number;module:string|null};inputs?:Record<string,number>};
 type Receipt={id:string;kind:Kind;requestKey:string;status:'succeeded'|'failed';costUT:number;result:{roll:{mode:string;dice:number[]|null;successes:number|null};critical?:boolean;outputs:Record<string,number>;consumed?:Record<string,number>}};
 const activityNames:Record<string,string>={collection:'Raccolta',extraction:'Estrazione',recovery:'Recupero',recycling:'Riciclo ambientale'};
@@ -156,8 +156,8 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   const selected=stations.find(s=>stationKey(s)===stationId);
   const groupsValid=!!r&&r.ingredients.every((g,i)=>!g.group||((groups[i]?.length===g.quantity)&&groups[i].every(x=>g.allowed_items?.some(a=>a.slug===x))&&(!g.distinct_items||new Set(groups[i]).size===g.quantity)));
   const day=data?.day,current=data?.current,resources=data?.foragingLocations?.find(x=>String(x.locationId)===foragingLocation);
-  const previewOnly=kind==='foraging'&&data?.readOnly&&data.foragingPreview;
-  const canPreview=!!(data?.ready&&(!data.readOnly||previewOnly)&&day?.available&&day.day!==null&&day.window&&day.budget&&!data.suspended&&(kind==='foraging'||!!current)&&!busy&&(!pending||checkedMissing)&&
+  const foragingDigital=kind==='foraging'&&data?.readOnly&&data.foragingDigital;
+  const canPreview=!!(data?.ready&&(!data.readOnly||foragingDigital)&&day?.available&&day.day!==null&&day.window&&day.budget&&!data.suspended&&(kind==='foraging'||!!current)&&!busy&&(!pending||checkedMissing)&&
     (kind==='crafting'?r&&stationValid&&recipeStationState!=='excluded'&&groupsValid&&(r.station.min_level===0||selected)&&r.costUT<=day.budget.remainingUT:resources&&resources.activities.includes(activity)&&(!target||resources.materials?.[activity]?.some(m=>m.slug===target))&&ut>=1&&ut<=(activity==='collection'?3:4)&&(!target||ut>=2)&&ut<=day.budget.remainingUT&&(resources.remaining===null||ut<=resources.remaining)));
   async function invite(){
     if(!preview||!helper)return;
@@ -202,7 +202,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     savePending(storage,null);
     if(!live.current)return;
     setPending(null);setCheckedMissing(false);setReceipt(result);setPreview(null);onChanged();
-    try{await load();await loadReviews();}catch{if(live.current)setError('Ricevuta acquisita. Aggiorna il catalogo.');}
+    try{const catalogue=await load();if(!catalogue.readOnly)await loadReviews();}catch{if(live.current)setError('Ricevuta acquisita. Aggiorna il catalogo.');}
   }
   async function resolve(){
     if(!preview)return;
@@ -250,7 +250,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     {!data&&busy&&<p role="status">Caricamento…</p>}
     {data?.ready===false&&<p>Crafting e Foraging non ancora inizializzati.</p>}
     {data?.ready&&<>
-      {data.readOnly&&<p role="status">{previewOnly?'Anteprima disponibile. La risoluzione delle ricerche è in migrazione.':'Catalogo in consultazione. Le operazioni di Crafting sono in migrazione.'}</p>}
+      {data.readOnly&&!foragingDigital&&<p role="status">Catalogo in consultazione. Le operazioni di Crafting sono in migrazione.</p>}
       {data.suspended&&<p>Attività sospese durante il combattimento.</p>}
       {!data.suspended&&kind==='crafting'&&!current&&<p>Posizione non disponibile per il crafting.</p>}
       {!data.suspended&&(current||kind==='foraging'||!requestedKind)&&<>
@@ -317,11 +317,14 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
             </section>
           </>}
         </>}
-        {(!data.readOnly||previewOnly)&&prepVisible&&<div className={kind==='crafting'?'silph-container':'space-y-2'}>
+        {(!data.readOnly||foragingDigital)&&prepVisible&&<div className={kind==='crafting'?'silph-container':'space-y-2'}>
         {kind==='crafting'&&<div className="silph-titolo-container"><h6 className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-orange-400"><SlidersHorizontal className="size-4"/>Opzioni aggiuntive</h6></div>}
         {kind==='foraging'?<EntitySegments label="Modulo facoltativo" value={module} options={[["","Nessuno"],...data.modules.filter(x=>x==='SCAN'||x==='REPAIR'&&['recovery','recycling'].includes(activity)).map(x=>[x,x] as [string,string])]} disabled={busy} onChange={v=>{clear();setModule(v);}}/>:<label className="block text-xs">Modulo facoltativo<select aria-label="Modulo facoltativo" className={masterField} value={module} disabled={busy} onChange={e=>{clear();setModule(e.target.value);}}><option value="">Nessuno</option>{data.modules.filter(x=>kind==='crafting'?r?.mode==='digital'&&x===r.module:x==='SCAN'||(x==='REPAIR'&&['recovery','recycling'].includes(activity))).map(x=><option key={x} value={x}>{x}</option>)}</select></label>}
+        {foragingDigital&&<label className="flex gap-2 text-xs"><input type="checkbox" checked={pushFate}
+          disabled={busy||data.willCurrent===0&&!pushFate} onChange={event=>{setPushFate(event.target.checked);setPreview(null);}}/>
+          Pushing Fate · 1 WP allenatore · +1 successo protetto</label>}
         {kind==='foraging'&&<button className={silphAction} disabled={!canPreview} onClick={()=>void run(requestPreview)}>Calcola anteprima</button>}
-        {!previewOnly&&<details className={kind==='foraging'?'silph-container space-y-3':'space-y-2'} open={kind==='crafting'&&(r?.masterReview||recipeStationState==='support')?true:undefined}><summary className="cursor-pointer text-sm font-medium">Autorizzazioni Master e supporto Pokémon</summary>
+        {!foragingDigital&&<details className={kind==='foraging'?'silph-container space-y-3':'space-y-2'} open={kind==='crafting'&&(r?.masterReview||recipeStationState==='support')?true:undefined}><summary className="cursor-pointer text-sm font-medium">Autorizzazioni Master e supporto Pokémon</summary>
           {kind==='foraging'?<EntitySegments label="Modalità richiesta" value={reviewMode} options={[["digital","Digitale"],["manual","Dadi fisici"],["successes","Successi dichiarati"]]} disabled={busy} onChange={v=>{clear();setReviewMode(v);}}/>:<label className="block text-xs">Modalità richiesta<select className={masterField} value={reviewMode} disabled={busy} onChange={e=>{clear();setReviewMode(e.target.value);}}><option value="digital">Digitale</option><option value="manual">Dadi fisici dichiarati</option><option value="successes">Successi dichiarati</option>{kind==='crafting'&&r?.situational&&<option value="no_roll">Senza prova (situazionale)</option>}</select></label>}
           {['manual','successes'].includes(reviewMode)&&<label className="block text-xs">{reviewMode==='manual'?'Dadi separati da virgola':'Successi'}<input className={masterField} value={evidence} disabled={busy} onChange={e=>{clear();setEvidence(e.target.value);}}/></label>}
           {kind==='foraging'?<div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 p-3 space-y-2"><h6 className="font-mono text-xs text-emerald-300">Supporto Pokémon · +1 dado su autorizzazione</h6><EntitySegments label="Pokémon della squadra" value={pokemon} options={[["","Nessuno"],...(data.supportPokemon??[]).map(p=>[String(p.id),p.name] as [string,string])]} disabled={busy} onChange={v=>{clear();setPokemon(v);setSupportMode('die');}}/><p className="text-xs text-slate-400">Scegli un Pokémon della tua squadra, non in riserva, con PS maggiori di zero e non impegnato in combattimento. Non serve farlo uscire dalla Ball o collocarlo sulla mappa.</p>{!hasSupport&&<p className="text-xs text-amber-300">Nessun Pokémon della squadra disponibile.</p>}<p className="text-[11px] text-slate-400">La scelta di un luogo di Foraging non sposta il PG o i Pokémon sulla mappa.</p></div>:<label className="block text-xs">Pokémon della squadra<select className={masterField} value={pokemon} disabled={busy} onChange={e=>{clear();setPokemon(e.target.value);setSupportMode('die');}}><option value="">Nessuno</option>{data.supportPokemon?.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
@@ -346,9 +349,8 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
           <p className="text-sm">{preview.value.pool===null?'Nessun tiro':preview.value.pool+' dadi D6'}{preview.value.difficulty!==undefined&&preview.value.pool!==null?' · Difficoltà '+preview.value.difficulty:''}</p>
           {preview.value.pool!==null&&<p className="text-xs">{attrs[preview.value.breakdown.attribute]??preview.value.breakdown.attribute} {preview.value.breakdown.attributeValue} + {attrs[preview.value.breakdown.skill]??preview.value.breakdown.skill} {preview.value.breakdown.skillValue} + modulo {preview.value.breakdown.moduleBonus}{preview.value.timeBonus!==undefined?' + tempo '+preview.value.timeBonus:''}</p>}
           {preview.value.targetMinimum!=null&&<p className="text-xs">Soglia minima ricerca mirata: {preview.value.targetMinimum}</p>}
-          {!previewOnly&&<><p className="text-xs">Confermare consuma le UT anche in caso di fallimento.</p>
+          <p className="text-xs">Confermare consuma le UT anche in caso di fallimento.</p>
           <div className="flex flex-wrap gap-2">{preview.kind==='crafting'&&<button className="silph-tasto-menu" disabled={navigationLocked} onClick={()=>setPreview(null)}><ArrowLeft className="size-3"/>Modifica preparazione</button>}<button className={silphAction} disabled={busy||!!pending&&!checkedMissing} onClick={()=>void run(resolve)}>{preview.kind==='crafting'?'Conferma lavorazione':'Conferma attività'}</button></div>
-          </>}
           {preview.value.mode==='digital'&&cooperation?.ready&&<div className="space-y-2"><label className="block text-xs">Aiutante<select aria-label="Aiutante" className={masterField} value={helper} disabled={busy} onChange={e=>setHelper(e.target.value)}><option value="">Nessuno</option>{cooperation.candidates.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><button className={silphSecondary} disabled={busy||!helper||!!pending} onClick={()=>void run(invite)}>Invita · +1 dado</button></div>}
         </div>}
       </>}

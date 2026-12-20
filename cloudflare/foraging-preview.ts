@@ -19,7 +19,18 @@ type Snapshot=RollProfile&{
   resource_enabled:number|null;resource_revision:number|null;policies:string|null;remaining:number|null;
 };
 
-export async function foragingPreview(db:D1Database,member:Member,account:string,body:unknown){
+export const forageSnapshotSQL=`SELECT ${profileColumns},r.revision roster_revision,r.state->'$.modules' modules,t.powered,
+    ${trainerInBattle} suspended,CAST(k.hour/24 AS INTEGER) day,w.enabled window_enabled,w.revision window_revision,
+    b.enabled budget_enabled,b.revision budget_revision,b.budget-b.spent budget_remaining,
+    f.enabled resource_enabled,f.revision resource_revision,f.policies,f.remaining
+    FROM roster r JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
+    ${profileJoins}
+    LEFT JOIN activity_windows w ON w.campaign=r.campaign AND w.day=CAST(k.hour/24 AS INTEGER)
+    LEFT JOIN activity_budgets b ON b.campaign=r.campaign AND b.day=w.day AND b.trainer=r.trainer
+    LEFT JOIN activity_resources f ON f.campaign=r.campaign AND f.location=?
+    WHERE r.campaign=? AND r.trainer=? AND t.trainerType='PG'`;
+
+export async function prepareForaging(db:D1Database,member:Member,account:string,body:unknown){
   const {campaignId,trainerId}=member;
   if(member.role!=='trainer'||member.status!=='active'||!trainerId)fail(403,'TRAINER_REQUIRED');
   if(!object(body)||body.kind!=='foraging'||!object(body.command))fail(400,'INVALID_FORAGING_REQUEST');
@@ -36,17 +47,8 @@ export async function foragingPreview(db:D1Database,member:Member,account:string
   const rule=table.activity_rules[activity as Activity];
   if(ut>rule.max_ut||(target!==null&&(ut<table.targeted.min_ut||ut>table.targeted.max_ut)))
     fail(400,'INVALID_FORAGING_DURATION','Durata della ricerca non valida.');
-  const snapshot=await db.prepare(`SELECT ${profileColumns},r.revision roster_revision,r.state->'$.modules' modules,t.powered,
-    ${trainerInBattle} suspended,CAST(k.hour/24 AS INTEGER) day,w.enabled window_enabled,w.revision window_revision,
-    b.enabled budget_enabled,b.revision budget_revision,b.budget-b.spent budget_remaining,
-    f.enabled resource_enabled,f.revision resource_revision,f.policies,f.remaining
-    FROM roster r JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer
-    ${profileJoins}
-    LEFT JOIN activity_windows w ON w.campaign=r.campaign AND w.day=CAST(k.hour/24 AS INTEGER)
-    LEFT JOIN activity_budgets b ON b.campaign=r.campaign AND b.day=w.day AND b.trainer=r.trainer
-    LEFT JOIN activity_resources f ON f.campaign=r.campaign AND f.location=?
-    WHERE r.campaign=? AND r.trainer=? AND t.trainerType='PG'`)
-    .bind(campaignId,trainerId,locationId,campaignId,trainerId).first<Snapshot>();
+  const snapshotArgs=[campaignId,trainerId,locationId,campaignId,trainerId];
+  const snapshot=await db.prepare(forageSnapshotSQL).bind(...snapshotArgs).first<Snapshot>();
   if(!snapshot)fail(409,'FORAGING_SHEET_MISSING','Scheda allenatore non disponibile.');
   if(snapshot.suspended)fail(403,'FORAGING_SUSPENDED','Attività sospese durante il combattimento.');
   if(day!==snapshot.day||windowRevision!==String(snapshot.window_revision??0)||budgetRevision!==String(snapshot.budget_revision??0))
@@ -74,9 +76,9 @@ export async function foragingPreview(db:D1Database,member:Member,account:string
   const first=tiers.find(tier=>tier.slots.length>0)?.tier??null;
   if(first===null)fail(409,'FORAGING_EMPTY','Nessun materiale disponibile per questa ricerca.');
   const slugs=[...new Set(tiers.flatMap(tier=>tier.slots.flatMap(slot=>slot.members)))].sort();
-  const models=await db.prepare(`SELECT a.slug,a.item FROM activity_materials a JOIN scene_loot_catalog i ON i.item=a.item
+  const models=await db.prepare(`SELECT a.slug,a.item,i.name,i.category,i.inventory FROM activity_materials a JOIN scene_loot_catalog i ON i.item=a.item
     WHERE a.campaign=? AND a.slug IN (SELECT value FROM json_each(?)) ORDER BY a.slug`)
-    .bind(campaignId,JSON.stringify(slugs)).all<{slug:string;item:number}>();
+    .bind(campaignId,JSON.stringify(slugs)).all<{slug:string;item:number;name:string;category:string|null;inventory:string|null}>();
   if(models.results.length!==slugs.length)fail(409,'FORAGING_MATERIALS_MISSING','Materiali da associare o verificare nel catalogo.');
   const moduleBonus=module?2:0,timeBonus=table.time_bonus_by_ut[ut];
   const pool=attributeValue+skillValue+moduleBonus+timeBonus;
@@ -87,5 +89,10 @@ export async function foragingPreview(db:D1Database,member:Member,account:string
   const command={day,windowRevision,budgetRevision,positionRevision,mode,locationId,activity,resourceRevision,ut,target,module,pushFate};
   const token=await hash(JSON.stringify([campaignId,trainerId,account,member.revision,command,breakdown,
     snapshot.roster_revision,snapshot.clockRevision,snapshot.remaining,policy,models.results]));
-  return {kind:'foraging',mode,costUT:ut,pool,breakdown,timeBonus,targetMinimum:target===null?null:first,token};
+  const summary={kind:'foraging' as const,mode,costUT:ut,pool,breakdown,timeBonus,targetMinimum:target===null?null:first,token};
+  return {summary,command,snapshot,snapshotArgs,tiers,models:models.results,profile:policy.profile};
+}
+
+export async function foragingPreview(db:D1Database,member:Member,account:string,body:unknown){
+  return (await prepareForaging(db,member,account,body)).summary;
 }

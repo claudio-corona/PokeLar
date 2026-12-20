@@ -1,3 +1,5 @@
+import {foragingReceipt,resolveForaging} from './foraging-resolve.ts';
+import {room} from './sync.ts';
 import {foragingPreview} from './foraging-preview.ts';
 import {equippedModuleLevel,type Module} from './devices.ts';
 import {masterForaging,provisionForagingMaterials,saveForaging} from './foraging-config.ts';
@@ -10,6 +12,16 @@ import {locationCover,roomAllowed,trainerInBattle} from './locations.ts';
 export const activitiesRouter=new Hono<ApiEnv>();
 activitiesRouter.post('/activities/cf/preview',async c=>ok(await foragingPreview(
   c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
+activitiesRouter.post('/activities/cf/resolve',async c=>{
+  const member=c.get('member');
+  return ok(await resolveForaging(c.env.DB,member,c.get('session').account,await c.req.json().catch(()=>null),()=>{
+    c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
+      method:'POST',body:JSON.stringify([member.campaignId,member.trainerId])
+    }).then(()=>{}));
+  }));
+});
+activitiesRouter.get('/activities/cf/receipt/:key',async c=>ok(await foragingReceipt(
+  c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('key'))));
 activitiesRouter.get('/admin/activities/cf',async c=>ok(await masterForaging(c.env.DB,c.get('member'))));
 activitiesRouter.put('/admin/activities/cf/resources',async c=>ok(await saveForaging(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
 activitiesRouter.put('/admin/activities/cf/materials',async c=>ok(await provisionForagingMaterials(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
@@ -81,10 +93,11 @@ activitiesRouter.get('/activities/cf',async c=>{
   });
   const equipped=JSON.parse(state.equipped_modules??'[]') as Module[];
   const modules=state.powered&&!state.suspended?['SCAN','REPAIR'].filter(id=>equippedModuleLevel(equipped,id)):[];
-  return ok({ready:true,readOnly:true,foragingPreview:true,willCurrent:state.will_current??0,
+  return ok({ready:true,readOnly:true,foragingDigital:true,willCurrent:state.will_current??0,
     day,current,foragingLocations,suspended:!!state.suspended,
     resources:foragingLocations.find(location=>location.locationId===current?.locationId)??null,
-    recipes:[],stations:[],portable:[],modules,items:[],supportPokemon:[]});
+    recipes:[],stations:[],portable:[],modules,items:[...new Map(foragingLocations.flatMap(location=>
+      Object.values(location.materials).flat().map(item=>[item.slug,item] as const))).values()],supportPokemon:[]});
 });
 
 activitiesRouter.get('/activities/cf/cover/:location/:asset',async c=>{
