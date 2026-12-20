@@ -4,6 +4,27 @@ import {entityId,entityRecord} from './entity-config.ts';
 type Loot={campaign:string;id:number;location_id:number;poi_id:number|null;item_id:number|null;item_name:string;
   quantity:number;notes:string|null;is_collected:number;collected_by_trainer_id:number|null};
 
+type VisiblePoi={id:number;entity?:{category:string;containerAccessible?:boolean}};
+const availableLoot=`campaign=? AND location_id=? AND is_collected=0 AND collected_by_trainer_id IS NULL
+  AND (item_id IS NULL OR EXISTS(SELECT 1 FROM scene_loot_catalog WHERE item=item_id))`;
+
+export function availableLootRow(db:D1Database,campaign:string,location:number,id:number){
+  return db.prepare(`SELECT * FROM scene_loot WHERE ${availableLoot} AND id=?`).bind(campaign,location,id).first<Loot>();
+}
+
+export function visibleLoot(row:Loot,pois:VisiblePoi[]){
+  const poi=pois.find(entry=>entry.id===row.poi_id);
+  if(row.poi_id!==null&&!poi)return null;
+  const container=poi?.entity?.category==='container';
+  if(container&&!poi?.entity?.containerAccessible)return null;
+  return {id:row.id,name:row.item_name,quantity:row.quantity,poiId:row.poi_id,...(container?{inContainer:true}:{})};
+}
+
+export async function playerLoot(db:D1Database,campaign:string,location:number,pois:VisiblePoi[]){
+  const rows=await db.prepare(`SELECT * FROM scene_loot WHERE ${availableLoot} ORDER BY id`).bind(campaign,location).all<Loot>();
+  return rows.results.flatMap(row=>visibleLoot(row,pois)??[]);
+}
+
 export async function masterLoot(db:D1Database,campaign:string){
   const rows=await db.prepare('SELECT * FROM scene_loot WHERE campaign=? ORDER BY id').bind(campaign).all<Loot>();
   return rows.results.map(({campaign:_,...row})=>row);
@@ -57,8 +78,9 @@ export async function lootEditor(db:D1Database,member:Member,account:string,req:
   let write:D1PreparedStatement;
   if(operation==='delete'){
     if(Object.keys(fields).some(key=>key!=='containerEntityId'))fail(400,'INVALID_LOOT');
-    write=db.prepare(`DELETE FROM scene_loot WHERE campaign=? AND id=? AND collected_by_trainer_id IS NULL AND ${guard}`)
-      .bind(campaign,target,...args);
+    write=db.prepare(`DELETE FROM scene_loot WHERE campaign=? AND id=? AND collected_by_trainer_id IS NULL AND ${guard}
+      AND NOT EXISTS(SELECT 1 FROM scene_move_receipts WHERE campaign=? AND loot_id=?)`)
+      .bind(campaign,target,...args,campaign,target);
   }else{
     if(Object.keys(fields).some(key=>!['containerEntityId','locationId','poiId','itemId','name','quantity','notes','isCollected'].includes(key)))
       fail(400,'INVALID_LOOT');

@@ -1,4 +1,4 @@
-import {masterLoot} from './location-loot.ts';
+import {availableLootRow,masterLoot,playerLoot,visibleLoot} from './location-loot.ts';
 import {maskAllows,redactMapPng,type MaskArea} from './map-mask.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {dexEquipment} from './devices.ts';
@@ -6,7 +6,7 @@ import {poweredDevice,trainerActions,hostedPokemon} from './entity-actions.ts';
 import type {Entity} from './entities.ts';
 import {terminalSupported} from './terminals.ts';
 import {entityComponents} from './entity-stock.ts';
-import {bag} from './inventory.ts';
+import {appendInventory,bag,snapshot as inventorySnapshot,type ComponentSnapshot} from './inventory.ts';
 import type {MachineryConfig} from '../src/components/entities/machinery/types.ts';
 
 export async function locationDirectory(db:D1Database,member:Member,path:string,request:Request){
@@ -44,7 +44,7 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   const context=row?(visible??await movementContext(db,member)):null;
   const [policy,requests,links,squad,equipment,suspended]=await Promise.all([
     context&&member.status==='active'?movePolicy(db,member,context):null,
-    db.prepare(`SELECT id,CASE WHEN pokemon_id IS NOT NULL THEN 'pokemon_command' WHEN link_id IS NOT NULL THEN 'transfer' ELSE 'move' END type,status FROM scene_move_receipts
+    db.prepare(`SELECT id,CASE WHEN loot_id IS NOT NULL THEN 'collect_loot' WHEN pokemon_id IS NOT NULL THEN 'pokemon_command' WHEN link_id IS NOT NULL THEN 'transfer' ELSE 'move' END type,status FROM scene_move_receipts
       WHERE campaign=? AND trainer=? ORDER BY id DESC LIMIT 100`).bind(member.campaignId,member.trainerId).all(),
     context?sceneLinks(db,member,context,visible):[],
     sceneSquad(db,member,context),
@@ -86,11 +86,12 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
       }
     }
   }
+  const loot=context?await playerLoot(db,member.campaignId,context.location,pois):[];
   const presences=context?scenePresences(member,context,visible,plan):[];
   return {
-    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,dexLevel,dexMed,!!suspended])),
+    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,loot,dexLevel,dexMed,!!suspended])),
     current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
-    movementMode:mode,location,map,presences,pois,links:links.map(link=>link.view),squad,requests:requests.results,loot:[],
+    movementMode:mode,location,map,presences,pois,links:links.map(link=>link.view),squad,requests:requests.results,loot,
     dexLevel,dexMed,suspended:!!suspended
   };
 }
@@ -105,10 +106,10 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
       .bind(scope).all<{data:string}>(),
     db.prepare('SELECT data FROM scene_maps WHERE campaign=? ORDER BY map').bind(scope).all<{data:string}>(),
     db.prepare('SELECT id,name,trainerType trainer_type FROM trainers WHERE campaign=? ORDER BY name,id').bind(scope).all(),
-    db.prepare(`SELECT id,trainer requester_trainer_id,CASE WHEN pokemon_id IS NOT NULL THEN 'pokemon_command' WHEN link_id IS NOT NULL THEN 'transfer' ELSE 'move' END action_type,
-      status,link_id,command,target_location target_location_id,
-      target_map target_map_id,target_x,target_y FROM scene_move_receipts
-      WHERE campaign=? AND status='pending' ORDER BY id`).bind(scope).all(),
+    db.prepare(`SELECT r.id,trainer requester_trainer_id,CASE WHEN loot_id IS NOT NULL THEN 'collect_loot' WHEN pokemon_id IS NOT NULL THEN 'pokemon_command' WHEN link_id IS NOT NULL THEN 'transfer' ELSE 'move' END action_type,
+      status,link_id,command,target_location target_location_id,loot_id,l.item_name loot_name,l.quantity loot_quantity,
+      target_map target_map_id,target_x,target_y FROM scene_move_receipts r LEFT JOIN scene_loot l ON l.campaign=r.campaign AND l.id=r.loot_id
+      WHERE r.campaign=? AND status='pending' ORDER BY r.id`).bind(scope).all(),
     masterLoot(db,scope)
   ]);
   if(!state)fail(409,'RUNTIME_NOT_READY','Regia Luoghi non predisposta per questa campagna.');
@@ -294,7 +295,7 @@ function scenePois(member:Member,context:SceneContext,map:SceneMapRow|null){
       field==='alarm'?(value==='on'?'Allarme attivo':'Allarme disattivato'):stateLabels[value]).filter(Boolean).join(' · ')
       :poi.state_label;
     return [{id:Number(poi.id),name:poi.name,description:poi.description,stateLabel:label,x,y,actions:[],
-      ...(entity?{entity:{id:Number(entity.id),category:entity.category,stateLabel:label,interactions:[] as PoiInteraction[]}}:{})}];
+      ...(entity?{entity:{id:Number(entity.id),category:entity.category,stateLabel:label,...(entity.category==='container'?{containerAccessible:entity.state.access==='free'&&entity.state.integrity!=='destroyed'}:{}),interactions:[] as PoiInteraction[]}}:{})}];
   });
 }
 
@@ -390,7 +391,7 @@ type MoveStatus='pending'|'applied'|'rejected'|'cancelled';
 type MoveRequest={
   id:number;trainer:number;account:string;status:MoveStatus;context_revision:string;
   target_location:number|null;target_map:number|null;target_x:number|null;target_y:number|null;position_revision:number;link_id:number|null;
-  pokemon_id:number|null;command:PokemonCommand|null;subject_revision:number|null;
+  pokemon_id:number|null;command:PokemonCommand|null;subject_revision:number|null;loot_id:number|null;
 };
 
 async function movementContext(db:D1Database,member:Member){
@@ -642,23 +643,69 @@ function positionGuard(member:Member,plan:MovementPlan,free:boolean){
     ${free?"AND coalesce(p.movement_override,s.data->>'$.mode')='free'":''})`,parameters};
 }
 
+async function collectionPlan(db:D1Database,member:Member,id:number,revision:number){
+  const [context,map]=await Promise.all([movementContext(db,member),currentPlayerMap(db,member)]);
+  if(!context?.snapshot||context.revision!==revision||map&&map.snapshot!==context.snapshot)
+    fail(409,'STALE_POSITION');
+  const loot=await availableLootRow(db,member.campaignId,context.location,id);
+  if(!loot||!visibleLoot(loot,scenePois(member,context,map&&scenePlan(map)?map:null)))fail(403,'LOOT_NOT_AVAILABLE');
+  const c=member.campaignId,t=member.trainerId;
+  return {loot,guard:`
+    EXISTS(SELECT 1 FROM scene_positions p JOIN scene_master_state s USING(campaign)
+      JOIN location_directory d USING(campaign,location) LEFT JOIN scene_location_acl a USING(campaign,trainer,location)
+      WHERE p.campaign=? AND p.trainer=? AND p.revision=? AND p.location=? AND s.data=? AND ${roomAllowed('d','a')})
+    AND NOT ${trainerInBattle}
+    AND EXISTS(SELECT 1 FROM scene_loot WHERE campaign=? AND id=? AND is_collected=0
+      AND collected_by_trainer_id IS NULL)`,
+    params:[c,t,revision,context.location,context.snapshot,c,t,c,id]};
+}
+
+async function approveCollection(db:D1Database,master:Member,viewer:Member,account:string,row:MoveRequest){
+  const c=viewer.campaignId,t=viewer.trainerId!;
+  const {loot,guard,params}=await collectionPlan(db,viewer,row.loot_id!,row.position_revision!);
+  const current=await bag(db,c,t);
+  const catalog=loot.item_id===null?null:await db.prepare('SELECT name,category,inventory FROM scene_loot_catalog WHERE item=?')
+    .bind(loot.item_id).first<{name:string;category:string|null;inventory:string|null}>();
+  if(loot.item_id!==null&&!catalog)fail(409,'LOOT_NOT_AVAILABLE');
+  const info=JSON.parse(catalog?.inventory??'{}') as Partial<ComponentSnapshot>&{maxUses?:number|null};
+  appendInventory(current,{...info,itemId:loot.item_id,name:catalog?.name??loot.item_name,section:'BORSA',
+    isStackable:info.isStackable??true,...{category:catalog?.category??'Oggetto Raccolto',
+      description:'Raccolto sul campo',isFromItemCatalog:!!catalog}},loot.quantity,info.maxUses??null);
+  const next=await inventorySnapshot(current);
+  const [changed]=await db.batch([
+    db.prepare(`UPDATE scene_move_receipts SET status='applied' WHERE campaign=? AND id=? AND status='pending'
+      AND ${guard} AND ${activeTrainer}
+      AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
+      AND EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?)`)
+      .bind(c,row.id,...params,c,row.account,t,viewer.revision,c,account,master.revision,c,t,current.token),
+    db.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND changes()=1').bind(next.items,next.token,c,t),
+    db.prepare('UPDATE scene_loot SET is_collected=1,collected_by_trainer_id=? WHERE campaign=? AND id=? AND changes()=1')
+      .bind(t,c,loot.id),
+    db.prepare("INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1")
+      .bind(c,account,'loot.collect/'+loot.id+'/'+t)
+  ]);
+  return !!changed.meta.changes;
+}
+
 export async function playerMove(db:D1Database,member:Member,account:string,request:Request){
   if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
   if(request.method!=='POST')fail(405,'METHOD');
   const body=await request.json().catch(()=>null) as {type?:string;requestKey?:string;expectedPositionRevision?:number;
-    target?:MapPoint;linkId?:number;pokemonId?:number;command?:PokemonCommand}|null;
+    target?:MapPoint;lootId?:number;linkId?:number;pokemonId?:number;command?:PokemonCommand}|null;
   if(!body)fail(400,'INVALID_ACTION');
-  if(body.type!=='move'&&body.type!=='transfer'&&body.type!=='pokemon_command')fail(501,'LOCATION_ACTION_UNAVAILABLE');
-  const {requestKey,expectedPositionRevision,target,linkId,pokemonId,command}=body;
+  if(body.type!=='move'&&body.type!=='transfer'&&body.type!=='pokemon_command'&&body.type!=='collect_loot')fail(501,'LOCATION_ACTION_UNAVAILABLE');
+  const {requestKey,expectedPositionRevision,target,linkId,pokemonId,command,lootId}=body;
+  const collect=body.type==='collect_loot';
   const transfer=body.type==='transfer',pokemon=body.type==='pokemon_command';
   if(typeof requestKey!=='string'||!/^[a-f0-9-]{36}$/i.test(requestKey)||!Number.isSafeInteger(expectedPositionRevision)||
+    collect&&(!Number.isSafeInteger(lootId)||Number(lootId)<1)||
     transfer&&(!Number.isSafeInteger(linkId)||Number(linkId)<1)||
     pokemon&&(!Number.isSafeInteger(pokemonId)||Number(pokemonId)<1||!command||!pokemonCommands.includes(command))||
-    (!transfer&&!pokemon||command==='goto')&&(!Number.isSafeInteger(target?.mapId)||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y)))
+    (!transfer&&!pokemon&&!collect||command==='goto')&&(!Number.isSafeInteger(target?.mapId)||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y)))
     fail(400,'INVALID_ACTION');
   const scope=[member.campaignId,member.trainerId,account,requestKey];
   const point=target?[target.mapId,target.x,target.y]:[];
-  const payload=pokemon?['pokemon_command',pokemonId,command,...(command==='goto'?point:[])]:transfer?['transfer',linkId]:point;
+  const payload=collect?['collect_loot',lootId]:pokemon?['pokemon_command',pokemonId,command,...(command==='goto'?point:[])]:transfer?['transfer',linkId]:point;
   const fingerprint=await hash(JSON.stringify([expectedPositionRevision,...payload]));
   const existing=async()=>{
     const row=await db.prepare(`SELECT id,fingerprint,status,context_revision FROM scene_move_receipts
@@ -668,6 +715,19 @@ export async function playerMove(db:D1Database,member:Member,account:string,requ
   };
   const duplicate=await existing();
   if(duplicate)return duplicate;
+
+  if(collect){
+    const {loot,guard,params}=await collectionPlan(db,member,lootId!,expectedPositionRevision!);
+    await db.prepare(`INSERT INTO scene_move_receipts
+      (campaign,trainer,account,request_key,fingerprint,status,context_revision,target_location,position_revision,loot_id)
+      SELECT ?,?,?,?,?,'pending',?,?,?,? WHERE ${guard} AND ${activeTrainer}
+      ON CONFLICT DO NOTHING`)
+      .bind(...scope,fingerprint,member.revision,loot.location_id,expectedPositionRevision,loot.id,...params,
+        member.campaignId,account,member.trainerId,member.revision).run();
+    const receipt=await existing();
+    if(receipt)return receipt;
+    fail(409,'LOOT_REQUEST_UNAVAILABLE');
+  }
 
   const plan=pokemon?await planPokemonCommand(db,member,expectedPositionRevision!,pokemonId!,command!,target??null)
     :transfer?await planTransfer(db,member,expectedPositionRevision!,linkId!):await planMove(db,member,expectedPositionRevision!,target!);
@@ -692,7 +752,7 @@ export async function playerMove(db:D1Database,member:Member,account:string,requ
   fail(409,'MOVEMENT_UNAVAILABLE','Spostamento non disponibile. Aggiorna la scena.');
 }
 
-export async function resolveMove(db:D1Database,member:Member,id:number,request:Request){
+export async function resolveMove(db:D1Database,member:Member,id:number,request:Request,account:string,onInventoryChanged:(trainerId:string)=>void){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   if(request.method!=='PATCH')fail(405,'METHOD');
   const body=await request.json().catch(()=>null) as {decision?:string}|null;
@@ -711,6 +771,17 @@ export async function resolveMove(db:D1Database,member:Member,id:number,request:
   const viewer:Member={...member,role:'trainer',trainerId:String(row.trainer),revision:row.context_revision};
   const identity=[c,row.account,viewer.trainerId,row.context_revision];
   if(!await db.prepare(`SELECT 1 WHERE ${activeTrainer}`).bind(...identity).first())return finish('cancelled');
+  if(row.loot_id!==null){
+    try{
+      if(await approveCollection(db,member,viewer,account,row))onInventoryChanged(viewer.trainerId!);
+    }catch(error){
+      if(error instanceof Response&&[403,404,409].includes(error.status))return finish('cancelled');
+      throw error;
+    }
+    const result=await read();
+    if(result?.status==='pending')fail(409,'REQUEST_CONFLICT','Borsa o scena modificata. Aggiorna la regia.');
+    return {status:result!.status,requestId:id};
+  }
   let plan:Awaited<ReturnType<typeof planMove>>;
   try{
     const target={mapId:row.target_map!,x:row.target_x!,y:row.target_y!};

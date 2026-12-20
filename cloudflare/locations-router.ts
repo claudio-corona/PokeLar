@@ -1,3 +1,4 @@
+import {room} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
 import {Hono} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
@@ -19,7 +20,12 @@ locationsRouter.all('/admin/location-live',async c=>{
 locationsRouter.all('/admin/location-live/requests/:id',async(c,next)=>{
   const id=c.req.path.split('/').at(-1)??'';
   if(!/^[1-9]\d{0,14}$/.test(id))return next();
-  return ok(await resolveMove(c.env.DB,c.get('member'),Number(id),c.req.raw));
+  const member=c.get('member');
+  return ok(await resolveMove(c.env.DB,member,Number(id),c.req.raw,c.get('session').account.id,trainer=>{
+    c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
+      method:'POST',body:JSON.stringify(['master',trainer])
+    }).then(()=>{}));
+  }));
 });
 for(const route of ['/locations/me/image/:version','/locations/map-history','/locations/map-history/:id',
   '/locations/map-history/:id/image/:version']){

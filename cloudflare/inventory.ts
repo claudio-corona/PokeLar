@@ -61,14 +61,17 @@ export async function snapshot(b:Bag){
   return {items,token:await hash(JSON.stringify([b.trainer,b.items]))};
 }
 export type ComponentSnapshot=Pick<Item,'itemId'|'name'|'section'|'isStackable'> & Partial<Item>;
-export function returnComponent(current:Bag,item:ComponentSnapshot){
+export function appendInventory(current:Bag,item:ComponentSnapshot,quantity:number,maxUses:number|null){
   const dbId=crypto.getRandomValues(new Uint32Array(1))[0]%1000000000+1000000000;
   if(current.items.some(i=>i.dbId===dbId))stale();
   const slot=current.items.reduce((last,i)=>i.section===item.section?Math.max(last,i.slotIndex):last,0)+1;
-  const returned:Item={...item,slotIndex:slot,cellLocation:'DB #'+slot,id:'db-inv-'+dbId,dbId,quantity:1,availableQuantity:1,equippedTo:[],
-    units:[],usedCount:0,maxUses:null,useRevision:crypto.randomUUID()};
+  const returned:Item={...item,slotIndex:slot,cellLocation:'DB #'+slot,id:'db-inv-'+dbId,dbId,quantity,availableQuantity:quantity,equippedTo:[],
+    units:[],usedCount:0,maxUses,useRevision:crypto.randomUUID()};
   position(returned,slot);
   current.items.push(returned);
+}
+export function returnComponent(current:Bag,item:ComponentSnapshot){
+  appendInventory(current,item,1,null);
 }
 function ledger(i:Item){
   if(!Array.isArray(i.units)||i.units.length&&i.units.length!==i.quantity)fail(409,'INVALID_DOSES');

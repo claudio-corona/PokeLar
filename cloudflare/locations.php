@@ -1,7 +1,17 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'||!isset($db))exit;
-foreach($db->query('SELECT id,name,category FROM items ORDER BY id') as $item)row('scene_loot_catalog',$item);
+$lootProfile=pokelar_col_exists($db,'items','use_profile_json')?'use_profile_json':'NULL AS use_profile_json';
+foreach($db->query("SELECT id,name,category,effect AS catalog_effect,is_stackable,is_consumable,default_max_uses,healing_units,$lootProfile FROM items ORDER BY id") as $item){
+    $profile=pokelar_item_use_profile($item);
+    row('scene_loot_catalog',[$item['id'],$item['name'],$item['category'],json_encode([
+        'isStackable'=>(bool)$item['is_stackable'],'consumable'=>(bool)$item['is_consumable'],
+        'maxUses'=>isset($item['default_max_uses'])?(int)$item['default_max_uses']:
+            (isset($item['healing_units'])?(int)$item['healing_units']:null),
+        'useProfile'=>$profile,'medicine'=>pokelar_item_dose_medicine($profile)??pokelar_item_medicine($item['name']),
+        'useAction'=>pokelar_item_action((string)$item['category'])??'Usa',
+    ],JSON_THROW_ON_ERROR)]);
+}
 foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')") as $campaign){
     $scope=$campaign['id'];
     $players=[];

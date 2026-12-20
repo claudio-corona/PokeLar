@@ -635,7 +635,7 @@ assert.equal(returnedParts.length,2);
 assert.equal(sql.prepare("SELECT status FROM scene_entity_operations WHERE id=?").get(pendingRepair.operationId).status,'cancelled');
 assert.equal((await (await call('2','trainers/me/inventory')).json()).items.find(i=>i.dbId===73).availableQuantity,2);
 const lootEditorPath='admin/location-editor';
-sql.prepare("INSERT INTO scene_loot_catalog VALUES (91,'Fusibile','Componenti')").run();
+sql.prepare("INSERT INTO scene_loot_catalog(item,name,category) VALUES (91,'Fusibile','Componenti')").run();
 const container=(await (await newEntity({action:'instance_create',poiId:40,newModel:{
   category:'container',config:{name:'Cassa'}
 }})).json()).id;
@@ -647,8 +647,26 @@ const lootRow=(await (await call('1',lootEditorPath,'POST',createLoot)).json());
 assert.ok(lootRow.id>0,JSON.stringify(lootRow));
 assert.equal((await call('1',lootEditorPath,'POST',createLoot)).status,409);
 assert.equal((await newEntity({action:'instance_update',id:container,expectedRevision:0,poiId:null})).status,409);
+const lockedLootScene=await (await call('2','locations/me')).json();
+assert.ok(!lockedLootScene.loot.some(item=>item.id===lootRow.id));
+assert.equal((await call('2','locations/actions','POST',{type:'collect_loot',lootId:lootRow.id,
+  requestKey:crypto.randomUUID(),expectedPositionRevision:lockedLootScene.current.positionRevision})).status,403);
 assert.equal((await newEntity({action:'instance_delete',id:container,expectedRevision:0})).status,200);
 assert.equal((await (await call('1','admin/location-live')).json()).loot.find(row=>row.id===lootRow.id).quantity,2);
+
+const lootScene=await (await call('2','locations/me')).json();
+assert.ok(lootScene.loot.some(item=>item.id===lootRow.id));
+const collect={type:'collect_loot',lootId:lootRow.id,requestKey:crypto.randomUUID(),
+  expectedPositionRevision:lootScene.current.positionRevision};
+const lootRequest=await (await call('2','locations/actions','POST',collect)).json();
+assert.equal(lootRequest.status,'pending',JSON.stringify(lootRequest));
+assert.deepEqual(await (await call('2','locations/actions','POST',collect)).json(),lootRequest);
+const resolveLoot='admin/location-live/requests/'+lootRequest.requestId;
+assert.equal((await (await call('1',resolveLoot,'PATCH',{decision:'approve'})).json()).status,'applied');
+assert.equal((await (await call('1',resolveLoot,'PATCH',{decision:'approve'})).json()).status,'applied');
+assert.ok(!(await (await call('2','locations/me')).json()).loot.some(item=>item.id===lootRow.id));
+assert.deepEqual((await (await call('2','trainers/me/inventory')).json()).items.filter(item=>item.section==='BORSA'&&item.itemId===91)
+  .map(item=>item.quantity),[2]);
 
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
