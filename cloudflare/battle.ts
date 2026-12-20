@@ -46,6 +46,7 @@ type PendingAction={
   roll?:BattleRoll;actionKey?:string;actionCost?:number;countsAction?:boolean;
   move?:{name?:string;type?:string;category?:string;power?:number};
   hooks?:MoveHook[];
+  masterDefinedEffects?:boolean;
   damageByTarget?:Record<string,{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number}>;
   responsesByTarget?:Record<string,{kind:string;passed:boolean;successes:number;roll?:BattleRoll}>;
   maneuverHelp?:Record<string,number>;
@@ -1230,6 +1231,10 @@ export async function mutateBattle(
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
 
     const hooks=assertMoveHooksSupported(body.hooks);
+    // These provisional adapters accept explicit effects, not canonical model IDs.
+    // Keep them Master-only until the corresponding authoritative catalogues exist.
+    if(!master&&(hooks.length>0||kind==='held'||kind==='mega'))
+      fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Questo effetto richiede ancora la definizione autorevole del Master.');
     const isFree=['pass','evade','react','help','cover','mega','held'].includes(kind);
     const used=state.roundActions[key]??0;
     if(!isFree&&used>=state.combatRules.actionLimit)fail(409,'ACTION_LIMIT_REACHED','Azioni del round esaurite.');
@@ -1335,6 +1340,7 @@ export async function mutateBattle(
       targets,roll,module,actionKey:key,actionCost:isFree?0:1,countsAction:!isFree,
       move:body.move&&typeof body.move==='object'?body.move as PendingAction['move']:undefined,
       hooks:hooks.length?hooks:undefined,
+      masterDefinedEffects:master&&(hooks.length>0||kind==='held'||kind==='mega'),
       condition:typeof body.condition==='string'?body.condition:undefined,
       reactionTo:typeof body.reactionTo==='string'?body.reactionTo:null,
       maneuverParent:typeof body.maneuverAction==='string'?body.maneuverAction:null,
@@ -1352,6 +1358,9 @@ export async function mutateBattle(
     if(!pending)fail(404,'PENDING_NOT_FOUND');
     const source=state.participants[pending.key];
     const decision=cleanText(body.decision,40)||'apply';
+    if(decision!=='cancel'&&!pending.masterDefinedEffects&&
+      (pending.hooks?.length||pending.kind==='held'||pending.kind==='mega'))
+      fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Annulla la richiesta precedente e ridefinisci l’effetto come Master.');
     const counts=decision!=='cancel'&&pending.countsAction;
     if(counts){
       const payer=pending.actionKey??pending.key;
@@ -1543,11 +1552,16 @@ export async function mutateBattle(
         state.ambush={source:source.key,target:target.key};
         newEvents.push({kind:'maneuver',label:`Imboscata pronta su ${target.publicName}`,key:source.key});
       }
-    }else if(decision==='apply'||decision==='hit'){
-      const successes=typeof body.successes==='number'?body.successes:(pending.roll?.effectiveSuccesses??pending.roll?.successes??0);
+    }else if(pending.kind==='move'&&(decision==='apply'||decision==='hit')){
+      const accuracySuccesses=pending.roll?.effectiveSuccesses??pending.roll?.successes??0;
       const atkType=cleanText(body.attackType||pending.move?.type,40);
       const category=(body.category||pending.move?.category||'physical') as 'physical'|'special'|'support';
       const damaging=category!=='support'&&body.damaging!==false;
+      // Accuracy and damage are separate rolls. Until roll_damage is migrated,
+      // only an explicit Master damage result can enter this provisional adapter.
+      if(damaging&&(!Number.isInteger(body.successes)||Number(body.successes)<0||Number(body.successes)>100))
+        fail(400,'DAMAGE_RESULT_REQUIRED','Indica separatamente i successi del danno (da 0 a 100).');
+      const successes=damaging?Number(body.successes):0;
       const atkStages=source?state.combatEffects[source.key]?.statStages??{}:{};
       const atkStageMod=statStageBonus(category==='special'?(atkStages.spa??0):(atkStages.atk??0));
       let totalDamageDealt=0;
@@ -1566,7 +1580,7 @@ export async function mutateBattle(
           continue;
         }
         const evadeResp=pending.responsesByTarget?.[tkey];
-        if(evadeResp?.kind==='evade'&&evadeResp.passed&&evadeResp.successes>=successes){
+        if(evadeResp?.kind==='evade'&&evadeResp.passed&&evadeResp.successes>=accuracySuccesses){
           appliedByTarget[tkey]={delta:0,blocked:'evade'};
           continue;
         }

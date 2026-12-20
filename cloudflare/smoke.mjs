@@ -1510,7 +1510,14 @@ assert.equal((await call('1',`battle/${bid}`,'POST',{action:'participant',key:np
 // 7E: Hook custom non migrato fallisce in modo esplicito con 501
 assert.equal((await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'move',targets:[npcKey],hooks:[{kind:'custom-unmigrated-hook'}]})).status,501);
 
-// 7B + 7E: Submit con hook canonici (drain + pursuit + stat-stage) + willFate + idempotenza
+// Player-authored effects must not spend resources or create a pending action.
+const beforeUntrusted=sql.prepare("SELECT state_json,revision FROM battle_encounters WHERE campaign='master' AND id=?").get(bid);
+for(const payload of [{hooks:[{kind:'heal-percent',ratio:2}]},{kind:'held',hpDelta:100},{kind:'mega',defenseBonus:100}]){
+  assert.equal((await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'move',targets:[npcKey],willFate:true,...payload})).status,501);
+}
+assert.deepEqual(sql.prepare("SELECT state_json,revision FROM battle_encounters WHERE campaign='master' AND id=?").get(bid),beforeUntrusted);
+
+// 7B + 7E: Submit Master con hook espliciti (drain + pursuit + stat-stage) + willFate + idempotenza
 const monOf=(id)=>(r)=>JSON.parse(r).pokemon.find(m=>m.values.dbId===id).values;
 const willBefore=monOf(70)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent;
 const submitReq={
@@ -1520,10 +1527,13 @@ const submitReq={
   willFate:true,requestId:'battle_req_0001',
   roll:{mode:'digital',pool:3,difficulty:1,automatic:0}
 };
-const sub1=await (await call('2',`battle/${bid}`,'POST',submitReq)).json();
+const sub1=await (await call('1',`battle/${bid}`,'POST',submitReq)).json();
 assert.ok(sub1.pendingId);
-assert.equal((await (await call('2',`battle/${bid}`,'POST',submitReq)).json()).pendingId,sub1.pendingId);
+assert.equal((await (await call('1',`battle/${bid}`,'POST',submitReq)).json()).pendingId,sub1.pendingId);
 assert.equal(monOf(70)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent,willBefore-1);
+for(const successes of [undefined,-1,1.5,101]){
+  assert.equal((await call('1',`battle/${bid}`,'POST',{action:'resolve',id:sub1.pendingId,decision:'hit',successes,defense:1,category:'physical'})).status,400);
+}
 const resNpc=await (await call('1',`battle/${bid}`,'POST',{action:'resolve',id:sub1.pendingId,decision:'hit',successes:3,defense:1,category:'physical'})).json();
 assert.equal(resNpc.applied[npcKey].delta,-3);
 assert.equal(resNpc.applied[npcKey].after,2);
@@ -1547,12 +1557,12 @@ const resItem=await (await call('1',`battle/${bid}`,'POST',{action:'resolve',id:
 assert.equal(resItem.applied['p:70'].blocked,true); // ferita oscura blocca cura
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'wound',pokemonId:70,op:'clear'})).status,200);
 
-const subHeld=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'held',hpDelta:2})).json();
+const subHeld=await (await call('1',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'held',hpDelta:2})).json();
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'resolve',id:subHeld.pendingId,decision:'apply'})).status,200);
-assert.equal((await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'held',hpDelta:2})).status,409);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'held',hpDelta:2})).status,409);
 
 // 7D: Mega evolution (costo Volontà, boost difesa, revert su end)
-const subMega=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'mega',defenseBonus:2})).json();
+const subMega=await (await call('1',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'mega',defenseBonus:2})).json();
 assert.equal((await (await call('1',`battle/${bid}`,'POST',{action:'resolve',id:subMega.pendingId,decision:'apply'})).json()).mega,true);
 assert.equal((await (await call('1',`battle/${bid}`)).json()).battle.state.participants.find(p=>p.key==='p:70').mega,true);
 
