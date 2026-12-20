@@ -4,9 +4,62 @@ import {entityId,entityRecord} from './entity-config.ts';
 const environments=['city','city-steel','plain','forest','forest-poison','water','mountain','mountain-rock','desert','desert-ground','snow'];
 const fields={name:'name',publicName:'public_name',category:'category',description:'description',masterNotes:'master_notes'} as const;
 
+const validHierarchy=`NOT EXISTS(WITH RECURSIVE tree(id,parent) AS (
+  SELECT location,CASE WHEN location=? THEN ? ELSE CAST(master_view->>'$.parent_id' AS INTEGER) END
+  FROM location_directory WHERE campaign=?
+), ancestry(child,ancestor) AS (
+  SELECT id,parent FROM tree WHERE parent IS NOT NULL
+  UNION SELECT a.child,t.parent FROM ancestry a JOIN tree t ON t.id=a.ancestor WHERE t.parent IS NOT NULL
+), points(location,map) AS (
+  SELECT value->>'$.location_id',value->>'$.map_id' FROM json_each(?,'$.positions')
+  UNION ALL SELECT value->>'$.location_id',value->>'$.map_id' FROM json_each(?,'$.areas')
+  UNION ALL SELECT value->>'$.location_id',value->>'$.map_id' FROM json_each(?,'$.pois')
+  UNION ALL SELECT value->>'$.from_location_id',value->>'$.from_map_id' FROM json_each(?,'$.links')
+  UNION ALL SELECT value->>'$.to_location_id',value->>'$.to_map_id' FROM json_each(?,'$.links')
+  UNION ALL SELECT target_location,target_map FROM scene_move_receipts WHERE campaign=?
+)
+SELECT 1 FROM ancestry WHERE child=ancestor
+UNION ALL
+SELECT 1 FROM points p WHERE p.location IS NOT NULL AND p.map IS NOT NULL AND NOT EXISTS(
+  SELECT 1 FROM scene_maps m WHERE m.campaign=? AND m.map=CAST(p.map AS INTEGER)
+  AND (m.location=CAST(p.location AS INTEGER) OR EXISTS(SELECT 1 FROM ancestry a
+    WHERE a.child=CAST(p.location AS INTEGER) AND a.ancestor=m.location))))`;
+
+async function deleteLocation(db:D1Database,m:Member,account:string,id:number,scene:string,revision:number){
+  const c=m.campaignId;
+  const [changed]=await db.batch([
+    db.prepare(`DELETE FROM location_directory WHERE campaign=? AND location=?
+      AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
+      AND EXISTS(SELECT 1 FROM scene_master_state WHERE campaign=? AND data=?)
+      AND NOT EXISTS(SELECT 1 FROM location_directory WHERE campaign=? AND CAST(master_view->>'$.parent_id' AS INTEGER)=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_maps WHERE campaign=? AND location=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_positions WHERE campaign=? AND location=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_location_acl WHERE campaign=? AND location=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_loot WHERE campaign=? AND location_id=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_broadcasts WHERE campaign=? AND location=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_move_receipts WHERE campaign=? AND target_location=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_entity_operations WHERE campaign=? AND location=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_master_state s WHERE s.campaign=? AND (
+        EXISTS(SELECT 1 FROM json_each(s.data,'$.positions') WHERE CAST(value->>'$.location_id' AS INTEGER)=?)
+        OR EXISTS(SELECT 1 FROM json_each(s.data,'$.areas') WHERE CAST(value->>'$.location_id' AS INTEGER)=?)
+        OR EXISTS(SELECT 1 FROM json_each(s.data,'$.pois') WHERE CAST(value->>'$.location_id' AS INTEGER)=?)
+        OR EXISTS(SELECT 1 FROM json_each(s.data,'$.links') WHERE ? IN
+          (CAST(value->>'$.from_location_id' AS INTEGER),CAST(value->>'$.to_location_id' AS INTEGER)))))`)
+      .bind(c,id,c,account,m.revision,c,scene,c,id,c,id,c,id,c,id,c,id,c,id,c,id,c,id,c,id,id,id,id),
+    db.prepare("UPDATE scene_master_state SET data=json_set(data,'$.revision',?) WHERE campaign=? AND changes()=1").bind(revision+1,c),
+    db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1').bind(c,account,'location.delete/'+id)
+  ]);
+  if(!changed.meta.changes)fail(409,'LOCATION_REFERENCED','Luogo ancora referenziato o scena modificata.');
+  return {id,revision:revision+1};
+}
+
 export async function saveDirectoryLocation(db:D1Database,m:Member,account:string,body:Record<string,unknown>,scene:string,revision:number){
   const c=m.campaignId,{operation,fields:input}=body,id=body.id??null;
-  if(operation!=='create'&&operation!=='patch')fail(501,'LOCATION_DELETE_NOT_MIGRATED');
+  if(operation==='delete'){
+    if(!entityId(id)||input!==undefined&&(!entityRecord(input)||Object.keys(input).length))fail(400,'INVALID_LOCATION');
+    return deleteLocation(db,m,account,id,scene,revision);
+  }
+  if(operation!=='create'&&operation!=='patch')fail(400,'INVALID_LOCATION');
   if(!entityRecord(input)||(operation==='create'?id!==null:!entityId(id)))fail(400,'INVALID_LOCATION');
   const current=id===null?null:await db.prepare('SELECT master_view,player_view FROM location_directory WHERE campaign=? AND location=?')
     .bind(c,id).first<{master_view:string;player_view:string|null}>();
@@ -14,7 +67,7 @@ export async function saveDirectoryLocation(db:D1Database,m:Member,account:strin
   const row:Record<string,unknown>=current?JSON.parse(current.master_view):{};
   const parent=Object.hasOwn(input,'parentId')?input.parentId:row.parent_id??null;
   if(parent!==null&&!entityId(parent))fail(400,'INVALID_PARENT');
-  if(current&&parent!==(row.parent_id==null?null:Number(row.parent_id)))fail(501,'LOCATION_REPARENT_NOT_MIGRATED');
+  const reparent=current&&parent!==(row.parent_id==null?null:Number(row.parent_id));
   const cover=row.cover_asset_id==null?null:Number(row.cover_asset_id);
   if(Object.hasOwn(input,'coverAssetId')&&input.coverAssetId!==cover)fail(501,'LOCATION_COVER_NOT_MIGRATED');
   for(const [key,column] of Object.entries(fields)){
@@ -45,8 +98,9 @@ export async function saveDirectoryLocation(db:D1Database,m:Member,account:strin
     AND (? IS NULL OR EXISTS(SELECT 1 FROM location_directory WHERE campaign=? AND location=?))`;
   const args=[c,account,m.revision,c,scene,parent,c,parent];
   const write=current?db.prepare(`UPDATE location_directory SET sort_order=?,master_view=?,player_view=?
-    WHERE campaign=? AND location=? AND master_view=? AND ${guard}`)
-    .bind(sort,JSON.stringify(row),player,c,target,current.master_view,...args):
+    WHERE campaign=? AND location=? AND master_view=? AND ${guard} ${reparent?'AND '+validHierarchy:''}`)
+    .bind(sort,JSON.stringify(row),player,c,target,current.master_view,...args,
+      ...(reparent?[target,parent,c,scene,scene,scene,scene,scene,c,c]:[])):
     db.prepare(`INSERT INTO location_directory SELECT ?,?,?,?,NULL WHERE ${guard}`)
       .bind(c,target,sort,JSON.stringify(row),...args);
   const [changed]=await db.batch([write,
@@ -55,6 +109,6 @@ export async function saveDirectoryLocation(db:D1Database,m:Member,account:strin
     db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
       .bind(c,account,'location.'+operation+'/'+target)
   ]);
-  if(!changed.meta.changes)fail(409,'STALE_EDITOR');
+  if(!changed.meta.changes)fail(409,reparent?'INVALID_HIERARCHY':'STALE_EDITOR');
   return {id:target,revision:revision+1};
 }

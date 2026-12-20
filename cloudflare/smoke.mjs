@@ -921,6 +921,15 @@ assert.equal((await call('1',lootEditorPath,'POST',{...newRoom,id:roomReceipt.id
   expectedRevision:roomReceipt.revision,fields:{name:'Sala aggiornata'}})).status,200);
 assert.ok((await (await call('1','admin/location-live')).json()).locations.some(room=>room.name==='Sala aggiornata'));
 assert.ok(!(await (await call('2','locations/published')).json()).locations.some(room=>room.id===roomReceipt.id));
+const directoryWrite=async body=>{
+  const revision=(await (await call('1',lootEditorPath)).json()).revision;
+  return call('1',lootEditorPath,'POST',{kind:'location',expectedRevision:revision,...body});
+};
+assert.equal((await directoryWrite({operation:'delete',id:1})).status,409);
+assert.equal((await directoryWrite({operation:'patch',id:1,fields:{parentId:roomReceipt.id}})).status,409);
+assert.equal((await directoryWrite({operation:'patch',id:roomReceipt.id,fields:{parentId:null}})).status,200);
+assert.equal((await directoryWrite({operation:'delete',id:roomReceipt.id})).status,200);
+assert.ok(!(await (await call('1','admin/location-live')).json()).locations.some(room=>room.id===roomReceipt.id));
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

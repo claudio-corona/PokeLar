@@ -13,8 +13,12 @@ export const locationsRouter=new Hono<ApiEnv>();
 for(const path of ['/locations/published','/admin/locations']){
   locationsRouter.all(path,async c=>ok(await locationDirectory(c.env.DB,c.get('member'),c.req.path,c.req.raw)));
 }
-locationsRouter.all('/admin/location-editor',async c=>
-  ok(await lootEditor(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
+locationsRouter.all('/admin/location-editor',async c=>{
+  const member=c.get('member');
+  const result=await lootEditor(c.env.DB,member,c.get('session').account.id,c.req.raw);
+  if(c.req.method==='POST')sceneChanged(c.env,c.executionCtx,member.campaignId)();
+  return ok(result);
+});
 locationsRouter.all('/locations/me',async c=>ok(await playerLocation(c.env.DB,c.get('member'),c.req.raw)));
 locationsRouter.all('/locations/actions',async c=>{
   const member=c.get('member');
