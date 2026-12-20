@@ -41,11 +41,31 @@ if(pokelar_table_exists($db,'cf_material_bindings')){
     $refs=array_column(pokelar_cf_seed_catalog()['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
     foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')")->fetchAll() as $campaign){
         $scope=$campaign['id'];
-        $bindings=pokelar_cf_bindings($db,$scope);
+        $bindingsQuery=$db->prepare('SELECT slug,item_id FROM cf_material_bindings WHERE campaign_id=? ORDER BY slug');
+        $bindingsQuery->execute([$scope]);
+        $bindings=$bindingsQuery->fetchAll(PDO::FETCH_KEY_PAIR);
         foreach($refs as $slug=>$ref){
             try{$item=pokelar_cf_model($db,$scope,$slug,$refs,$bindings,true);}
             catch(DomainException $e){continue;}
             row('activity_materials',[$scope,$slug,$item['id']]);
         }
     }
+}
+
+// Keep rejected collisions as well as validated exact models so that the
+// Worker cannot provision a second model for an occupied name or slug.
+$seed=pokelar_cf_seed_catalog()['CATALOGO_RIFERIMENTI.json']['items'];
+$checkCandidate=$db->prepare('SELECT * FROM items WHERE slug=? OR name=? ORDER BY id');
+foreach($seed as $ref){
+    if($ref['item_id']!==null)continue;
+    $checkCandidate->execute([$ref['slug'],$ref['name']]);
+    $candidates=$checkCandidate->fetchAll(PDO::FETCH_ASSOC);
+    if(!$candidates)continue;
+    $candidate=$candidates[0];
+    $exact=count($candidates)===1&&$candidate['slug']===$ref['slug']&&$candidate['name']===$ref['name']&&
+        $candidate['category']===$ref['category']&&(bool)$candidate['is_custom']&&!(bool)$candidate['is_consumable']&&
+        (bool)$candidate['is_stackable']&&!(bool)$candidate['is_healing_item']&&$candidate['default_max_uses']===null&&
+        $candidate['healing_units']===null&&empty($candidate['use_profile_json'])&&empty($candidate['effect_definitions_json']);
+    $status=$exact?'proposed_match_review':(count($candidates)>1?'collision':'metadata_mismatch');
+    row('activity_material_candidates',[$ref['slug'],$exact?$candidate['id']:null,$status]);
 }

@@ -42,21 +42,26 @@ const validList=(value:unknown,allowed:Set<string>):value is string[]=>
 export async function masterForaging(db:D1Database,member:Member){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   const campaign=member.campaignId;
-  const [locations,resources,models]=await Promise.all([
+  const [locations,resources,models,candidates]=await Promise.all([
     db.prepare(`SELECT location id,master_view->>'$.name' name,master_view->>'$.cover_asset_id' cover
       FROM location_directory WHERE campaign=? ORDER BY name,location`).bind(campaign).all<{id:number;name:string;cover:number|null}>(),
     db.prepare(`SELECT location location_id,biome,capacity capacity_ut,remaining remaining_ut,
       policies activities_json,enabled,revision FROM activity_resources WHERE campaign=? ORDER BY location`).bind(campaign).all(),
     db.prepare('SELECT slug,item FROM activity_materials WHERE campaign=?').bind(campaign).all<{slug:string;item:number}>(),
+    db.prepare('SELECT slug,status FROM activity_material_candidates').all<{slug:string;status:string}>(),
   ]);
   const bindings=Object.fromEntries(models.results.map(model=>[model.slug,String(model.item)]));
+  const candidateStatuses=new Map(candidates.results.map(row=>[row.slug,row.status]));
   const rows=catalogue.items.map(ref=>{
     const itemId=bindings[ref.slug]??null;
-    return {slug:ref.slug,name:ref.name,category:ref.category,itemId,usable:itemId!==null,status:itemId?'matched':'missing'};
+    const status=itemId?'matched':ref.item_id===null?candidateStatuses.get(ref.slug)??'proposed_missing':'missing';
+    return {slug:ref.slug,name:ref.name,category:ref.category,itemId,usable:itemId!==null,status};
   });
+  const counts:Record<string,number>={};
+  for(const row of rows)counts[row.status]=(counts[row.status]??0)+1;
   return {ready:true,locations:locations.results.map(row=>({id:row.id,name:row.name,
       imageUrl:row.cover===null?null:`/api/media/cover/${row.id}/${row.cover}`})),
-    resources:resources.results,bindings,references:{rows,counts:{matched:models.results.length,missing:rows.length-models.results.length}},
+    resources:resources.results,bindings,references:{rows,counts},
     profiles:Object.fromEntries(Object.entries(profiles).map(([id,p])=>[id,p.activity])),
     biomes:table.biome_defaults,rareFamilies,entities:[],stations:[],specializations:[],
     foragingProfiles:Object.fromEntries(Object.keys(profiles).map(profile=>[profile,profileMaterials({profile,enabledRare:rareFamilies,excluded:[]})]))};
@@ -110,4 +115,52 @@ export async function saveForaging(db:D1Database,member:Member,account:string,re
     .bind(campaign,account,'activity.resources/'+locationId)]);
   if(result.meta.changes!==1)fail(409,'FORAGING_CONFIG_CONFLICT','Configurazione modificata o capacità cambiata senza confermare il ripristino.');
   return {};
+}
+
+export async function provisionForagingMaterials(db:D1Database,member:Member,account:string,req:Request){
+  if(member.role!=='master'||member.status!=='active')fail(403,'MASTER_ONLY');
+  const body:unknown=await req.json().catch(()=>null);
+  if(!record(body)||typeof body.createMissing!=='boolean'||!Array.isArray(body.slugs)||
+    body.slugs.length<1||body.slugs.length>15||new Set(body.slugs).size!==body.slugs.length)
+    fail(400,'INVALID_FORAGING_MATERIALS');
+  const requested=body.slugs.map(slug=>{
+    const ref=typeof slug==='string'?references.get(slug):undefined;
+    if(!ref||ref.item_id!==null)fail(400,'FORAGING_MATERIAL_NOT_PROPOSED','Materiale non previsto.');
+    return ref;
+  });
+  const campaign=member.campaignId;
+  const requestedSlugs=JSON.stringify(requested.map(ref=>ref.slug));
+  const guard=`EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
+    AND NOT EXISTS(SELECT 1 FROM json_each(?) j
+      LEFT JOIN activity_material_candidates c ON c.slug=j.value->>'$.slug'
+      LEFT JOIN activity_materials a ON a.campaign=? AND a.slug=j.value->>'$.slug'
+      WHERE a.item IS NULL AND (c.status IN ('collision','metadata_mismatch') OR (c.item IS NULL AND
+        (?=0 OR EXISTS(SELECT 1 FROM scene_loot_catalog i WHERE i.name=j.value->>'$.name' COLLATE NOCASE)))))`;
+  const args=[campaign,account,member.revision,JSON.stringify(requested),campaign,Number(body.createMissing)];
+  const inventory=JSON.stringify({isStackable:true,consumable:false,maxUses:null,useProfile:null,medicine:null,useAction:'Usa',
+    catalog_effect:'Materiale da crafting. Nessun effetto diretto.'});
+  const writes:D1PreparedStatement[]=[];
+  for(const ref of requested){
+    // Separate allocation from legacy IDs while preserving ordinary item references.
+    const id=crypto.getRandomValues(new Uint32Array(1))[0]+4294967296;
+    writes.push(
+      db.prepare(`INSERT INTO scene_loot_catalog(item,name,category,inventory) SELECT ?,?,?,? WHERE ${guard}
+        AND ?=1 AND NOT EXISTS(SELECT 1 FROM activity_material_candidates WHERE slug=?)
+        AND NOT EXISTS(SELECT 1 FROM activity_materials WHERE campaign=? AND slug=?)`)
+        .bind(id,ref.name,ref.category,inventory,...args,Number(body.createMissing),ref.slug,campaign,ref.slug),
+      db.prepare(`INSERT INTO activity_material_candidates(slug,item,status)
+        SELECT ?,?,'proposed_match_review' WHERE changes()=1`).bind(ref.slug,id),
+      db.prepare(`INSERT INTO activity_materials(campaign,slug,item)
+        SELECT ?,slug,item FROM activity_material_candidates WHERE slug=? AND item IS NOT NULL AND ${guard}
+        ON CONFLICT(campaign,slug) DO NOTHING`).bind(campaign,ref.slug,...args),
+      db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
+        .bind(campaign,account,'activity.material.bind/'+ref.slug),
+    );
+  }
+  const read=db.prepare(`SELECT slug,item FROM activity_materials
+    WHERE campaign=? AND slug IN (SELECT value FROM json_each(?))`).bind(campaign,requestedSlugs);
+  const results=await db.batch<{slug:string;item:number}>([...writes,read]);
+  const bindings=results.at(-1)?.results??[];
+  if(bindings.length!==requested.length)fail(409,'FORAGING_MATERIAL_CONFLICT','Materiali da riconciliare nel catalogo.');
+  return {bindings:Object.fromEntries(bindings.map(row=>[row.slug,String(row.item)]))};
 }

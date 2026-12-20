@@ -1058,6 +1058,16 @@ assert.equal((await saveForage({...config,capacity:16,expectedRevision:'4',resto
 const changedForage=await (await call('3','activities/cf')).json();
 assert.equal(changedForage.foragingLocations.find(row=>row.locationId===1001)?.remaining,16);
 
+const materialsAdmin=await (await call('1','admin/activities/cf')).json();
+const [proposal,collision]=materialsAdmin.references.rows.filter(row=>row.status==='proposed_missing');
+const publishMaterials=(slugs,createMissing=true)=>call('1','admin/activities/cf/materials','PUT',{slugs,createMissing});
+sql.prepare("INSERT INTO activity_material_candidates VALUES (?,NULL,'collision')").run(collision.slug);
+assert.equal((await publishMaterials([proposal.slug,collision.slug])).status,409);
+assert.equal(sql.prepare('SELECT item FROM activity_material_candidates WHERE slug=?').get(proposal.slug),undefined);
+assert.equal((await publishMaterials([proposal.slug],false)).status,409);
+const provisioned=await (await publishMaterials([proposal.slug])).json();
+assert.ok(provisioned.bindings?.[proposal.slug]);
+assert.deepEqual((await (await publishMaterials([proposal.slug])).json()).bindings,provisioned.bindings);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

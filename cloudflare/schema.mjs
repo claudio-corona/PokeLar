@@ -23,6 +23,7 @@ export const groups={
   terminalProfiles:['scene_terminal_profiles'],
   activities:['activity_windows','activity_budgets','activity_resources'],
   activityMaterials:['activity_materials'],
+  activityMaterialCandidates:['activity_material_candidates'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };
