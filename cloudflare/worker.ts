@@ -1,4 +1,6 @@
 import {activitiesRouter} from './activities-router.ts';
+import {cameraRouter} from './camera-router.ts';
+import {synergyRouter} from './synergy-router.ts';
 import {masterMapAsset} from './locations.ts';
 import {createApi,ok,headers,type Session} from './http.ts';
 import {locationsRouter} from './locations-router.ts';
@@ -144,6 +146,8 @@ api.route('/',activitiesRouter);
 api.route('/',audioRouter);
 api.route('/',entitiesRouter);
 api.route('/',dexRouter);
+api.route('/',cameraRouter);
+api.route('/',synergyRouter);
 api.all('*',c=>existingRoutes(c.env,c.req.raw,c.req.path,c.executionCtx,c.get('member'),c.get('session')));
 
 export default {

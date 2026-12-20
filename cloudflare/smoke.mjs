@@ -1209,6 +1209,26 @@ const recipeFormula={specialization:'crafts',attribute:'dexterity',skill:'crafts
 const customInput={...recipeInput,recipeId:null,expectedRevision:null,stationLevel:0,formula:recipeFormula};
 const customRecipe=await (await call('1','admin/activities/cf/recipes','PUT',customInput)).json();
 assert.match(customRecipe.recipeId??'',/^CUS-/,JSON.stringify(customRecipe));
+sql.exec(`UPDATE scene_trainer_roll_profiles SET profile=json_set(profile,'$.stats.dexterity',4,'$.skills.crafts',2)
+  WHERE campaign='master' AND trainer=3;
+  UPDATE bags SET items=json_insert(items,'$[#]',json('{"dbId":9080,"id":"db-inv-9080","itemId":9080,"name":"Materiale prova",
+    "quantity":1,"section":"BORSA","slotIndex":99,"availableQuantity":1,"equippedTo":[],"isStackable":true,
+    "units":[],"usedCount":0,"maxUses":null}')) WHERE campaign='master' AND trainer=3;`);
+const craftContext=await (await call('3','activities/cf')).json();
+const craftCommand={recipeId:customRecipe.recipeId,day:craftContext.day.day,windowRevision:craftContext.day.window.revision,
+  budgetRevision:craftContext.day.budget.revision,positionRevision:craftContext.current.positionRevision,
+  mode:'digital',module:null,station:null,groups:{},pushFate:false};
+const previewCraft=command=>call('3','activities/cf/preview','POST',{kind:'crafting',command});
+const craftPreview=await (await previewCraft(craftCommand)).json();
+assert.equal(craftPreview.pool,6,JSON.stringify(craftPreview));
+assert.equal(craftPreview.costUT,2);
+assert.deepEqual(craftPreview.inputs,{'materiale-prova-ricetta':1});
+assert.match(craftPreview.token,/^[a-f0-9]{64}$/);
+assert.equal((await previewCraft({...craftCommand,positionRevision:0})).status,409);
+assert.equal((await previewCraft({...craftCommand,groups:{0:{'materiale-prova-ricetta':1}}})).status,400);
+assert.equal((await previewCraft({...craftCommand,recipeId:hiddenRecipe.recipe_id})).status,404);
+assert.equal((await (await call('3','activities/day')).json()).budget.revision,craftContext.day.budget.revision);
+
 assert.equal((await call('1','admin/activities/cf/recipes','PUT',{...customInput,
   formula:{...recipeFormula,loss:{mode:'specified',items:[{slug:'materiale-prova-ricetta',quantity:2}]}}})).status,400);
 const stationPoi=JSON.parse(sql.prepare("SELECT data FROM scene_master_state WHERE campaign='master'").get().data).pois[0].id;
@@ -1218,6 +1238,148 @@ const stationInput={entityId:entityStation.id,specialization:'crafts',level:2,ca
 assert.equal((await call('1','admin/activities/cf/station','PUT',stationInput)).status,200);
 assert.equal((await call('1','admin/activities/cf/station','PUT',stationInput)).status,409);
 assert.equal((await call('1','admin/activities/cf/station','PUT',{...stationInput,expectedRevision:'1',level:3})).status,200);
+
+// Modulo 6A: CAMERA (D1 + R2 privato + ricevuta idempotente ARCHIVE)
+const tinyPng=new Uint8Array([
+  0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0x00,0x00,0x00,0x0d,0x49,0x48,0x44,0x52,
+  0x00,0x00,0x00,0x01,0x00,0x00,0x00,0x01,0x08,0x06,0x00,0x00,0x00,0x1f,0x15,0xc4,
+  0x89,0x00,0x00,0x00,0x0a,0x49,0x44,0x41,0x54,0x78,0x9c,0x63,0x00,0x01,0x00,0x00,
+  0x05,0x00,0x01,0x0d,0x0a,0x2d,0xb4,0x00,0x00,0x00,0x00,0x49,0x45,0x4e,0x44,0xae,
+  0x42,0x60,0x82
+]);
+const prevMediaGet=env.MEDIA.get;
+env.MEDIA.get=key=>{
+  if(key==='pokelar/camera/room-8801'){
+    return {body:tinyPng,size:tinyPng.byteLength,arrayBuffer:async()=>tinyPng.buffer.slice(0)};
+  }
+  return prevMediaGet(key);
+};
+assert.equal((await call('1','camera/current')).status,403);
+const camLoc=8801,camAsset=88011;
+sql.prepare("INSERT INTO location_directory VALUES ('master',?,90,?,NULL)").run(
+  camLoc,JSON.stringify({id:camLoc,name:'Stanza Camera',public_name:'Stanza Camera',is_published:1,is_secret:0,discovery_blocked:0})
+);
+sql.prepare("INSERT INTO camera_location_assets VALUES ('master',?,?, 'pokelar/camera/room-8801','image/png','camera.png',?)")
+  .run(camLoc,camAsset,tinyPng.byteLength);
+sql.prepare("UPDATE scene_positions SET location=? WHERE campaign='master' AND trainer=2").run(camLoc);
+sql.prepare("INSERT OR REPLACE INTO module_defs VALUES ('master','CAMERA',?)").run(
+  JSON.stringify({moduleId:'CAMERA',displayName:'CAMERA',isEnabled:true,isSecret:false,sortOrder:1})
+);
+sql.prepare("INSERT OR REPLACE INTO module_defs VALUES ('master','TRACE',?)").run(
+  JSON.stringify({moduleId:'TRACE',displayName:'TRACE',isEnabled:true,isSecret:false,sortOrder:2})
+);
+sql.prepare("INSERT OR REPLACE INTO module_defs VALUES ('master','DEX',?)").run(
+  JSON.stringify({moduleId:'DEX',displayName:'DEX',isEnabled:true,isSecret:false,sortOrder:3})
+);
+sql.prepare("INSERT OR REPLACE INTO module_defs VALUES ('master','RADAR',?)").run(
+  JSON.stringify({moduleId:'RADAR',displayName:'RADAR',isEnabled:true,isSecret:false,sortOrder:4})
+);
+sql.prepare("INSERT OR REPLACE INTO module_defs VALUES ('master','MED',?)").run(
+  JSON.stringify({moduleId:'MED',displayName:'MED',isEnabled:true,isSecret:false,sortOrder:5})
+);
+const camMods=[
+  {id:601,moduleId:'CAMERA',name:'CAMERA',level:1,enabled:true,equippedSlot:1},
+  {id:602,moduleId:'TRACE',name:'TRACE',level:1,enabled:true,equippedSlot:2},
+  {id:603,moduleId:'DEX',name:'DEX',level:2,enabled:true,equippedSlot:3}
+];
+const trainer2State=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify({...trainer2State,modules:camMods}));
+sql.prepare("UPDATE trainers SET powered=1 WHERE campaign='master' AND id=2").run();
+assert.equal((await (await call('3','camera/current')).json()).image,null);
+const camCurrent=await (await call('2','camera/current')).json();
+assert.equal(camCurrent.image?.assetId,camAsset);
+assert.equal(camCurrent.image?.locationId,camLoc);
+assert.equal(camCurrent.image?.path,'/api/media/camera/'+camAsset);
+const camImgRes=await call('2','media/camera/'+camAsset);
+assert.equal(camImgRes.status,200);
+assert.equal(camImgRes.headers.get('content-type'),'image/png');
+assert.equal(camImgRes.headers.get('cache-control'),'private, no-store');
+assert.equal((await call('3','media/camera/'+camAsset)).status,404);
+// Impedisce esposizione se lo stesso asset è registrato come mappa originale
+sql.prepare("INSERT INTO scene_maps VALUES ('master',88999,?,?,?)").run(camLoc,camAsset,'{}');
+assert.equal((await (await call('2','camera/current')).json()).image,null);
+assert.equal((await call('2','media/camera/'+camAsset)).status,404);
+sql.prepare("DELETE FROM scene_maps WHERE campaign='master' AND map=88999").run();
+// Acquisizione idempotente in ARCHIVE
+const camKey='camera_capture_key_0001';
+assert.equal((await call('2','camera/current','POST',{locationId:camLoc,assetId:camAsset,requestKey:'short'})).status,400);
+assert.equal((await call('2','camera/current','POST',{locationId:camLoc,assetId:camAsset,requestKey:camKey,extra:1})).status,400);
+const eventsBeforeCam=events.length;
+const camCap1=await (await call('2','camera/current','POST',{locationId:camLoc,assetId:camAsset,requestKey:camKey})).json();
+assert.ok(Number.isInteger(camCap1.documentId));
+assert.equal(events.length,eventsBeforeCam+1);
+const camCap2=await (await call('2','camera/current','POST',{locationId:camLoc,assetId:camAsset,requestKey:camKey})).json();
+assert.equal(camCap2.documentId,camCap1.documentId);
+assert.equal((await call('2','camera/current','POST',{locationId:camLoc+1,assetId:camAsset,requestKey:camKey})).status,409);
+
+// Modulo 6B: Sinergie Moduli
+assert.equal((await call('2','admin/synergies/settings')).status,403);
+assert.equal((await call('1','admin/synergies/DEX+MAP/settings','PUT',{description:'no',enabled:true})).status,404);
+const synDash=await (await call('2','synergies')).json();
+assert.equal(synDash.ready,true);
+assert.deepEqual(synDash.available.map(s=>s.id),['CAMERA+TRACE']);
+const synReqKey='synergy_req_0001';
+const synReq=await (await call('2','synergies/request','POST',{
+  synergyId:'CAMERA+TRACE',target:'Impronta sul muro',intention:'Analizzare origine',
+  imageDocumentId:camCap1.documentId,requestKey:synReqKey
+})).json();
+assert.ok(Number.isInteger(synReq.id));
+// Replay identico e deduplica open_key
+assert.equal((await (await call('2','synergies/request','POST',{
+  synergyId:'CAMERA+TRACE',target:'Impronta sul muro',intention:'Analizzare origine',
+  imageDocumentId:camCap1.documentId,requestKey:synReqKey
+})).json()).id,synReq.id);
+assert.equal((await (await call('2','synergies/request','POST',{
+  synergyId:'CAMERA+TRACE',target:'Impronta sul muro',intention:'Analizzare origine',
+  imageDocumentId:camCap1.documentId,requestKey:'synergy_req_0002'
+})).json()).id,synReq.id);
+assert.equal((await call('2','synergies/request','POST',{
+  synergyId:'DEX+MED',target:'Altro',intention:'Conflitto',requestKey:synReqKey
+})).status,409);
+// Flusso authorize -> roll -> publish -> archive
+assert.equal((await call('1',`admin/synergies/operations/${synReq.id}/authorize`,'POST',{
+  formula:'INT + TRACE',dice:5,difficulty:2,modifiers:''
+})).status,200);
+assert.equal((await call('2',`synergies/operations/${synReq.id}/roll`,'POST',{})).status,200);
+assert.equal((await call('1',`admin/synergies/operations/${synReq.id}/publish`,'POST',{
+  result:{title:'Evidenza analizzata',description:'Tracce compatibili.',fields:{trace:'Zampa'}}
+})).status,200);
+const eventsBeforeSynArch=events.length;
+assert.equal((await call('2',`synergies/operations/${synReq.id}/archive`,'POST',{})).status,200);
+assert.equal(events.length,eventsBeforeSynArch+1);
+const synAfterArch=await (await call('2','synergies')).json();
+assert.ok(synAfterArch.operations.find(o=>o.id===synReq.id)?.archiveDocumentId);
+// Disabilitazione sinergia Master blocca nuove richieste
+assert.equal((await call('1','admin/synergies/TRACE+CAMERA/settings','PUT',{description:'Spenta',enabled:false})).status,200);
+assert.equal((await call('2','synergies/request','POST',{
+  synergyId:'CAMERA+TRACE',target:'Nuova',intention:'Test disabilitata',requestKey:'synergy_req_0003'
+})).status,409);
+// CRUD risposte sinergie Master
+assert.equal((await call('1','admin/synergies/CAMERA+TRACE/responses','POST',{
+  successes:2,successLabel:'2 Successi',title:'Rilevazione base',description:'Dettaglio',isSecret:false,isActive:true
+})).status,200);
+assert.equal((await call('1','admin/synergies/CAMERA+TRACE/responses','POST',{
+  successes:2,successLabel:'Duplicata',title:'Errore',description:'',isSecret:false,isActive:true
+})).status,409);
+const synResponses=await (await call('1','admin/synergies/CAMERA+TRACE/responses')).json();
+assert.equal(synResponses.responses.length,1);
+assert.equal((await call('1',`admin/synergies/CAMERA+TRACE/responses/${synResponses.responses[0].id}`,'DELETE')).status,200);
+// DEX+RADAR detection Master -> ack giocatore
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify({
+  ...trainer2State,
+  modules:[
+    {id:603,moduleId:'DEX',name:'DEX',level:2,enabled:true,equippedSlot:1},
+    {id:604,moduleId:'RADAR',name:'RADAR',level:2,enabled:true,equippedSlot:2}
+  ]
+}));
+const detRes=await (await call('1','admin/synergies/detection','POST',{
+  trainerId:2,requestKey:'detection_req_0001',
+  result:{title:'Eco RADAR',description:'Rilevazione.',fields:{detection:'identified',species:'Pikachu',presences:1}}
+})).json();
+assert.ok(Number.isInteger(detRes.id));
+assert.equal((await call('2',`synergies/operations/${detRes.id}/ack`,'POST',{})).status,200);
+assert.equal((await (await call('2','synergies')).json()).detection?.acknowledged,true);
+assert.equal((await call('2','synergies/dex-scans')).status,200);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);

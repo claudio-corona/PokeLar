@@ -5,14 +5,15 @@ import {fail,type Member} from './auth.ts';
 import {bag} from './inventory.ts';
 import {interactionScene} from './locations.ts';
 
-type Reference={slug:string;name:string;item_id:number|null;category?:string};
-type Ingredient={slug?:string;group?:string;quantity:number;allowed_items?:Reference[]};
+export type Reference={slug:string;name:string;item_id:number|null;category?:string};
+type Ingredient={slug?:string;group?:string;quantity:number;allowed_items?:Reference[];distinct_items?:boolean};
 type Output={slug:string;name:string;quantity:number};
 export type Recipe={
   recipe_id:string;recipe_revision?:string;name:string;category:string;visibility:string;time_ut:number;
   station:{specialization:string;min_level:number;extra_capabilities:string[]};
   ingredients:Ingredient[];main_item:{slug:string;name:string};outcomes:{min_successes:number;outputs:Output[]}[];
-  roll_policy:{mode:string};is_recycling:boolean;master_review_required?:boolean;module_id:string|null;
+  roll_policy:{mode:string;automatic_outcome_threshold?:number};attribute_key:'insight'|'dexterity'|'clever';skill_key:string;
+  difficulty:number;module_bonus_dice:number;is_recycling:boolean;master_review_required?:boolean;module_id:string|null;
   _recipeRefs?:Reference[];
 };
 export type ItemModel={item:number;slug:string;name:string;category:string|null;description:string;imageUrl:string|null;inventory:string|null};
@@ -66,21 +67,16 @@ export async function masterCraftingStations(db:D1Database,campaign:string){
   return {entities:entities.results,stations:stations.results,specializations:craftingSpecializations};
 }
 
-export async function playerCraftingCatalogue(db:D1Database,member:Member,location:number){
-  const campaign=member.campaignId,trainer=member.trainerId!;
-  const [allRecipes,scene,inventory,metadata]=await Promise.all([
-    craftingRecipes(db,campaign),interactionScene(db,member),bag(db,campaign,trainer).catch(error=>{
-      if(error instanceof Response&&error.status===404)return null;
-      throw error;
-    }),
-    db.prepare(`SELECT g.device,(SELECT json_group_array(item) FROM held_catalog
-      WHERE campaign=? AND metadata->>'$.kind'='megaStone') mega FROM trainers t
-      LEFT JOIN team_settings g ON g.campaign=t.campaign AND g.trainer=t.id WHERE t.campaign=? AND t.id=?`)
-      .bind(campaign,campaign,trainer).first<{device:number|null;mega:string}>()
-  ]);
-  const visibleRecipes=allRecipes.filter(recipe=>recipe.visibility==='normal');
+export function craftingReferences(recipes:Recipe[]){
   const refs=new Map<string,Reference>(referenceSeed.items.map(row=>[row.slug,row]));
-  for(const recipe of visibleRecipes)for(const ref of recipe._recipeRefs??[])if(!refs.has(ref.slug))refs.set(ref.slug,ref);
+  for(const recipe of recipes)for(const ref of recipe._recipeRefs??[])if(!refs.has(ref.slug))refs.set(ref.slug,ref);
+  return refs;
+}
+
+export async function playerCraftingCatalogue(db:D1Database,member:Member,location:number){
+  const [allRecipes,scene]=await Promise.all([craftingRecipes(db,member.campaignId),interactionScene(db,member)]);
+  const visibleRecipes=allRecipes.filter(recipe=>recipe.visibility==='normal');
+  const refs=craftingReferences(visibleRecipes);
   const needed=new Set<string>();
   const recipes=visibleRecipes.map(recipe=>{
     for(const entry of recipe.ingredients){
@@ -95,42 +91,9 @@ export async function playerCraftingCatalogue(db:D1Database,member:Member,locati
   });
   const specializations=craftingSpecializations.filter(spec=>spec.portable_level_1_item);
   for(const spec of specializations)needed.add(spec.portable_level_1_item!);
-  const models=await db.prepare(`SELECT model.*,a.item bound_item FROM (${craftingModelSQL}) model
-    LEFT JOIN activity_materials a ON a.campaign=? AND a.slug=model.slug
-    WHERE model.slug IN (SELECT value FROM json_each(?))`)
-    .bind(campaign,JSON.stringify([...needed])).all<ItemModel&{bound_item:number|null}>();
-  const items=new Map<string,ItemModel>();
-  for(const model of models.results){
-    const ref=refs.get(model.slug);
-    if(ref?.name===model.name&&(!ref.category||ref.category===model.category)&&
-      model.item===(model.bound_item??ref.item_id))items.set(model.slug,model);
-  }
-  const mega=new Set<number>(JSON.parse(metadata?.mega??'[]'));
-  const eligible=new Map<string,NonNullable<typeof inventory>['items']>();
-  const counts:Record<string,number>={};
-  for(const [slug,model] of items){
-    const maxUses=(JSON.parse(model.inventory??'{}') as {maxUses?:number}).maxUses??null;
-    const entries=(inventory?.items??[]).filter(item=>item.itemId===model.item&&item.quantity>0&&
-      item.availableQuantity===item.quantity&&!item.usedCount&&!item.units.length&&item.maxUses===maxUses&&
-      item.dbId!==metadata?.device&&!mega.has(model.item));
-    eligible.set(slug,entries);
-    counts[slug]=entries.reduce((total,row)=>total+row.quantity,0);
-  }
-  const pois=new Map(scene?.context.location===location?scene.pois.flatMap(poi=>poi.entity?[[poi.entity.id,poi]] as const:[]):[]);
-  const candidates=pois.size?(await db.prepare(`SELECT s.entity entity_id,s.specialization,s.level station_level,
-    s.capabilities capabilities_json,s.enabled,s.revision,e.record->>'$.poi_id' poi_id,e.record->>'$.revision' entity_revision,
-    e.record->>'$.category' category,e.record->>'$.state.integrity' integrity,e.record->>'$.state.power' power
-    FROM crafting_stations s JOIN scene_entity_instances e USING(campaign,entity)
-    JOIN scene_master_state m USING(campaign)
-    WHERE s.campaign=? AND m.data=? AND s.enabled=1 AND s.entity IN (SELECT value FROM json_each(?))`)
-    .bind(campaign,scene?.context.snapshot??null,JSON.stringify([...pois.keys()])).all<StationRow>()).results:[];
-  const stations=candidates.flatMap(row=>{
-    const poi=pois.get(row.entity_id);
-    if(!poi||poi.id!==row.poi_id||
-      row.integrity!=='intact'||(row.category==='machine'?row.power!=='on':row.category!=='other'))return [];
-    return [{kind:'entity',id:row.entity_id,name:poi.name,specialization:row.specialization,level:row.station_level,
-      revision:String(row.revision),entityRevision:String(row.entity_revision),capabilities:JSON.parse(row.capabilities_json)}];
-  });
+  const [{items,eligible,counts},stations]=await Promise.all([
+    craftingStock(db,member,refs,needed),craftingSceneStations(db,member.campaignId,scene?.context.location===location?scene:null)
+  ]);
   const availableByStation:Record<string,Record<string,number>>={free:counts};
   for(const station of stations)availableByStation['entity:'+station.id]=counts;
   const stationItems:Record<string,{itemSlug:string}>={};
@@ -156,4 +119,60 @@ export async function playerCraftingCatalogue(db:D1Database,member:Member,locati
     craftingPresentation:{items:Object.fromEntries([...items].map(([slug,model])=>[slug,
       {name:model.name,description:model.description,imageUrl:model.imageUrl}])),
     recipes:presentation,stations:stationItems,availableByStation}};
+}
+
+
+export async function craftingStock(db:D1Database,member:Member,refs:Map<string,Reference>,needed:Set<string>){
+  const campaign=member.campaignId,trainer=member.trainerId!;
+  const [inventory,metadata]=await Promise.all([
+    bag(db,campaign,trainer).catch(error=>{
+      if(error instanceof Response&&error.status===404)return null;
+      throw error;
+    }),
+    db.prepare(`SELECT g.device,(SELECT json_group_array(item) FROM held_catalog
+      WHERE campaign=? AND metadata->>'$.kind'='megaStone') mega FROM trainers t
+      LEFT JOIN team_settings g ON g.campaign=t.campaign AND g.trainer=t.id WHERE t.campaign=? AND t.id=?`)
+      .bind(campaign,campaign,trainer).first<{device:number|null;mega:string}>()
+  ]);
+  const models=await db.prepare(`SELECT model.*,a.item bound_item FROM (${craftingModelSQL}) model
+    LEFT JOIN activity_materials a ON a.campaign=? AND a.slug=model.slug
+    WHERE model.slug IN (SELECT value FROM json_each(?))`)
+    .bind(campaign,JSON.stringify([...needed])).all<ItemModel&{bound_item:number|null}>();
+  const items=new Map<string,ItemModel>();
+  for(const model of models.results){
+    const ref=refs.get(model.slug);
+    if(ref?.name===model.name&&(!ref.category||ref.category===model.category)&&
+      model.item===(model.bound_item??ref.item_id))items.set(model.slug,model);
+  }
+  const mega=new Set<number>(JSON.parse(metadata?.mega??'[]'));
+  const eligible=new Map<string,NonNullable<typeof inventory>['items']>();
+  const counts:Record<string,number>={};
+  for(const [slug,model] of items){
+    const maxUses=(JSON.parse(model.inventory??'{}') as {maxUses?:number}).maxUses??null;
+    const entries=(inventory?.items??[]).filter(item=>item.itemId===model.item&&item.quantity>0&&
+      item.availableQuantity===item.quantity&&!item.usedCount&&!item.units.length&&item.maxUses===maxUses&&
+      item.dbId!==metadata?.device&&!mega.has(model.item));
+    eligible.set(slug,entries);
+    counts[slug]=entries.reduce((total,row)=>total+row.quantity,0);
+  }
+  return {inventory,items,eligible,counts,metadata};
+}
+
+export async function craftingSceneStations(db:D1Database,campaign:string,scene:Awaited<ReturnType<typeof interactionScene>>){
+  const pois=new Map(scene?scene.pois.flatMap(poi=>poi.entity?[[poi.entity.id,poi]] as const:[]):[]);
+  const candidates=pois.size?(await db.prepare(`SELECT s.entity entity_id,s.specialization,s.level station_level,
+    s.capabilities capabilities_json,s.enabled,s.revision,e.record->>'$.poi_id' poi_id,e.record->>'$.revision' entity_revision,
+    e.record->>'$.category' category,e.record->>'$.state.integrity' integrity,e.record->>'$.state.power' power
+    FROM crafting_stations s JOIN scene_entity_instances e USING(campaign,entity)
+    JOIN scene_master_state m USING(campaign)
+    WHERE s.campaign=? AND m.data=? AND s.enabled=1 AND s.entity IN (SELECT value FROM json_each(?))`)
+    .bind(campaign,scene?.context.snapshot??null,JSON.stringify([...pois.keys()])).all<StationRow>()).results:[];
+  const stations=candidates.flatMap(row=>{
+    const poi=pois.get(row.entity_id);
+    if(!poi||poi.id!==row.poi_id||
+      row.integrity!=='intact'||(row.category==='machine'?row.power!=='on':row.category!=='other'))return [];
+    return [{kind:'entity',id:row.entity_id,name:poi.name,specialization:row.specialization,level:row.station_level,
+      revision:String(row.revision),entityRevision:String(row.entity_revision),capabilities:JSON.parse(row.capabilities_json)}];
+  });
+  return stations;
 }

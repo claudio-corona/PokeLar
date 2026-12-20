@@ -1,3 +1,4 @@
+import {prepareCrafting} from './crafting-preview.ts';
 import {saveCraftingRecipe,saveCraftingStation} from './crafting-editor.ts';
 import {masterCraftingRecipes,playerCraftingCatalogue} from './crafting-catalogue.ts';
 import {foragingCooperation,foragingInviteHistory,inviteForaging,updateForagingInvite} from './foraging-invites.ts';
@@ -23,6 +24,7 @@ for(const master of [false,true]){
 
 activitiesRouter.post('/activities/cf/preview',async c=>{
   const body=await c.req.json<{kind?:unknown;command?:unknown}>().catch(()=>null);
+  if(body?.kind==='crafting')return ok((await prepareCrafting(c.env.DB,c.get('member'),c.get('session').account.id,body.command)).summary);
   const {plan}=await authorizedForaging(c.env.DB,c.get('member'),c.get('session').account.id,body?.kind,body?.command);
   return ok(plan.summary);
 });
@@ -136,7 +138,7 @@ activitiesRouter.get('/activities/cf',async c=>{
   const equipped=JSON.parse(state.equipped_modules??'[]') as Module[];
   const modules=state.powered&&!state.suspended?['SCAN','REPAIR','MED'].filter(id=>equippedModuleLevel(equipped,id)):[];
   const crafting=current&&!state.suspended?await playerCraftingCatalogue(db,member,current.locationId):null;
-  return ok({ready:true,readOnly:true,foragingDigital:true,willCurrent:state.will_current??0,
+  return ok({ready:true,readOnly:true,foragingDigital:true,craftingPreview:true,willCurrent:state.will_current??0,
     day,current,foragingLocations,suspended:!!state.suspended,
     resources:foragingLocations.find(location=>location.locationId===current?.locationId)??null,
     recipes:crafting?.recipes??[],stations:crafting?.stations??[],portable:crafting?.portable??[],
