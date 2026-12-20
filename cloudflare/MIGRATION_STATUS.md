@@ -63,6 +63,8 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 **Scheda allenatore · Ritratto** · La migrazione `0050` permette al giocatore di sostituire o rimuovere il proprio ritratto dalla scheda esistente. Il caricamento salva il file su R2 e il riferimento su D1, limitato alla campagna e al PG selezionato. La rimozione disattiva anche un eventuale ritratto importato. Luoghi e SILPH LIVE aggiornano l’immagine tramite SceneSync e mantengono le verifiche di visibilità a ogni richiesta. Resta da collaudare il caricamento sul bucket R2 reale.
 
+**Regia Luoghi · Visibilità** · I controlli esistenti di Regia aggiornano su D1 la visibilità di luoghi, mappe, aree, POI, accessi e presenze, per il singolo PG o per il party. Le modifiche globali sostituiscono le eccezioni individuali di visibilità e conservano le maschere di identità. Il Worker verifica la revisione della scena. Le modifiche ai luoghi aggiornano anche le autorizzazioni operative nella stessa transazione. Una mappa oscurata dal Master durante la condivisione viene nascosta anche in SILPH LIVE. Gli avvisi usano il Durable Object esistente. Resta aperto il posizionamento manuale di PG, PNG e Pokémon dalla Regia.
+
 ## Verifiche e staging
 
 Le modifiche a Luoghi sono state verificate con compilazione TypeScript e controlli locali Worker/SQLite. Il controllo più recente copre anche la chiusura di una porta tra la richiesta di accesso e l'approvazione Master. L'esportatore aggiornato degli stati delle entità va verificato da una macchina con PHP e una copia MariaDB privata. Il deploy e il collaudo sulla copia reale di staging restano da verificare.

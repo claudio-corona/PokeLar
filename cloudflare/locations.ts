@@ -172,9 +172,9 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
     maps:maps.results.map(row=>JSON.parse(row.data)),entities:scene.entities??[],trainers:trainers.results,pokemon:scene.pokemon??[],requests:requests.results,loot};
 }
 
-export async function setMovementMode(db:D1Database,member:Member,request:Request){
+export async function setMovementMode(db:D1Database,member:Member,input:unknown){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
-  const body=await request.json().catch(()=>null) as {type?:string;viewerId?:number|null;mode?:string|null;expectedRevision?:number}|null;
+  const body=input as {type?:string;viewerId?:number|null;mode?:string|null;expectedRevision?:number}|null;
   if(body?.type!=='movement')fail(501,'LOCATION_WRITE_UNAVAILABLE');
   const {viewerId,mode,expectedRevision}=body;
   if(!Number.isSafeInteger(expectedRevision)||
@@ -295,7 +295,7 @@ async function playerMaps(db:D1Database,member:Member,history=false,broadcast?:B
   JOIN scene_player_maps media ON media.campaign=m.campaign AND media.map=m.map
   LEFT JOIN json_each(s.data,'$.visibility') vis ON CAST(vis.value->>'$.viewer_trainer_id' AS INTEGER)=p.trainer
     AND CAST(vis.value->>'$.map_id' AS INTEGER)=m.map
-  WHERE ${broadcast?`coalesce(vis.value->>'$.visibility','identified')='identified'`:
+  WHERE ${broadcast?`coalesce(vis.value->>'$.visibility',CASE WHEN m.data->>'$.live_hidden'=1 THEN 'hidden' ELSE 'identified' END)='identified'`:
     `${roomAllowed('d','a')} AND coalesce(vis.value->>'$.visibility'='identified',CAST(m.data->>'$.default_visible' AS INTEGER)=1)=1`}
     AND CAST(m.data->>'$.width_px' AS INTEGER)>0 AND CAST(m.data->>'$.height_px' AS INTEGER)>0
     ORDER BY p.current DESC,CAST(m.data->>'$.sort_order' AS INTEGER),m.map`)

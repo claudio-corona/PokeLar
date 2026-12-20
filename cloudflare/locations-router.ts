@@ -1,3 +1,5 @@
+import {entityRecord} from './entity-config.ts';
+import {changeVisibility} from './location-visibility.ts';
 import {changePersonalPortrait,personalPortrait} from './portrait-media.ts';
 import {broadcastStatus,masterBroadcast} from './silph-live.ts';
 import {room,sceneChanged} from './sync.ts';
@@ -20,7 +22,11 @@ locationsRouter.all('/locations/actions',async c=>{
 });
 locationsRouter.all('/admin/location-live',async c=>{
   const {DB}=c.env,member=c.get('member'),req=c.req.raw;
-  return ok(await (req.method==='POST'?setMovementMode(DB,member,req):masterScene(DB,member,req)));
+  if(req.method!=='POST')return ok(await masterScene(DB,member,req));
+  const body=await req.json().catch(()=>null);
+  if(entityRecord(body)&&(body.type==='visibility'||body.type==='mask'))
+    return ok(await changeVisibility(DB,member,c.get('session').account.id,body,sceneChanged(c.env,c.executionCtx,member.campaignId)));
+  return ok(await setMovementMode(DB,member,body));
 });
 locationsRouter.all('/admin/location-live/requests/:id',async(c,next)=>{
   const id=c.req.path.split('/').at(-1)??'';
