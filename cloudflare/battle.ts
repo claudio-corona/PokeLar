@@ -139,7 +139,7 @@ function defaultState():BattleState{
     round:1,activeKey:null,turnSequence:0,official:false,sceneEnded:false,
     allowNormal:true,description:'',notes:'',registerDex:true,location:'',outcome:'',
     moduleRules:{DEX:'approval',MED:'approval',SCAN:'approval',TRACE:'approval'},
-    combatRules:{actionLimit:3,autoPass:false,autoRoll:false,damageMode:'standard'},
+    combatRules:{actionLimit:5,autoPass:false,autoRoll:false,damageMode:'standard'},
     participants:{},effects:{},pending:{},conditions:{},awards:{},roundActions:{},will:{},obedience:{},
     combatEffects:{},battleForms:{},heldUsed:{},pursuitMarks:{},switcherRound:{},maneuverUses:{},ambush:null
   };
@@ -527,12 +527,20 @@ export async function createBattle(db:D1Database,member:Member,accountId:string,
   const name=cleanText(body.name,160);
   if(!name)fail(400,'INVALID_BATTLE_NAME','Inserisci il nome dello scontro.');
   const state=defaultState();
+  const campaignRules=await db.prepare('SELECT settings FROM rules WHERE campaign=?').bind(member.campaignId).first<string>('settings');
+  if(campaignRules){
+    const settings=JSON.parse(campaignRules) as {combatRules?:Partial<BattleState['combatRules']>};
+    const limit=settings.combatRules?.actionLimit;
+    if(limit!==undefined&&(!Number.isInteger(limit)||limit<1||limit>5))fail(409,'BATTLE_RULES_INVALID');
+    state.combatRules={...state.combatRules,...settings.combatRules};
+  }
   const inserted=await db.prepare(`INSERT INTO battle_encounters(id,campaign,name,status,revision,state_json)
     SELECT 1+max(coalesce((SELECT max(id) FROM battle_encounters),0),
       coalesce((SELECT max(id) FROM audio_encounters),0)),?,?,'draft',1,?
     WHERE EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
+      AND (SELECT settings FROM rules WHERE campaign=?) IS ?
     RETURNING id`)
-    .bind(member.campaignId,name,JSON.stringify(state),member.campaignId,accountId,member.revision).first<{id:number}>();
+    .bind(member.campaignId,name,JSON.stringify(state),member.campaignId,accountId,member.revision,member.campaignId,campaignRules??null).first<{id:number}>();
   if(!inserted)fail(500,'BATTLE_CREATE_FAILED');
   await db.batch([
     ...syncSideEffectStatements(db,member.campaignId,inserted.id,name,'draft',state),
@@ -1034,7 +1042,7 @@ export async function mutateBattle(
     }
     if(body.combatRules&&typeof body.combatRules==='object'&&!Array.isArray(body.combatRules)){
       const r=body.combatRules as Record<string,unknown>;
-      if(typeof r.actionLimit==='number'&&Number.isInteger(r.actionLimit)&&r.actionLimit>=1&&r.actionLimit<=10){
+      if(typeof r.actionLimit==='number'&&Number.isInteger(r.actionLimit)&&r.actionLimit>=1&&r.actionLimit<=5){
         state.combatRules.actionLimit=r.actionLimit;
       }
       if(typeof r.autoPass==='boolean')state.combatRules.autoPass=r.autoPass;
@@ -1082,10 +1090,11 @@ export async function mutateBattle(
       const hour=await getCampaignHour(db,campaign);
       const duration=typeof body.hours==='number'&&Number.isInteger(body.hours)&&body.hours>0?body.hours:24;
       const expires=hour!==null?hour+duration:null;
-      const inserted=await db.prepare('INSERT INTO battle_shadow_wounds(campaign,pokemon_id,amount,expires_at_hour,source) VALUES(?,?,?,?,?) RETURNING id')
-        .bind(campaign,pokemonId,amount,expires,cleanText(body.source,120)||'Master').first<{id:number}>();
+      const woundId=4294967296+crypto.getRandomValues(new Uint32Array(1))[0];
+      tx.writes.push({sql:'INSERT INTO battle_shadow_wounds(id,campaign,pokemon_id,amount,expires_at_hour,source) SELECT ?,?,?,?,?,? WHERE 1=1',
+        args:[woundId,campaign,pokemonId,amount,expires,cleanText(body.source,120)||'Master']});
       newEvents.push({kind:'wound',label:`Ferita oscura +${amount} (Pokémon #${pokemonId})`,public:false});
-      responsePayload={woundId:inserted?.id,pokemonId,amount,expiresAtHour:expires};
+      responsePayload={woundId,pokemonId,amount,expiresAtHour:expires};
     }
   }else if(action==='iceBreak'){
     const key=cleanText(body.key,80);

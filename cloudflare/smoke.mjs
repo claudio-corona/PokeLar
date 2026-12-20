@@ -1455,6 +1455,16 @@ const battleBagItems=[
 sql.prepare("UPDATE bags SET items=?,token='battle-bag-v1' WHERE campaign='master' AND trainer=2").run(JSON.stringify(battleBagItems));
 assert.equal((await (await call('2','camera/current')).json()).image?.assetId,camAsset);
 
+const savedCampaignRules=sql.prepare("SELECT settings FROM rules WHERE campaign='master'").get();
+sql.prepare("INSERT INTO rules VALUES ('master',?) ON CONFLICT(campaign) DO UPDATE SET settings=excluded.settings")
+  .run(JSON.stringify({combatRules:{actionLimit:2,damageMode:'average',autoRoll:false,autoPass:false}}));
+const configuredBattle=await (await call('1','battle','POST',{name:'Regole campagna'})).json();
+const configuredState=(await (await call('1',`battle/${configuredBattle.id}`)).json()).battle.state;
+assert.equal(configuredState.combatRules.actionLimit,2);
+assert.equal(configuredState.combatRules.damageMode,'average');
+assert.equal((await call('1',`battle/${configuredBattle.id}`,'DELETE')).status,200);
+if(savedCampaignRules)sql.prepare("UPDATE rules SET settings=? WHERE campaign='master'").run(savedCampaignRules.settings);
+else sql.exec("DELETE FROM rules WHERE campaign='master'");
 const battleCreated=await (await call('1','battle','POST',{name:'Test Arena 7A-7E'})).json();
 assert.ok(Number.isInteger(battleCreated.id));
 const bid=battleCreated.id;
