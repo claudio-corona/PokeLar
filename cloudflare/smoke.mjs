@@ -1057,6 +1057,22 @@ assert.equal((await saveForage({...config,capacity:16,expectedRevision:'4'})).st
 assert.equal((await saveForage({...config,capacity:16,expectedRevision:'4',restock:true})).status,200);
 const changedForage=await (await call('3','activities/cf')).json();
 assert.equal(changedForage.foragingLocations.find(row=>row.locationId===1001)?.remaining,16);
+sql.prepare("INSERT INTO scene_trainer_roll_profiles VALUES ('master',3,?)")
+  .run(JSON.stringify({stats:{insight:4},skills:{nature:2}}));
+assert.equal((await call('1','admin/activities/window','PUT',{day:activityDay.day,enabled:true,expectedRevision:'5'})).status,200);
+const targeted=changedForage.foragingLocations.find(row=>row.locationId===1001).materials.collection[0].slug;
+const previewCommand={day:activityDay.day,windowRevision:'6',budgetRevision:'8',positionRevision:0,mode:'digital',
+  locationId:1001,activity:'collection',resourceRevision:'5',ut:2,target:targeted};
+const previewForage=command=>call('3','activities/cf/preview','POST',{kind:'foraging',command});
+const previewResult=await (await previewForage(previewCommand)).json();
+assert.equal(previewResult.pool,7,JSON.stringify(previewResult));
+assert.ok(previewResult.targetMinimum>=1);
+assert.match(previewResult.token,/^[a-f0-9]{64}$/);
+assert.equal((await previewForage({...previewCommand,resourceRevision:'4'})).status,409);
+assert.equal((await previewForage({...previewCommand,ut:1})).status,400);
+assert.equal(sql.prepare("SELECT spent FROM activity_budgets WHERE campaign='master' AND trainer=3 AND day=?").get(activityDay.day).spent,2);
+assert.equal(sql.prepare("SELECT remaining FROM activity_resources WHERE campaign='master' AND location=1001").get().remaining,16);
+
 
 const materialsAdmin=await (await call('1','admin/activities/cf')).json();
 const [proposal,collision]=materialsAdmin.references.rows.filter(row=>row.status==='proposed_missing');

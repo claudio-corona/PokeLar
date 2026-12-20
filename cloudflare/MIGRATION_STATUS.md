@@ -87,6 +87,8 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 **Foraging · Materiali e riferimenti** · La Regia può creare o associare i materiali proposti selezionati. La migrazione `0055` aggiunge il gruppo incrementale `activityMaterialCandidates` con i modelli compatibili e le collisioni da riconciliare. Come nel backend sorgente, il modello appartiene al catalogo condiviso e il riferimento all’attività è per campagna. Le richieste ripetute riutilizzano le associazioni e la procedura lascia intatte le borse. Le incompatibilità bloccano l’intero salvataggio. La verifica con l’estratto MariaDB reale resta da fare in staging.
 
+**Foraging · Anteprima digitale** · Il giocatore può calcolare costo, riserva e soglia della ricerca mirata. Il Worker usa il profilo della scheda, il bonus tempo e gli eventuali moduli SCAN o REPAIR compatibili. Verifica finestra, budget, capacità, materiali, sospensione in combattimento e revisioni. L’anteprima è in sola lettura. Il suo token identifica lo stato calcolato e dovrà essere verificato di nuovo prima di un’esecuzione. Restano da migrare il lancio, i consumi UT, la consegna alla Borsa, le ricevute e le autorizzazioni speciali.
+
 ## Verifiche e staging
 
 Le modifiche a Luoghi sono state verificate con compilazione TypeScript e controlli locali Worker/SQLite. Il controllo più recente copre anche la chiusura di una porta tra la richiesta di accesso e l'approvazione Master. L'esportatore aggiornato degli stati delle entità va verificato da una macchina con PHP e una copia MariaDB privata. Il deploy e il collaudo sulla copia reale di staging restano da verificare.

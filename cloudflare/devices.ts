@@ -17,13 +17,17 @@ function level(value:unknown){
 }
 const loadDevices=`SELECT r.trainer,r.revision,r.state->'modules' modules,t.powered,t.name,t.trnrCode trnr_code
  FROM roster r JOIN trainers t ON t.campaign=r.campaign AND t.id=r.trainer WHERE r.campaign=?`;
+export function equippedModuleLevel(modules:Module[],id:string){
+  return modules.find(m=>m.moduleId===id&&m.enabled&&m.equippedSlot!==null&&
+    [1,2,3].includes(m.equippedSlot)&&[1,2,3].includes(m.level))?.level??0;
+}
+
 export async function dexEquipment(db:D1Database,member:Member){
   if(member.role!=='trainer'||!member.trainerId)return null;
   const row=await db.prepare(loadDevices+' AND r.trainer=?').bind(member.campaignId,member.trainerId).first<Device>();
   if(!row?.powered)return null;
   const modules=JSON.parse(row.modules??'[]') as Module[];
-  const equipped=(id:string)=>modules.find(m=>m.moduleId===id&&m.enabled&&m.equippedSlot!==null&&
-    [1,2,3].includes(m.equippedSlot)&&[1,2,3].includes(m.level))?.level??0;
+  const equipped=(id:string)=>equippedModuleLevel(modules,id);
   const level=equipped('DEX');
   return {revision:row.revision,level,med:level>0&&equipped('MED')>0};
 }

@@ -14,10 +14,8 @@ export const profileJoins=`LEFT JOIN scene_trainer_roll_profiles p ON p.campaign
   LEFT JOIN item_progression g ON g.campaign=r.campaign AND g.subject=r.trainer AND g.kind='trainer'
   LEFT JOIN campaign_clock k ON k.campaign=r.campaign`;
 
-export function trainerTest(profile:RollProfile,trainerId:string,skill:unknown){
-  if(!profile.profile||typeof skill!=='string')return null;
-  const key=canonicalSkill(skill);
-  if(!key)return null;
+export function trainerRollSheet(profile:RollProfile,trainerId:string){
+  if(!profile.profile)return null;
   const trainer=JSON.parse(profile.profile) as TrainerSkillProfile;
   if(profile.progression){
     const base=JSON.parse(profile.progression) as ItemProgression;
@@ -29,6 +27,14 @@ export function trainerTest(profile:RollProfile,trainerId:string,skill:unknown){
     const attributes=projectItemTraits(base,effects,'attributes',false);
     trainer.stats={...trainer.stats,...Object.fromEntries(Object.entries(attributes).map(([field,value])=>[trainerAttributeFields[field],value]))};
   }
+  return trainer;
+}
+
+export function trainerTest(profile:RollProfile,trainerId:string,skill:unknown){
+  if(typeof skill!=='string')return null;
+  const key=canonicalSkill(skill);
+  const trainer=key?trainerRollSheet(profile,trainerId):null;
+  if(!trainer)return null;
   const stat=trainerSkillEntries(trainer).find(row=>row.key===key);
   if(!stat)return null;
   const bonus=profile.rank!==null&&profile.rank>=6?2:0;

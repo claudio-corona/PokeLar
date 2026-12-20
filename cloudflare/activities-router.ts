@@ -1,3 +1,5 @@
+import {foragingPreview} from './foraging-preview.ts';
+import {equippedModuleLevel,type Module} from './devices.ts';
 import {masterForaging,provisionForagingMaterials,saveForaging} from './foraging-config.ts';
 import {activityDay,updateActivityDay} from './activity-day.ts';
 import {Hono} from 'hono';
@@ -6,6 +8,8 @@ import {ok,type ApiEnv} from './http.ts';
 import {locationCover,roomAllowed,trainerInBattle} from './locations.ts';
 
 export const activitiesRouter=new Hono<ApiEnv>();
+activitiesRouter.post('/activities/cf/preview',async c=>ok(await foragingPreview(
+  c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
 activitiesRouter.get('/admin/activities/cf',async c=>ok(await masterForaging(c.env.DB,c.get('member'))));
 activitiesRouter.put('/admin/activities/cf/resources',async c=>ok(await saveForaging(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
 activitiesRouter.put('/admin/activities/cf/materials',async c=>ok(await provisionForagingMaterials(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
@@ -34,9 +38,11 @@ activitiesRouter.get('/activities/cf',async c=>{
   const state=await db.prepare(`SELECT CAST(clock.hour/24 AS INTEGER) day,
       w.enabled window_enabled,w.revision window_revision,b.enabled budget_enabled,
       b.budget,b.spent,b.revision budget_revision,
-      p.location,p.revision position_revision,
+      p.location,p.revision position_revision,t.powered,
+      r.state->'$.modules' equipped_modules,r.state->>'$.trainer.willCurrent' will_current,
       ${trainerInBattle} suspended
     FROM trainers t
+    LEFT JOIN roster r ON r.campaign=t.campaign AND r.trainer=t.id
     LEFT JOIN campaign_clock clock ON clock.campaign=t.campaign
     LEFT JOIN activity_windows w ON w.campaign=t.campaign AND w.day=CAST(clock.hour/24 AS INTEGER)
     LEFT JOIN activity_budgets b ON b.campaign=t.campaign AND b.trainer=t.id AND b.day=CAST(clock.hour/24 AS INTEGER)
@@ -45,7 +51,7 @@ activitiesRouter.get('/activities/cf',async c=>{
     .bind(campaignId,trainerId,campaignId,trainerId).first<{
       day:number|null;window_enabled:number|null;window_revision:number|null;budget_enabled:number|null;
       budget:number|null;spent:number|null;budget_revision:number|null;location:number|null;
-      position_revision:number|null;suspended:number
+      position_revision:number|null;suspended:number;powered:number;equipped_modules:string|null;will_current:number|null
     }>();
   if(!state)fail(403,'TRAINER_REQUIRED');
   const current=state.location===null?null:await db.prepare(`SELECT d.location locationId,? positionRevision
@@ -73,9 +79,12 @@ activitiesRouter.get('/activities/cf',async c=>{
       remaining:row.remaining,activities:Object.keys(materials),materials,
       imageUrl:row.asset===null?undefined:`/api/activities/cf/cover/${row.location}/${row.asset}`};
   });
-  return ok({ready:true,readOnly:true,day,current,foragingLocations,suspended:!!state.suspended,
+  const equipped=JSON.parse(state.equipped_modules??'[]') as Module[];
+  const modules=state.powered&&!state.suspended?['SCAN','REPAIR'].filter(id=>equippedModuleLevel(equipped,id)):[];
+  return ok({ready:true,readOnly:true,foragingPreview:true,willCurrent:state.will_current??0,
+    day,current,foragingLocations,suspended:!!state.suspended,
     resources:foragingLocations.find(location=>location.locationId===current?.locationId)??null,
-    recipes:[],stations:[],portable:[],modules:[],items:[],supportPokemon:[]});
+    recipes:[],stations:[],portable:[],modules,items:[],supportPokemon:[]});
 });
 
 activitiesRouter.get('/activities/cf/cover/:location/:asset',async c=>{

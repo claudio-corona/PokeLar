@@ -2,9 +2,9 @@ import table from '../database/seeds/activities/FORAGING_TABLES.json' with {type
 import catalogue from '../database/seeds/activities/CATALOGO_RIFERIMENTI.json' with {type:'json'};
 import {fail,membershipSQL,type Member} from './auth.ts';
 
-type Slot={group?:string;slug?:string;quantity:number};
+type Slot={group?:string;slug?:string;quantity:number;d10:number};
 type Profile={activity:string;tiers:Record<string,Slot[]>};
-type Policy={profile:string;enabledRare:string[];excluded:string[]};
+export type Policy={profile:string;enabledRare:string[];excluded:string[]};
 
 const profiles:Record<string,Profile>=table.profiles;
 const groups:Record<string,string[]>=table.groups;
@@ -18,17 +18,28 @@ for(const [family,def] of Object.entries(table.rare_families)){
   }
 }
 
+export function foragingTiers(policy:Policy,target:string|null=null){
+  if(!Object.hasOwn(profiles,policy.profile))fail(409,'FORAGING_POLICY_STALE','Profilo della ricerca da riconciliare.');
+  const excluded=new Set(policy.excluded),enabledRare=new Set(policy.enabledRare);
+  return Object.entries(profiles[policy.profile].tiers).map(([tier,slots])=>({
+    tier:Number(tier),slots:slots.flatMap(slot=>{
+      const members=(slot.group?groups[slot.group]:[slot.slug!]).filter(slug=>
+        (!target||target===slug)&&!neverRandom.has(slug)&&!excluded.has(slug)&&
+        !(rareBySlug.get(slug)??[]).some(family=>!enabledRare.has(family)));
+      return members.length?[{slot:slot.d10,quantity:slot.quantity,members}]:[];
+    })
+  }));
+}
+
 function profileMaterials(policy:Policy){
   const found=new Map<string,{slug:string;name:string;minSuccess:number;maxQuantity:number;rareFamilies:string[]}>();
-  const excluded=new Set(policy.excluded),enabledRare=new Set(policy.enabledRare);
-  for(const [tier,slots] of Object.entries(profiles[policy.profile].tiers)){
+  for(const {tier,slots} of foragingTiers(policy)){
     for(const slot of slots){
-      for(const slug of slot.group?groups[slot.group]:[slot.slug!]){
-        const families=rareBySlug.get(slug)??[];
-        if(neverRandom.has(slug)||excluded.has(slug)||families.some(family=>!enabledRare.has(family)))continue;
+      for(const slug of slot.members){
         const old=found.get(slug);
         if(old)old.maxQuantity=Math.max(old.maxQuantity,slot.quantity);
-        else found.set(slug,{slug,name:references.get(slug)!.name,minSuccess:Number(tier),maxQuantity:slot.quantity,rareFamilies:families});
+        else found.set(slug,{slug,name:references.get(slug)!.name,minSuccess:tier,maxQuantity:slot.quantity,
+          rareFamilies:rareBySlug.get(slug)??[]});
       }
     }
   }
