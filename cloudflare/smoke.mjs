@@ -1437,9 +1437,12 @@ const battleTrainerState={
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(battleTrainerState));
 assert.equal((await (await call('2','camera/current')).json()).image?.assetId,camAsset);
 
+sql.exec("INSERT INTO audio_encounters VALUES ('master',99999,'Audio importato','ended',NULL,NULL,NULL)");
 const battleCreated=await (await call('1','battle','POST',{name:'Test Arena 7A'})).json();
 assert.ok(Number.isInteger(battleCreated.id));
 const bid=battleCreated.id;
+assert.ok(bid>99999);
+assert.equal(sql.prepare("SELECT name FROM audio_encounters WHERE campaign='master' AND id=99999").get().name,'Audio importato');
 assert.equal((await call('2',`battle/${bid}`)).status,404);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'add',kind:'trainer',trainerId:2,team:'blu',initiative:2,inArena:true})).status,200);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:7,team:'blu',initiative:5})).status,404);

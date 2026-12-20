@@ -289,9 +289,12 @@ export async function createBattle(db:D1Database,member:Member,accountId:string,
   const name=cleanText(body.name,160);
   if(!name)fail(400,'INVALID_BATTLE_NAME','Inserisci il nome dello scontro.');
   const state=defaultState();
-  const inserted=await db.prepare(`INSERT INTO battle_encounters(campaign,name,status,revision,state_json)
-    VALUES(?,?,'draft',1,?) RETURNING id`)
-    .bind(member.campaignId,name,JSON.stringify(state)).first<{id:number}>();
+  const inserted=await db.prepare(`INSERT INTO battle_encounters(id,campaign,name,status,revision,state_json)
+    SELECT 1+max(coalesce((SELECT max(id) FROM battle_encounters),0),
+      coalesce((SELECT max(id) FROM audio_encounters),0)),?,?,'draft',1,?
+    WHERE EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
+    RETURNING id`)
+    .bind(member.campaignId,name,JSON.stringify(state),member.campaignId,accountId,member.revision).first<{id:number}>();
   if(!inserted)fail(500,'BATTLE_CREATE_FAILED');
   await db.batch([
     ...syncSideEffectStatements(db,member.campaignId,inserted.id,name,'draft',state),
@@ -336,13 +339,22 @@ export async function deleteBattle(db:D1Database,member:Member,accountId:string,
     .bind(member.campaignId,battleId).first<BattleRow>();
   if(!row)fail(404,'BATTLE_NOT_AVAILABLE');
   if(row.status==='active'||row.status==='paused')fail(409,'BATTLE_ACTIVE','Concludi lo scontro prima di eliminarlo.');
-  await db.batch([
-    db.prepare('DELETE FROM scene_battle_subjects WHERE campaign=? AND battle=?').bind(member.campaignId,battleId),
-    db.prepare('DELETE FROM audio_participants WHERE campaign=? AND battle=?').bind(member.campaignId,battleId),
-    db.prepare('DELETE FROM audio_encounters WHERE campaign=? AND id=?').bind(member.campaignId,battleId),
-    db.prepare('DELETE FROM battle_encounters WHERE campaign=? AND id=?').bind(member.campaignId,battleId),
-    db.prepare('INSERT INTO audit(campaign,account,action) VALUES(?,?,?)').bind(member.campaignId,accountId,`battle_delete:${battleId}`)
+  const nonce=crypto.randomUUID(),campaign=member.campaignId;
+  const guard='EXISTS(SELECT 1 FROM battle_encounters WHERE campaign=? AND id=? AND last_nonce=?)';
+  const args=[campaign,battleId,nonce];
+  const [claimed]=await db.batch<{id:number}>([
+    db.prepare(`UPDATE battle_encounters SET last_nonce=? WHERE campaign=? AND id=? AND revision=?
+      AND status IN ('draft','ended') AND EXISTS(SELECT 1 FROM (${membershipSQL})
+        WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?) RETURNING id`)
+      .bind(nonce,campaign,battleId,row.revision,campaign,accountId,member.revision),
+    db.prepare(`DELETE FROM scene_battle_subjects WHERE campaign=? AND battle=? AND ${guard}`).bind(campaign,battleId,...args),
+    db.prepare(`DELETE FROM audio_participants WHERE campaign=? AND battle=? AND ${guard}`).bind(campaign,battleId,...args),
+    db.prepare(`DELETE FROM audio_encounters WHERE campaign=? AND id=? AND ${guard}`).bind(campaign,battleId,...args),
+    db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${guard}`)
+      .bind(campaign,accountId,`battle_delete:${battleId}`,...args),
+    db.prepare('DELETE FROM battle_encounters WHERE campaign=? AND id=? AND last_nonce=?').bind(...args)
   ]);
+  if(!claimed.results.length)fail(409,'BATTLE_STALE','Incontro modificato. Aggiorna i dati.');
   sceneChanged();
   return {};
 }
