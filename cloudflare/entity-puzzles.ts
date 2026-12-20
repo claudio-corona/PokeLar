@@ -1,22 +1,24 @@
 import {fail} from './auth.ts';
+import type {VirtualItem} from '../src/components/entities/circuitTypes.ts';
 import {circuitGrid,standardCircuit,checkCircuit} from './circuit-puzzles.ts';
 import type {CircuitGridConfig} from '../src/components/entities/circuitTypes.ts';
 
 const difficulties=['molto_facile','facile','normale','difficile','estremo'];
 const puzzleTypes=['cipher_decode','memory_sequence','mastermind','data_reconstruction','frequency_sync',
-  'genetic_recomposition','flow_balancing','energy_stabilization','timing_precision','rotating_circuits','energy_circuit'] as const;
+  'genetic_recomposition','flow_balancing','energy_stabilization','timing_precision','rotating_circuits','energy_circuit','system_repair'] as const;
 type PuzzleType=typeof puzzleTypes[number];
 type Spec={type:PuzzleType;difficulty:string;timeLimitSeconds:number;maxErrors:number;
   hints:string[];accessibleMode:boolean;phrase?:string;fragments?:string[];circuitGrid?:CircuitGridConfig};
 type Slider={frequency:number;amplitude:number;phase:number};
 type FlowCircuit={id:string;name:string;minPower:number;maxPower:number};
 type Stabilizer={id:string;name:string;unit:string;min:number;max:number;safeMin:number;safeMax:number;driftRate:number};
-type Step={config:Spec;params:Record<string,string|number|string[]|number[]|string[][]|FlowCircuit[]|Stabilizer[]|CircuitGridConfig>;
+type DiagnosticSlot={slotId:string;componentName:string;diagnosticLog:string;damaged:boolean};
+type Step={config:Spec;params:Record<string,string|number|string[]|number[]|string[][]|FlowCircuit[]|Stabilizer[]|CircuitGridConfig|DiagnosticSlot[]>;
   phrase?:string;shift?:number;sequence?:string[];order?:number[];sliders?:Slider;tolerance?:number};
 type Evaluation={solved:boolean;message:string;review?:boolean;feedback?:{exact:number;partial:number;guess:string[]}|ReturnType<typeof checkCircuit>};
 export type PuzzleRun={steps:Step[];step:number;round:number;issued:boolean;errors:number;generation:number;version:number;
   deadline:number|null;message:string;hintCount:number;receipt?:{key:string;hash:string;evaluation:Evaluation};
-  directorReceipt?:{key:string;hash:string}};
+  directorReceipt?:{key:string;hash:string};component?:VirtualItem};
 export type PuzzleResult={outcome:'success'|'failure'|'review';completedSteps:number;reason?:string;forced?:boolean;requiresMasterReview?:boolean;evidence?:Record<string,unknown>};
 
 export function puzzleSequence(input:unknown,document=false):Spec[]|null{
@@ -34,7 +36,7 @@ export function puzzleSequence(input:unknown,document=false):Spec[]|null{
         fragments.some(fragment=>typeof fragment!=='string'||!fragment.trim()||[...fragment].length>1500)))
       return null;
     const isTimed=type==='timing_precision'||type==='energy_stabilization';
-    if(isTimed&&(document||index!==input.length-1))return null;
+    if(isTimed&&(document||index!==input.length-1)||document&&type==='system_repair')return null;
     const grid=rawGrid==null?null:circuitGrid(rawGrid);
     if(rawGrid!=null&&(!grid||type!=='rotating_circuits'&&type!=='energy_circuit'))return null;
     steps.push({type,difficulty,timeLimitSeconds,maxErrors,hints,accessibleMode,...(phrase?{phrase}:{}),
@@ -118,6 +120,11 @@ function generate(config:Spec,previousShift?:number):Step{
     ];
     return {config,params:{stabilizationHoldSeconds:3+d,stabilizationParams}};
   }
+  if(config.type==='system_repair')return {config,params:{repairDiagnostics:[
+    {slotId:'slot-fusibile',componentName:'Relè Primario A1',diagnosticLog:'Sovratensione: sostituire il componente.',damaged:true},
+    {slotId:'slot-scheda',componentName:'Controller Bus Dati',diagnosticLog:'Errore CRC: sostituire il componente.',damaged:true},
+    {slotId:'slot-conduttore',componentName:'Ponte Termico B2',diagnosticLog:'Stato nominale.',damaged:false}
+  ]}};
   if(config.type==='flow_balancing')return {config,params:{flowTotalPower:120,flowCircuits}};
   const sequenceLength=3+d,sequenceRounds=d>=4?3:2,sequenceSpeedMs=Math.max(350,900-d*110);
   const sequence=Array.from({length:sequenceLength},()=>pick(['CYAN','AMBER','EMERALD','CRIMSON']));
@@ -126,17 +133,17 @@ function generate(config:Spec,previousShift?:number):Step{
 
 const deadline=(step:Step,now:number)=>step.config.timeLimitSeconds?now+step.config.timeLimitSeconds:null;
 export const puzzleNow=()=>Math.floor(Date.now()/1000);
-export function createPuzzle(specs:Spec[],previous?:PuzzleRun){
+export function createPuzzle(specs:Spec[],previous?:PuzzleRun,component?:VirtualItem){
   const steps=specs.map((spec,index)=>generate(spec,previous?.steps[index]?.shift));
   return {steps,step:0,round:1,issued:false,errors:0,generation:0,version:0,
-    deadline:deadline(steps[0],puzzleNow()),message:'',hintCount:0} satisfies PuzzleRun;
+    deadline:deadline(steps[0],puzzleNow()),message:'',hintCount:0,...(component?{component}:{})} satisfies PuzzleRun;
 }
 
 export function puzzleChallenge(id:number,title:string,run:PuzzleRun){
   const {step,version,generation,round,errors,deadline:ends,message,hintCount}=run;
   const {config,params}=run.steps[step];
   return {operationId:id,step,total:run.steps.length,version,generation,round,errors,deadline:ends,serverNow:puzzleNow(),
-    message,hints:config.hints.slice(0,hintCount),items:[],puzzle:{id:`${id}-${step}-${generation}`,title,type:config.type,
+    message,hints:config.hints.slice(0,hintCount),items:config.type==='system_repair'&&run.component?[run.component]:[],puzzle:{id:`${id}-${step}-${generation}`,title,type:config.type,
       difficulty:config.difficulty,description:'',timeLimitSeconds:config.timeLimitSeconds,maxErrors:config.maxErrors,
       accessibleMode:config.accessibleMode,failureConsequence:'retry',unlockDocumentIds:[],params}};
 }
@@ -236,6 +243,16 @@ function evaluate(run:PuzzleRun,submission:Record<string,unknown>):Evaluation{
           return typeof value==='number'&&Number.isFinite(value)&&value>=spec.safeMin&&value<=spec.safeMax;
         });
       timed=true;
+      break;
+    }
+    case 'system_repair': {
+      const installed=submission.installed;
+      if(!matchesFields(submission,['installed'])||!installed||typeof installed!=='object'||Array.isArray(installed))
+        fail(400,'INVALID_PUZZLE_SUBMISSION');
+      const placements=installed as Record<string,unknown>;
+      const damaged=(params.repairDiagnostics as DiagnosticSlot[]).filter(slot=>slot.damaged).map(slot=>slot.slotId);
+      solved=!!run.component&&run.component.quantity===damaged.length&&matchesFields(placements,damaged)&&
+        damaged.every(slot=>placements[slot]===run.component!.id);
       break;
     }
     case 'flow_balancing': {

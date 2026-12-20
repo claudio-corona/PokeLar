@@ -116,7 +116,10 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
     const prior=await db.prepare(`SELECT puzzle_json FROM scene_entity_operations WHERE campaign=? AND trainer_id=?
       AND entity_id=? AND interaction_type=? AND puzzle_json IS NOT NULL ORDER BY id DESC LIMIT 1`).bind(c,t,id,type)
       .first<string>('puzzle_json');
-    puzzle=createPuzzle(action.puzzles,prior?JSON.parse(prior) as PuzzleRun:undefined);
+    const component=stock&&action.puzzles.some(spec=>spec.type==='system_repair')
+      ?{id:String(stockId),name:stock.item.name,description:'',imageUrl:'',quantity,category:'componente' as const,
+        compatibilityTags:[],state:'integro' as const,consumable:false}:undefined;
+    puzzle=createPuzzle(action.puzzles,prior?JSON.parse(prior) as PuzzleRun:undefined,component);
   }
   const result=puzzle?null:terminal
     ?(type==='ACCESS'?{outcome:accepted?'success':'failure',credentialAccepted:accepted}:testResult??{outcome:'success'})

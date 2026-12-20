@@ -563,6 +563,24 @@ assert.equal((await stockCount()).availableQuantity,1);
 const consumeParts={action:'resolve',decision:'approve',id:machineResult.operation.id,consume:true};
 assert.equal((await call('1','admin/entities/operations','POST',consumeParts)).status,200);
 assert.deepEqual([(await stockCount()).quantity,(await stockCount()).availableQuantity],[1,1]);
+const repair={...basic,type:'REPAIR',mode:'minigame',limit:null,itemId:91,quantity:2,
+  puzzles:[{type:'system_repair',difficulty:'normale'}]};
+sql.prepare("UPDATE scene_entity_instances SET record=json_insert(record,'$.config.interactions[#]',json(?)) WHERE entity=40")
+  .run(JSON.stringify(repair));
+const repairModules=JSON.parse(sql.prepare("SELECT state->'$.modules' modules FROM roster WHERE trainer=2").get().modules);
+repairModules.find(m=>m.moduleId==='ROCKET').equippedSlot=null;
+repairModules.push({moduleId:'REPAIR',level:1,enabled:true,equippedSlot:1});
+sql.prepare("UPDATE roster SET revision=revision+1,state=json_set(state,'$.modules',json(?)) WHERE trainer=2")
+  .run(JSON.stringify(repairModules));
+sql.prepare("UPDATE bags SET items=json_insert(items,'$[#]',json(?)) WHERE trainer=2")
+  .run(JSON.stringify({...hardware,dbId:73,quantity:2,availableQuantity:2}));
+const diagnosis=(await (await startEntity({...touch,entityId:40,type:'REPAIR',inventoryId:73,requestKey:crypto.randomUUID()})).json()).challenge;
+assert.deepEqual(diagnosis.items.map(i=>[i.id,i.quantity]),[['73',2]]);
+const repairs=await (await call('2','entities/operations','POST',{action:'puzzle_submit',id:diagnosis.operationId,
+  version:diagnosis.version,requestKey:crypto.randomUUID(),submission:{installed:{'slot-fusibile':'73','slot-scheda':'73'}}})).json();
+assert.equal(repairs.evaluation?.solved,true,JSON.stringify(repairs));
+assert.equal((await call('1','admin/entities/operations','POST',{action:'resolve',decision:'approve',id:diagnosis.operationId})).status,200);
+assert.equal((await (await call('2','trainers/me/inventory')).json()).items.find(i=>i.dbId===73).availableQuantity,2);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

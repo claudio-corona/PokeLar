@@ -68,7 +68,9 @@ export function trainerActions(category:string,config:{interactions?:unknown[];m
     if(a.mode==='simple')return [{...base,mode:'simple'}];
     if(a.mode==='minigame'){
       const puzzles=puzzleSequence(a.puzzles);
-      return puzzles?[{...base,mode:'minigame',puzzles}]:[];
+      if(!puzzles||puzzles.some(puzzle=>puzzle.type==='system_repair')&&
+        (category!=='machine'||type!=='REPAIR'||itemId===null||quantity!==2))return [];
+      return [{...base,mode:'minigame',puzzles}];
     }
     const difficulty=a.difficulty;
     if(typeof difficulty!=='number'||!Number.isInteger(difficulty)||difficulty<1||difficulty>50)return [];
