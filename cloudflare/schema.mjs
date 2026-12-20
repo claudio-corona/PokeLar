@@ -22,6 +22,7 @@ export const groups={
   trainerRollProfiles:['scene_trainer_roll_profiles'],
   terminalProfiles:['scene_terminal_profiles'],
   activities:['activity_windows','activity_budgets','activity_resources'],
+  activityMaterials:['activity_materials'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };

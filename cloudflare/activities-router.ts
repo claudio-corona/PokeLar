@@ -1,3 +1,4 @@
+import {masterForaging,saveForaging} from './foraging-config.ts';
 import {activityDay,updateActivityDay} from './activity-day.ts';
 import {Hono} from 'hono';
 import {fail} from './auth.ts';
@@ -5,6 +6,8 @@ import {ok,type ApiEnv} from './http.ts';
 import {locationCover,roomAllowed,trainerInBattle} from './locations.ts';
 
 export const activitiesRouter=new Hono<ApiEnv>();
+activitiesRouter.get('/admin/activities/cf',async c=>ok(await masterForaging(c.env.DB,c.get('member'))));
+activitiesRouter.put('/admin/activities/cf/resources',async c=>ok(await saveForaging(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
 
 activitiesRouter.get('/activities/day',async c=>{
   const member=c.get('member');

@@ -18,20 +18,34 @@ if(pokelar_as_ready($db)){
             $entry['budget_ut'],$entry['spent_ut'],$entry['revision']]);
     }
 }
-if(!pokelar_table_exists($db,'cf_location_resources'))return;
-$catalogue=[];
-foreach($db->query("SELECT r.* FROM cf_location_resources r JOIN campaign_config c ON c.id=r.campaign_id
-    WHERE c.status IN ('active','archived') ORDER BY r.campaign_id,r.location_id")->fetchAll() as $entry){
-    $scope=$entry['campaign_id'];
-    $data=$catalogue[$scope]??=pokelar_cf_recipe_data($db,$scope);
-    $refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
-    $materials=[];
-    foreach(json_decode($entry['activities_json'],true,512,JSON_THROW_ON_ERROR) as $activity=>$policy){
-        try{
-            $pool=pokelar_cf_profile_materials($data,$policy['profile'],$activity,$policy['enabledRare'],$policy['excluded']);
-        }catch(DomainException $e){$pool=[];}
-        $materials[$activity]=array_map(static fn($item)=>['slug'=>$item['slug'],'name'=>$refs[$item['slug']]['name']],$pool);
+if(pokelar_table_exists($db,'cf_location_resources')){
+    $catalogue=[];
+    foreach($db->query("SELECT r.* FROM cf_location_resources r JOIN campaign_config c ON c.id=r.campaign_id
+        WHERE c.status IN ('active','archived') ORDER BY r.campaign_id,r.location_id")->fetchAll() as $entry){
+        $scope=$entry['campaign_id'];
+        $data=$catalogue[$scope]??=pokelar_cf_recipe_data($db,$scope);
+        $refs=array_column($data['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
+        $materials=[];
+        foreach(json_decode($entry['activities_json'],true,512,JSON_THROW_ON_ERROR) as $activity=>$policy){
+            try{
+                $pool=pokelar_cf_profile_materials($data,$policy['profile'],$activity,$policy['enabledRare'],$policy['excluded']);
+            }catch(DomainException $e){$pool=[];}
+            $materials[$activity]=array_map(static fn($item)=>['slug'=>$item['slug'],'name'=>$refs[$item['slug']]['name']],$pool);
+        }
+        row('activity_resources',[$scope,$entry['location_id'],$entry['biome'],$entry['capacity_ut'],$entry['remaining_ut'],
+            $entry['enabled'],$entry['revision'],$entry['activities_json'],json_encode((object)$materials,JSON_THROW_ON_ERROR)]);
     }
-    row('activity_resources',[$scope,$entry['location_id'],$entry['biome'],$entry['capacity_ut'],$entry['remaining_ut'],
-        $entry['enabled'],$entry['revision'],$entry['activities_json'],json_encode((object)$materials,JSON_THROW_ON_ERROR)]);
+
+}
+if(pokelar_table_exists($db,'cf_material_bindings')){
+    $refs=array_column(pokelar_cf_seed_catalog()['CATALOGO_RIFERIMENTI.json']['items'],null,'slug');
+    foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')")->fetchAll() as $campaign){
+        $scope=$campaign['id'];
+        $bindings=pokelar_cf_bindings($db,$scope);
+        foreach($refs as $slug=>$ref){
+            try{$item=pokelar_cf_model($db,$scope,$slug,$refs,$bindings,true);}
+            catch(DomainException $e){continue;}
+            row('activity_materials',[$scope,$slug,$item['id']]);
+        }
+    }
 }

@@ -1040,6 +1040,24 @@ assert.equal((await call('3','activities/cf/cover/1001/1001')).status,200);
 assert.equal((await call('3','media/cover/1001/1001')).status,404);
 sql.exec("UPDATE activity_resources SET enabled=0 WHERE campaign='master' AND location=1001");
 assert.equal((await call('3','activities/cf/cover/1001/1001')).status,404);
+const forageAdmin=await (await call('1','admin/activities/cf')).json();
+const profile=forageAdmin.biomes.forest.collection;
+const config={locationId:1001,biome:'forest',activities:{collection:{profile,enabledRare:[],excluded:[]}},
+  capacity:8,enabled:true,restock:false,expectedRevision:'3'};
+const saveForage=body=>call('1','admin/activities/cf/resources','PUT',body);
+assert.equal((await call('3','admin/activities/cf')).status,403);
+assert.equal((await saveForage(config)).status,409);
+for(const [index,material] of forageAdmin.foragingProfiles[profile].filter(row=>!row.rareFamilies.length).entries()){
+  sql.prepare("INSERT INTO scene_loot_catalog VALUES (?,?,NULL,NULL)").run(2000+index,material.name);
+  sql.prepare("INSERT INTO activity_materials VALUES ('master',?,?)").run(material.slug,2000+index);
+}
+assert.equal((await saveForage(config)).status,200);
+assert.equal((await saveForage(config)).status,409);
+assert.equal((await saveForage({...config,capacity:16,expectedRevision:'4'})).status,409);
+assert.equal((await saveForage({...config,capacity:16,expectedRevision:'4',restock:true})).status,200);
+const changedForage=await (await call('3','activities/cf')).json();
+assert.equal(changedForage.foragingLocations.find(row=>row.locationId===1001)?.remaining,16);
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
