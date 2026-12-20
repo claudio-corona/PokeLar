@@ -1,5 +1,5 @@
 import {fail} from './auth.ts';
-import {machineryPlan} from './machinery.ts';
+import {machineryPlan,machineryAssetId} from './machinery.ts';
 import {puzzleSequence} from './entity-puzzles.ts';
 
 export const entityId=(value:unknown):value is number=>
@@ -47,16 +47,15 @@ function interactions(value:unknown){
   });
 }
 
-export function entityConfig(value:unknown,installed?:Record<string,number>,previous?:Record<string,unknown>){
+export function entityConfig(value:unknown,installed?:Record<string,number>){
   if(!entityRecord(value)||Object.keys(value).some(key=>!['name','description','masterNotes','interactions','machinery'].includes(key)))
     fail(400,'INVALID_ENTITY_CONFIG');
   const {machinery}=value;
   if(machinery!==undefined){
-    const oldImage=entityRecord(previous?.machinery)?previous.machinery.backgroundImageUrl:null;
     if(!entityRecord(machinery)||!machineryPlan(machinery,installed,null,0)&&
       !(Array.isArray(machinery.elements)&&!machinery.elements.length&&!Object.keys(installed??{}).length))
       fail(400,'INVALID_ENTITY_MACHINERY');
-    if(machinery.backgroundImageUrl!=null&&machinery.backgroundImageUrl!==oldImage)
+    if(machinery.backgroundImageUrl!=null&&machineryAssetId(machinery.backgroundImageUrl)===null)
       fail(400,'MACHINE_BACKGROUND_NOT_AVAILABLE');
   }else if(Object.keys(installed??{}).length)fail(409,'MACHINE_COMPONENTS_INSTALLED');
   return {name:text(value.name,160,true),description:text(value.description??'',12000),

@@ -1,3 +1,4 @@
+import {uploadMachinery} from './machinery-media.ts';
 import {fail,type Member,type Env} from './auth.ts';
 
 type Doc={id:number;metadata:string;permissions:string;file_ref:string|null;rev:number};
@@ -145,6 +146,7 @@ export async function upload(env:Env,m:Member,account:string,req:Request){
   const max=12*1024*1024;
   if(Number(req.headers.get('content-length')??Infinity)>max+65536)fail(413,'FILE_TOO_LARGE');
   const form=await req.formData(),file=form.get('file') as unknown;
+  if(file instanceof File&&form.get('assetType')==='machinery_image')return uploadMachinery(env,m,account,file);
   if(form.get('assetType')!=='archive_doc')fail(501,'NOT_MIGRATED');
   if(!(file instanceof File)||!file.size||file.size>max)fail(400,'INVALID_FILE');
   const h=new Uint8Array((await file.arrayBuffer()),0,Math.min(file.size,16));

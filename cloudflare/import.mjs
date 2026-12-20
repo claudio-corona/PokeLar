@@ -24,7 +24,7 @@ for(const [table,params] of rows){
   }
   const sql='INSERT INTO '+table+' VALUES ('+params.map(()=>'?').join(',')+')';
   db.prepare(sql).run(...params);
-  if(['resources','audio_files','archive_files','scene_map_assets','scene_player_maps'].includes(table))objects.add(params.at(-2));
+  if(['resources','audio_files','archive_files','scene_map_assets','scene_player_maps','scene_machinery_media'].includes(table))objects.add(params.at(-2));
   if(table==='notes'&&hash(params[3])!==params[4])throw Error('Versione NOTE incoerente');
   commands.push({sql,params});
 }
@@ -87,6 +87,19 @@ if(appendMedia){
       throw Error('Planimetria giocatore non più valida');
     grants.push(file);
   }
+  for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_machinery_media '))){
+    const [campaign,asset]=file.params;
+    const url='/api/media/asset/'+asset;
+    const existing=await query('SELECT object_key,mime FROM scene_machinery_media WHERE campaign=? AND asset=?',[campaign,asset]);
+    if(existing.length){
+      if(existing[0].object_key!==file.params[2]||existing[0].mime!==file.params[3])throw Error('Sfondo macchinario già presente con contenuto diverso');
+      continue;
+    }
+    const attached=await query(`SELECT 1 FROM scene_entity_models WHERE campaign=? AND record->>'$.config.machinery.backgroundImageUrl'=?
+      UNION ALL SELECT 1 FROM scene_entity_instances WHERE campaign=? AND record->>'$.config.machinery.backgroundImageUrl'=? LIMIT 1`,
+    [campaign,url,campaign,url]);
+    if(attached.length)grants.push(file);
+  }
   objects.clear();
   commands.length=0;
   for(const grant of grants){objects.add(grant.params.at(-2));commands.push(grant);}
@@ -106,7 +119,7 @@ if(extension){
   commands.push(...subset);
   objects.clear();
   for(const command of subset){
-    if(command.sql.startsWith('INSERT INTO scene_map_assets ')||command.sql.startsWith('INSERT INTO scene_player_maps '))objects.add(command.params.at(-2));
+    if(command.sql.startsWith('INSERT INTO scene_map_assets ')||command.sql.startsWith('INSERT INTO scene_player_maps ')||command.sql.startsWith('INSERT INTO scene_machinery_media '))objects.add(command.params.at(-2));
   }
 }
 const importing=appendMedia?[]:extension?pending.flatMap(name=>groups[name]):audioOnly?['audio_files']:tables;

@@ -179,7 +179,7 @@ foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub
             $notes[$tid]=true;
         }
         if($noFiles)continue;
-        $q=$db->prepare("SELECT id FROM media_assets WHERE (campaign_id=? AND asset_type IN ('trainer_avatar','screensaver','machinery_image')) OR (campaign_id IS NULL AND asset_type='item_icon')");
+        $q=$db->prepare("SELECT id FROM media_assets WHERE (campaign_id=? AND asset_type IN ('trainer_avatar','screensaver')) OR (campaign_id IS NULL AND asset_type='item_icon')");
         $q->execute([$scope]);
         foreach($q->fetchAll(PDO::FETCH_COLUMN) as $id){
             if(!$master){
@@ -190,8 +190,8 @@ foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub
                 $aliases->execute([$storage]);
                 if(pokelar_r03_reserved_location_asset($db,$aliases->fetchAll(PDO::FETCH_COLUMN),$storage))continue;
             }
-            $r=pokelar_cam_personal_media($db,$ctx,(int)$id)??pokelar_cam_local_item_media($db,$ctx,(int)$id)??pokelar_machine_media($db,$ctx,(int)$id);
-            if(!$r||(!$master&&$r['asset_type']==='machinery_image')||!in_array($r['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))continue;
+            $r=pokelar_cam_personal_media($db,$ctx,(int)$id)??pokelar_cam_local_item_media($db,$ctx,(int)$id);
+            if(!$r||!in_array($r['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))continue;
             $p=pokelar_resolve_safe_upload_path($cfg,$r['storage_path']);
             if(!$p||$p!==realpath($cfg['UPLOADS_DIR']).'/'.$r['storage_path']||filesize($p)>5242880)throw new RuntimeException("Media $id non disponibile.");
             $bytes=file_get_contents($p);

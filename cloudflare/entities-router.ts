@@ -1,3 +1,4 @@
+import {machineryMedia} from './machinery-media.ts';
 import {Hono,type Context} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
 import {masterEntities} from './entities.ts';
@@ -46,3 +47,10 @@ for(const path of ['/entities/:id/terminal','/media/terminal/:id/:document']){
     return result instanceof Response?result:ok(result);
   });
 }
+
+
+entitiesRouter.get('/media/asset/:id',async(c,next)=>{
+  const raw=c.req.param('id');
+  if(!/^[1-9]\d{0,14}$/.test(raw))return next();
+  return await machineryMedia(c.env,c.get('member'),Number(raw))??await next();
+});

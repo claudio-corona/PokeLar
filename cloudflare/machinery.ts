@@ -2,6 +2,12 @@ import {fail} from './auth.ts';
 import {circuitGrid,checkCircuit} from './circuit-puzzles.ts';
 import {machineKinds,type MachineryConfig,type MachineryElement} from '../src/components/entities/machinery/types.ts';
 
+const assetPrefix='/api/media/asset/';
+export function machineryAssetId(url:unknown){
+  if(typeof url!=='string'||!url.startsWith(assetPrefix)||!/^[1-9]\d{0,14}$/.test(url.slice(assetPrefix.length)))return null;
+  return Number(url.slice(assetPrefix.length));
+}
+
 export function machineryPlan(raw:unknown,installed:unknown,component:number|null,amount:number){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
   const config=raw as MachineryConfig;

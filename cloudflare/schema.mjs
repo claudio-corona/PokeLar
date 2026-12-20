@@ -11,6 +11,7 @@ export const groups={
   happiness:['pokemon_happiness_baseline'],
   itemProgression:['item_progression'],
   locationDirectory:['location_directory','scene_positions','scene_location_acl','scene_maps','scene_map_assets','scene_master_state'],
+  machineryMedia:['scene_machinery_media'],
   sceneLoot:['scene_loot_catalog','scene_loot'],
   playerMaps:['scene_player_maps'],
   sceneEntities:['scene_entity_models','scene_entity_instances'],

@@ -1,3 +1,4 @@
+import {machineryAssetId} from './machinery.ts';
 import {entityConfig,entityId as isId,entityRecord} from './entity-config.ts';
 import {bag,returnComponent,snapshot as inventorySnapshot,type ComponentSnapshot} from './inventory.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
@@ -28,6 +29,14 @@ const freePoi=`(? IS NULL OR (EXISTS(SELECT 1 FROM scene_master_state s,json_eac
   WHERE s.campaign=? AND j.value->>'$.id'=?)
   AND NOT EXISTS(SELECT 1 FROM scene_entity_instances WHERE campaign=? AND record->>'$.poi_id'=? AND entity<>?)))`;
 
+async function checkMachineImage(db:D1Database,campaign:string,config:Entity['config'],previous?:Entity['config']){
+  const url=entityRecord(config.machinery)?config.machinery.backgroundImageUrl:null;
+  if(url==null||entityRecord(previous?.machinery)&&previous.machinery.backgroundImageUrl===url)return;
+  const id=machineryAssetId(url);
+  if(!id||!await db.prepare('SELECT 1 FROM scene_machinery_media WHERE campaign=? AND asset=?')
+    .bind(campaign,id).first())fail(400,'MACHINE_BACKGROUND_NOT_AVAILABLE');
+}
+
 function newModel(input:Record<string,unknown>,id=newId()){
   const category=input.category;
   if(typeof category!=='string'||!Object.hasOwn(categories,category))fail(400,'INVALID_ENTITY_CATEGORY');
@@ -42,6 +51,7 @@ async function createEntity(db:D1Database,c:string,actor:unknown[],body:Record<s
   const writes:D1PreparedStatement[]=[];
   if(body.action==='model_create'){
     const model=newModel(body,id);
+    await checkMachineImage(db,c,model.config);
     writes.push(db.prepare(`INSERT INTO scene_entity_models SELECT ?,?,? WHERE ${masterGuard}`)
       .bind(c,id,JSON.stringify(model),...actor));
   }else{
@@ -52,7 +62,9 @@ async function createEntity(db:D1Database,c:string,actor:unknown[],body:Record<s
       .bind(c,body.modelId).first<string>('record'):null;
     if(embedded===undefined&&!stored)fail(404,'ENTITY_MODEL_NOT_AVAILABLE');
     const model=stored?JSON.parse(stored) as ReturnType<typeof newModel>:newModel(embedded as Record<string,unknown>);
-    const config=body.config===undefined?model.config:entityConfig(body.config,undefined,model.config);
+    const config=body.config===undefined?model.config:entityConfig(body.config);
+    if(!stored)await checkMachineImage(db,c,model.config);
+    if(body.config!==undefined)await checkMachineImage(db,c,config,stored?model.config:undefined);
     const initialState=nextState(model.category,model.initialState,body.initialState);
     const instance={id,model_id:model.id,category:model.category,poi_id:poi,revision:0,config,initialState,state:initialState};
     const location=[poi,c,poi,c,poi,id];
@@ -258,8 +270,11 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
     link.access_state='blocked';
     changedLink=Number(link.id);
   }else{
-    if(body.config!==undefined&&!sameValue(body.config,entity.config))
-      entity.config=entityConfig(body.config,entity.installed,entity.config);
+    if(body.config!==undefined&&!sameValue(body.config,entity.config)){
+      const config=entityConfig(body.config,entity.installed);
+      await checkMachineImage(db,c,config,entity.config);
+      entity.config=config;
+    }
     entity.initialState=nextState(entity.category,entity.initialState,body.initialState);
     if(body.action==='instance_update'){
       entity.state=nextState(entity.category,entity.state,body.state);

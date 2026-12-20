@@ -147,6 +147,20 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         if(isset($machineComponents[$entity['id']]))$entity['installedComponents']=(object)$machineComponents[$entity['id']];
         row('scene_entity_instances',[$scope,$entity['id'],json_encode($entity,JSON_THROW_ON_ERROR)]);
     }
+    if(!$noFiles){
+        $media=$db->prepare("SELECT id FROM media_assets WHERE campaign_id=? AND asset_type='machinery_image'");
+        $media->execute([$scope]);
+        foreach($media->fetchAll(PDO::FETCH_COLUMN) as $id){
+            $asset=pokelar_machine_media($db,['role'=>'master','campaignId'=>$scope],(int)$id);
+            if(!$asset||!in_array($asset['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))continue;
+            $path=pokelar_resolve_safe_upload_path($cfg,$asset['storage_path']);
+            if(!$path||$path!==realpath($cfg['UPLOADS_DIR']).'/'.$asset['storage_path']||filesize($path)>5242880)
+                throw new RuntimeException("Sfondo macchinario $id non disponibile.");
+            $bytes=file_get_contents($path);
+            if($bytes===false)throw new RuntimeException("Sfondo macchinario $id non leggibile.");
+            row('scene_machinery_media',[$scope,$id,blob($bytes),$asset['mime_type']]);
+        }
+    }
     if($archive['ready']&&pokelar_table_exists($db,'entity_terminal_profiles')){
         $profiles=$db->prepare("SELECT p.entity_id,p.revision,p.config_json,p.secret_hash
             FROM entity_terminal_profiles p JOIN entity_instances e ON e.campaign_id=p.campaign_id AND e.id=p.entity_id

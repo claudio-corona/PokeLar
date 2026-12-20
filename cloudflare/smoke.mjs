@@ -569,15 +569,41 @@ sql.prepare("UPDATE scene_master_state SET data=json_insert(data,'$.pois[#]',jso
   .run(JSON.stringify({...terminalPoi,id:40,name:'Macchinario'}));
 const control=(id,type,extra={})=>({id,type,label:id,displayText:'',linkedKnobId:null,requiresElementIds:[],
   requiredForStart:false,itemId:null,...extra});
+const machineFile=new FormData();
+const machinePng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==','base64');
+machineFile.append('file',new File([machinePng],'sfondo.png',{type:'image/png'}));
+machineFile.append('assetType','machinery_image');
+const machineUpload=account=>worker.fetch(new Request('https://example.test/api/admin/upload',{method:'POST',
+  headers:{Authorization:'Bearer '+account.repeat(64),'X-Pokelar-Campaign':'master',
+    'X-Pokelar-Context-Revision':'1:1:1','Content-Length':'1024'},body:machineFile}),env,{waitUntil(){}});
+const mediaGet=env.MEDIA.get;
+const machineObjects=new Map();
+env.MEDIA.put=async(key,stream)=>machineObjects.set(key,await new Response(stream).arrayBuffer());
+env.MEDIA.get=key=>machineObjects.has(key)?{body:machineObjects.get(key)}:mediaGet(key);
+env.MEDIA.delete=async key=>machineObjects.delete(key);
+assert.equal((await machineUpload('2')).status,403);
+const machineAsset=(await (await machineUpload('1')).json()).asset;
+assert.ok(machineAsset?.id>0);
+const machineImagePath='media/asset/'+machineAsset.id;
+const masterImage=await call('1',machineImagePath);
+assert.equal(masterImage.status,200);
+assert.equal(masterImage.headers.get('cache-control'),'private, no-store');
+assert.deepEqual(Buffer.from(await masterImage.arrayBuffer()),machinePng);
+assert.equal((await call('2',machineImagePath)).status,404);
 const machinery={elements:[
   control('dial','knob'),control('slot-a','item_slot',{itemId:91}),control('slot-b','item_slot',{itemId:91}),
   control('run','button',{requiresElementIds:['dial','slot-a','slot-b']})
-],requiredStabilityMin:40,requiredStabilityMax:60,circuitGrid:null,startupSequenceText:'',completionMessage:''};
+],requiredStabilityMin:40,requiredStabilityMax:60,circuitGrid:null,startupSequenceText:'',completionMessage:'',backgroundImageUrl:machineAsset.url};
 sql.prepare("INSERT INTO scene_entity_instances VALUES ('master',40,?)").run(JSON.stringify({
   id:40,category:'machine',poi_id:40,revision:0,config:{name:'Macchinario',interactions:[{...basic,limit:null}],machinery},
   state:{integrity:'intact',power:'on',alarm:'off'},installed:{}
 }));
 const machineAction=(await (await call('2','locations/me')).json()).pois.find(p=>p.id===40).entity.interactions[0];
+assert.equal((await newEntity({action:'model_create',category:'machine',config:{name:'Modello con sfondo',machinery}})).status,200);
+assert.equal((await newEntity({action:'model_create',category:'machine',
+  config:{name:'Sfondo sconosciuto',machinery:{...machinery,backgroundImageUrl:'/api/media/asset/99999'}}})).status,400);
+assert.equal((await call('2',machineImagePath)).status,200);
+assert.equal((await call('3',machineImagePath)).status,404);
 assert.equal(machineAction.quantity,2);
 assert.deepEqual(machineAction.components,[{id:72,name:'Fusibile',free:3}]);
 const machineOrder={...touch,entityId:40,requestKey:crypto.randomUUID(),inventoryId:72,
@@ -629,6 +655,7 @@ assert.ok(pendingRepair?.operationId);
 const machineRevision=sql.prepare("SELECT record->>'$.revision' AS revision FROM scene_entity_instances WHERE entity=40").get().revision;
 assert.equal((await newEntity({action:'instance_delete',id:40,expectedRevision:machineRevision,recipientTrainerId:2})).status,200);
 assert.equal(sql.prepare("SELECT count(*) AS n FROM scene_entity_instances WHERE entity=40").get().n,0);
+assert.equal((await call('2',machineImagePath)).status,404);
 const returnedParts=(await (await call('2','trainers/me/inventory')).json()).items.filter(i=>i.name==='Fusibile'&&i.dbId!==72&&i.dbId!==73);
 assert.equal(returnedParts.length,2);
 
