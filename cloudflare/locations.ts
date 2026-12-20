@@ -228,12 +228,17 @@ export async function masterMapAsset(db:D1Database,bucket:R2Bucket,member:Member
     'x-content-type-options':'nosniff'}});
 }
 
-export async function locationCover(db:D1Database,bucket:R2Bucket,member:Member,location:number,asset:number){
+export async function locationCover(db:D1Database,bucket:R2Bucket,member:Member,location:number,asset:number,foraging=false){
+  if(foraging&&(member.role!=='trainer'||!member.trainerId||member.status!=='active'))fail(404,'MEDIA_NOT_AVAILABLE');
+  const policy=foraging?`EXISTS(SELECT 1 FROM activity_resources r WHERE r.campaign=d.campaign
+    AND r.location=d.location AND r.enabled=1 AND EXISTS(SELECT 1 FROM json_each(r.materials)))
+    AND NOT ${trainerInBattle}`:`(?='master' OR ${roomAllowed('d','a')})`;
+  const policyArgs=foraging?[member.campaignId,member.trainerId]:[member.role];
   const media=await db.prepare(`SELECT media.object_key,media.mime FROM location_directory d
     JOIN scene_map_assets media ON media.campaign=d.campaign AND media.asset=?
     LEFT JOIN scene_location_acl a ON a.campaign=d.campaign AND a.location=d.location AND a.trainer=?
     WHERE d.campaign=? AND d.location=? AND CAST(d.master_view->>'$.cover_asset_id' AS INTEGER)=media.asset
-    AND (?='master' OR ${roomAllowed('d','a')})`).bind(asset,member.trainerId,member.campaignId,location,member.role)
+    AND ${policy}`).bind(asset,member.trainerId,member.campaignId,location,...policyArgs)
     .first<{object_key:string;mime:string}>();
   if(!media)fail(404,'MEDIA_NOT_AVAILABLE');
   return servePortrait(bucket,media);
@@ -241,7 +246,7 @@ export async function locationCover(db:D1Database,bucket:R2Bucket,member:Member,
 
 type SceneMapRow={trainer:number;current:number;id:number;name:string;width:number;height:number;object_key:string;rendered_for_scene:number;coverage:string;mask_areas:string;x:number|null;y:number|null;revision:number;location:number;snapshot:string|null};
 
-const roomAllowed=(directory:string,acl:string)=>`
+export const roomAllowed=(directory:string,acl:string)=>`
   CAST(json_extract(${directory}.master_view,'$.is_published') AS INTEGER)=1
   AND coalesce(${acl}.allowed,CAST(json_extract(${directory}.master_view,'$.is_secret') AS INTEGER)=0
     AND CAST(json_extract(${directory}.master_view,'$.discovery_blocked') AS INTEGER)=0)=1`;
@@ -428,7 +433,7 @@ export async function interactionContext(db:D1Database,member:Member,poiId:numbe
   return {...context,snapshot:context.snapshot};
 }
 
-const trainerInBattle=`EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a
+export const trainerInBattle=`EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a
   ON a.campaign=b.campaign AND a.battle=b.id
   WHERE b.campaign=? AND a.trainer=? AND b.status IN ('active','paused'))`;
 

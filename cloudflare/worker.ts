@@ -1,3 +1,4 @@
+import {activitiesRouter} from './activities-router.ts';
 import {masterMapAsset} from './locations.ts';
 import {createApi,ok,headers,type Session} from './http.ts';
 import {locationsRouter} from './locations-router.ts';
@@ -139,6 +140,7 @@ async function existingRoutes(env:Env,req:Request,path:string,ctx:ExecutionConte
 
 const api=createApi();
 api.route('/',locationsRouter);
+api.route('/',activitiesRouter);
 api.route('/',audioRouter);
 api.route('/',entitiesRouter);
 api.route('/',dexRouter);

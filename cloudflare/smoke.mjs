@@ -1002,6 +1002,29 @@ const cycle={...audioBoard,folders:{[audioFolder]:{name:'Sessione',parent:audioF
 assert.equal((await saveAudio(cycle,1)).status,400);
 assert.equal((await saveAudio({...audioBoard,folders:{}},1)).status,400);
 assert.equal(Object.hasOwn(await (await call('2','audio/state')).json(),'state'),false);
+// A Foraging grant exposes the resource catalogue and its cover, not the room.
+sql.prepare("INSERT INTO location_directory VALUES ('master',1001,99,?,NULL)").run(JSON.stringify({
+  name:'Archivio riservato',public_name:'Zona raccolta',is_published:0,is_secret:1,cover_asset_id:1001
+}));
+sql.exec("INSERT INTO scene_map_assets VALUES ('master',1001,'cover-object','image/png')");
+sql.prepare("INSERT INTO activity_resources VALUES ('master',1001,'forest',8,6,1,3,'{}',?)")
+  .run(JSON.stringify({collection:[{slug:'leaf',name:'Foglia'}]}));
+sql.exec(`INSERT INTO activity_windows
+  SELECT campaign,CAST(hour/24 AS INTEGER),1,4 FROM campaign_clock WHERE campaign='master';
+  INSERT INTO activity_budgets
+  SELECT campaign,3,CAST(hour/24 AS INTEGER),1,8,2,7 FROM campaign_clock WHERE campaign='master';`);
+const forage=await (await call('3','activities/cf')).json();
+assert.equal(forage.readOnly,true,JSON.stringify(forage));
+assert.equal(forage.day.trainerId,3);
+assert.equal(forage.day.available,true);
+assert.equal(forage.day.budget.remainingUT,6);
+assert.equal(forage.day.budget.revision,'7');
+assert.equal(forage.foragingLocations.find(row=>row.locationId===1001)?.name,'Zona raccolta');
+assert.equal((await call('1','activities/cf')).status,403);
+assert.equal((await call('3','activities/cf/cover/1001/1001')).status,200);
+assert.equal((await call('3','media/cover/1001/1001')).status,404);
+sql.exec("UPDATE activity_resources SET enabled=0 WHERE campaign='master' AND location=1001");
+assert.equal((await call('3','activities/cf/cover/1001/1001')).status,404);
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

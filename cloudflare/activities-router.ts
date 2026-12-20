@@ -1,0 +1,64 @@
+import {Hono} from 'hono';
+import {fail} from './auth.ts';
+import {ok,type ApiEnv} from './http.ts';
+import {locationCover,roomAllowed,trainerInBattle} from './locations.ts';
+
+export const activitiesRouter=new Hono<ApiEnv>();
+
+activitiesRouter.get('/activities/cf',async c=>{
+  const member=c.get('member');
+  if(member.role!=='trainer'||!member.trainerId||member.status!=='active')fail(403,'TRAINER_REQUIRED');
+  const db=c.env.DB;
+  const {campaignId,trainerId}=member;
+  const state=await db.prepare(`SELECT CAST(clock.hour/24 AS INTEGER) day,
+      w.enabled window_enabled,w.revision window_revision,b.enabled budget_enabled,
+      b.budget,b.spent,b.revision budget_revision,
+      p.location,p.revision position_revision,
+      ${trainerInBattle} suspended
+    FROM trainers t
+    LEFT JOIN campaign_clock clock ON clock.campaign=t.campaign
+    LEFT JOIN activity_windows w ON w.campaign=t.campaign AND w.day=CAST(clock.hour/24 AS INTEGER)
+    LEFT JOIN activity_budgets b ON b.campaign=t.campaign AND b.trainer=t.id AND b.day=CAST(clock.hour/24 AS INTEGER)
+    LEFT JOIN scene_positions p ON p.campaign=t.campaign AND p.trainer=t.id
+    WHERE t.campaign=? AND t.id=? AND t.trainerType='PG'`)
+    .bind(campaignId,trainerId,campaignId,trainerId).first<{
+      day:number|null;window_enabled:number|null;window_revision:number|null;budget_enabled:number|null;
+      budget:number|null;spent:number|null;budget_revision:number|null;location:number|null;
+      position_revision:number|null;suspended:number
+    }>();
+  if(!state)fail(403,'TRAINER_REQUIRED');
+  const current=state.location===null?null:await db.prepare(`SELECT d.location locationId,? positionRevision
+    FROM location_directory d LEFT JOIN scene_location_acl a
+      ON a.campaign=d.campaign AND a.location=d.location AND a.trainer=?
+    WHERE d.campaign=? AND d.location=?
+      AND ${roomAllowed('d','a')}`)
+    .bind(state.position_revision,trainerId,campaignId,state.location).first<{locationId:number;positionRevision:number}>();
+  const day={trainerId:Number(trainerId),day:state.day,
+    available:!!state.window_enabled&&!!state.budget_enabled,
+    window:state.day===null?null:{enabled:!!state.window_enabled,revision:String(state.window_revision??0)},
+    budget:state.day===null?null:{enabled:!!state.budget_enabled,revision:String(state.budget_revision??0),
+      budgetUT:state.budget??8,spentUT:state.spent??0,remainingUT:(state.budget??8)-(state.spent??0)}};
+  const rows=state.suspended?[]:(await db.prepare(`SELECT r.location,r.revision,r.remaining,r.materials,
+      coalesce(nullif(d.master_view->>'$.public_name',''),d.master_view->>'$.name') name,
+      d.master_view->>'$.description' description,d.master_view->>'$.cover_asset_id' asset
+    FROM activity_resources r JOIN location_directory d USING(campaign,location)
+    WHERE r.campaign=? AND r.enabled=1 AND EXISTS(SELECT 1 FROM json_each(r.materials))
+    ORDER BY name,r.location`).bind(campaignId).all<{
+      location:number;revision:number;remaining:number|null;materials:string;name:string;description:string|null;asset:number|null
+    }>()).results;
+  const foragingLocations=rows.map(row=>{
+    const materials=JSON.parse(row.materials) as Record<string,{slug:string;name:string}[]>;
+    return {locationId:row.location,name:row.name,description:row.description??undefined,revision:String(row.revision),
+      remaining:row.remaining,activities:Object.keys(materials),materials,
+      imageUrl:row.asset===null?undefined:`/api/activities/cf/cover/${row.location}/${row.asset}`};
+  });
+  return ok({ready:true,readOnly:true,day,current,foragingLocations,suspended:!!state.suspended,
+    resources:foragingLocations.find(location=>location.locationId===current?.locationId)??null,
+    recipes:[],stations:[],portable:[],modules:[],items:[],supportPokemon:[]});
+});
+
+activitiesRouter.get('/activities/cf/cover/:location/:asset',async c=>{
+  const {location,asset}=c.req.param();
+  if(![location,asset].every(id=>/^[1-9]\d{0,14}$/.test(id)))fail(404,'MEDIA_NOT_AVAILABLE');
+  return locationCover(c.env.DB,c.env.MEDIA,c.get('member'),Number(location),Number(asset),true);
+});

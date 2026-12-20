@@ -24,7 +24,7 @@ type CraftPresentation={
   stations?:Record<string,{itemSlug:string}>;
   availableByStation:Record<string,Record<string,number>>;
 };
-type Catalogue={willCurrent?:number;ready:boolean;day:Day;current:{locationId:number;positionRevision:number}|null;recipes:Recipe[];stations:Station[];portable:Station[];resources:{revision:string;remaining:number|null;activities:string[]}|null;foragingLocations:ForagingLocation[];suspended?:boolean;modules:string[];items:Ref[];supportPokemon?:{id:number;name:string}[];craftingPresentation?:CraftPresentation};
+type Catalogue={readOnly?:boolean;willCurrent?:number;ready:boolean;day:Day;current:{locationId:number;positionRevision:number}|null;recipes:Recipe[];stations:Station[];portable:Station[];resources:{revision:string;remaining:number|null;activities:string[]}|null;foragingLocations:ForagingLocation[];suspended?:boolean;modules:string[];items:Ref[];supportPokemon?:{id:number;name:string}[];craftingPresentation?:CraftPresentation};
 type Preview={kind:Kind;costUT:number;mode:string;token:string;pool:number|null;difficulty?:number;timeBonus?:number;targetMinimum?:number|null;breakdown:{attribute:string;attributeValue:number;skill:string;skillValue:number;moduleBonus:number;module:string|null};inputs?:Record<string,number>};
 type Receipt={id:string;kind:Kind;requestKey:string;status:'succeeded'|'failed';costUT:number;result:{roll:{mode:string;dice:number[]|null;successes:number|null};critical?:boolean;outputs:Record<string,number>;consumed?:Record<string,number>}};
 const activityNames:Record<string,string>={collection:'Raccolta',extraction:'Estrazione',recovery:'Recupero',recycling:'Riciclo ambientale'};
@@ -115,10 +115,11 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   async function loadReviews(){const v=await client.scoped<{ready:boolean;reviews:Review[]}>('/api/activities/cf/reviews');if(live.current)setReviews(v.reviews);}
   const [cooperation,setCooperation]=useState<Cooperation|null>(null),[helper,setHelper]=useState('');
   async function loadCooperation(){const v=await client.scoped<Cooperation>('/api/activities/cf/collaboration');if(live.current)setCooperation(v);}
-  async function refreshAll(){await load();await Promise.all([loadReviews(),loadCooperation()]);}
+  async function refreshAll(){const catalogue=await load();if(!catalogue.readOnly)await Promise.all([loadReviews(),loadCooperation()]);}
   async function load(){
     const value=parseCatalogue(await client.scoped<Catalogue>('/api/activities/cf'),membership);
     if(live.current){setData(value);setPreview(null);setReviewSummary(false);}
+    return value;
   }
   async function run(work:()=>Promise<void>){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
@@ -155,7 +156,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   const selected=stations.find(s=>stationKey(s)===stationId);
   const groupsValid=!!r&&r.ingredients.every((g,i)=>!g.group||((groups[i]?.length===g.quantity)&&groups[i].every(x=>g.allowed_items?.some(a=>a.slug===x))&&(!g.distinct_items||new Set(groups[i]).size===g.quantity)));
   const day=data?.day,current=data?.current,resources=data?.foragingLocations?.find(x=>String(x.locationId)===foragingLocation);
-  const canPreview=!!(data?.ready&&day?.available&&day.day!==null&&day.window&&day.budget&&!data.suspended&&(kind==='foraging'||!!current)&&!busy&&(!pending||checkedMissing)&&
+  const canPreview=!!(data?.ready&&!data.readOnly&&day?.available&&day.day!==null&&day.window&&day.budget&&!data.suspended&&(kind==='foraging'||!!current)&&!busy&&(!pending||checkedMissing)&&
     (kind==='crafting'?r&&stationValid&&recipeStationState!=='excluded'&&groupsValid&&(r.station.min_level===0||selected)&&r.costUT<=day.budget.remainingUT:resources&&resources.activities.includes(activity)&&(!target||resources.materials?.[activity]?.some(m=>m.slug===target))&&ut>=1&&ut<=(activity==='collection'?3:4)&&(!target||ut>=2)&&ut<=day.budget.remainingUT&&(resources.remaining===null||ut<=resources.remaining)));
   async function invite(){
     if(!preview||!helper)return;
@@ -248,6 +249,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
     {!data&&busy&&<p role="status">Caricamento…</p>}
     {data?.ready===false&&<p>Crafting e Foraging non ancora inizializzati.</p>}
     {data?.ready&&<>
+      {data.readOnly&&<p role="status">Catalogo in consultazione. Le operazioni di Crafting e Foraging sono in migrazione.</p>}
       {data.suspended&&<p>Attività sospese durante il combattimento.</p>}
       {!data.suspended&&kind==='crafting'&&!current&&<p>Posizione non disponibile per il crafting.</p>}
       {!data.suspended&&(current||kind==='foraging'||!requestedKind)&&<>
@@ -314,7 +316,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
             </section>
           </>}
         </>}
-        {prepVisible&&<div className={kind==='crafting'?'silph-container':'space-y-2'}>
+        {!data.readOnly&&prepVisible&&<div className={kind==='crafting'?'silph-container':'space-y-2'}>
         {kind==='crafting'&&<div className="silph-titolo-container"><h6 className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-orange-400"><SlidersHorizontal className="size-4"/>Opzioni aggiuntive</h6></div>}
         {kind==='foraging'?<EntitySegments label="Modulo facoltativo" value={module} options={[["","Nessuno"],...data.modules.filter(x=>x==='SCAN'||x==='REPAIR'&&['recovery','recycling'].includes(activity)).map(x=>[x,x] as [string,string])]} disabled={busy} onChange={v=>{clear();setModule(v);}}/>:<label className="block text-xs">Modulo facoltativo<select aria-label="Modulo facoltativo" className={masterField} value={module} disabled={busy} onChange={e=>{clear();setModule(e.target.value);}}><option value="">Nessuno</option>{data.modules.filter(x=>kind==='crafting'?r?.mode==='digital'&&x===r.module:x==='SCAN'||(x==='REPAIR'&&['recovery','recycling'].includes(activity))).map(x=><option key={x} value={x}>{x}</option>)}</select></label>}
         {kind==='foraging'&&<button className={silphAction} disabled={!canPreview} onClick={()=>void run(requestPreview)}>Calcola anteprima</button>}

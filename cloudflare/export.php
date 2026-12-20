@@ -208,6 +208,7 @@ if(!$audioOnly){
     require __DIR__.'/dex.php';
     require __DIR__.'/battery.php';
     require __DIR__.'/locations.php';
+    require __DIR__.'/activities.php';
 }
 $db->rollBack();
 if($defer)touch("$dir/deferred");

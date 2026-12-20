@@ -20,12 +20,15 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         $row['map_image_url']=$row['camera_image_url']=null;
         $players[$row['id']]=$row;
     }
+    $coverAssets=[];
+    $coverColumn=pokelar_col_exists($db,'locations','cover_asset_id')?'cover_asset_id':'NULL AS cover_asset_id';
     foreach(pokelar_cam_http_locations($db,['campaignId'=>$scope,'role'=>'master'],true) as $row){
         $row['map_image_url']=$row['camera_image_url']=null;
-        $scene=$db->prepare('SELECT public_name,discovery_blocked,parent_id FROM locations WHERE campaign_id=? AND id=?');
+        $scene=$db->prepare("SELECT public_name,discovery_blocked,parent_id,$coverColumn FROM locations WHERE campaign_id=? AND id=?");
         if(pokelar_col_exists($db,'locations','discovery_blocked')){
             $scene->execute([$scope,$row['id']]);
             $row+=$scene->fetch()?:[];
+            if(isset($row['cover_asset_id']))$coverAssets[(int)$row['cover_asset_id']]=true;
         }
         row('location_directory',[$scope,$row['id'],$row['sort_order'],
             json_encode($row,JSON_THROW_ON_ERROR),
@@ -69,7 +72,7 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
     $maps=$db->prepare('SELECT id,location_id,name,asset_id,width_px,height_px,default_visible,initial_visibility,sort_order
         FROM location_maps WHERE campaign_id=? ORDER BY sort_order,id');
     $maps->execute([$scope]);
-    $assets=[];$byAsset=[];
+    $assets=$coverAssets;$byAsset=[];
     foreach($maps as $map){
         row('scene_maps',[$scope,$map['id'],$map['location_id'],$map['asset_id'],json_encode($map,JSON_THROW_ON_ERROR)]);
         if($map['asset_id']!==null){
@@ -94,7 +97,7 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
             row('scene_map_assets',[$scope,$id,blob($bytes),$asset['mime_type']]);
             if(!extension_loaded('gd'))continue;
             require_once $api.'locations_engine/MapRedaction.php';
-            foreach($byAsset[$id] as $map){
+            foreach($byAsset[$id]??[] as $map){
                 if(!$map['width_px']||!$map['height_px'])continue;
                 $png=\Pokelar\Locations\MapPngRenderer::render($bytes,(int)$map['width_px'],(int)$map['height_px'],'full',[]);
                 row('scene_player_maps',[$scope,$map['id'],blob($png),'image/png']);
