@@ -1,0 +1,262 @@
+import {fail} from './auth.ts';
+
+export type TypeEntry={name:string;weak:readonly string[];resist:readonly string[];immune:readonly string[]};
+
+export const TYPE_CHART:Record<string,TypeEntry>={
+  normal:{name:'Normale',weak:['fighting'],resist:[],immune:['ghost']},
+  fire:{name:'Fuoco',weak:['water','ground','rock'],resist:['fire','grass','ice','bug','steel','fairy'],immune:[]},
+  water:{name:'Acqua',weak:['electric','grass'],resist:['fire','water','ice','steel'],immune:[]},
+  electric:{name:'Elettro',weak:['ground'],resist:['electric','flying','steel'],immune:[]},
+  grass:{name:'Erba',weak:['fire','ice','poison','flying','bug'],resist:['water','electric','grass','ground'],immune:[]},
+  ice:{name:'Ghiaccio',weak:['fire','fighting','rock','steel'],resist:['ice'],immune:[]},
+  fighting:{name:'Lotta',weak:['flying','psychic','fairy'],resist:['bug','rock','dark'],immune:[]},
+  poison:{name:'Veleno',weak:['ground','psychic'],resist:['grass','fighting','poison','bug','fairy'],immune:[]},
+  ground:{name:'Terra',weak:['water','grass','ice'],resist:['poison','rock'],immune:['electric']},
+  flying:{name:'Volante',weak:['electric','ice','rock'],resist:['grass','fighting','bug'],immune:['ground']},
+  psychic:{name:'Psico',weak:['bug','ghost','dark'],resist:['fighting','psychic'],immune:[]},
+  bug:{name:'Coleottero',weak:['fire','flying','rock'],resist:['grass','fighting','ground'],immune:[]},
+  rock:{name:'Roccia',weak:['water','grass','fighting','ground','steel'],resist:['normal','fire','poison','flying'],immune:[]},
+  ghost:{name:'Spettro',weak:['ghost','dark'],resist:['poison','bug'],immune:['normal','fighting']},
+  dragon:{name:'Drago',weak:['ice','dragon','fairy'],resist:['fire','water','electric','grass'],immune:[]},
+  dark:{name:'Buio',weak:['fighting','bug','fairy'],resist:['ghost','dark'],immune:['psychic']},
+  steel:{name:'Acciaio',weak:['fire','fighting','ground'],resist:['normal','grass','ice','bug','rock','dragon','steel','fairy','flying','psychic'],immune:['poison']},
+  fairy:{name:'Folletto',weak:['poison','steel'],resist:['fighting','bug','dark'],immune:['dragon']}
+};
+
+export function typeKey(raw:string):string|null{
+  const label=raw.trim().toLowerCase();
+  if(!label)return null;
+  for(const [key,data] of Object.entries(TYPE_CHART)){
+    if(key===label||data.name.toLowerCase()===label)return key;
+  }
+  return null;
+}
+
+/** Null denotes immunity. Unknown/typeless/non-damaging attacks return 0 (neutral). */
+export function typeModifier(
+  attack:string,
+  defense:string,
+  overrides:Record<string,number|'immune'>={},
+  damaging=true,
+  ignoreChartImmunities=false
+):number|null{
+  if(!damaging)return 0;
+  const atk=typeKey(attack);
+  if(!atk)return 0;
+  if(Object.hasOwn(overrides,atk)){
+    const ov=overrides[atk];
+    if(ov==='immune')return null;
+    if(typeof ov==='number'&&Number.isInteger(ov)&&ov>=-2&&ov<=2)return ov;
+  }
+  const uniqueTypes=[...new Set(
+    defense.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null)
+  )];
+  let total=0;
+  for(const def of uniqueTypes){
+    const entry=TYPE_CHART[def];
+    if(entry.immune.includes(atk)){
+      if(!ignoreChartImmunities)return null;
+      continue;
+    }
+    if(entry.weak.includes(atk))total+=1;
+    if(entry.resist.includes(atk))total-=1;
+  }
+  return total;
+}
+
+/** Pokérole 3.0 additive type effectiveness. */
+export function damageAfterType(successes:number,modifier:number|null):number{
+  if(successes<=0||modifier===null)return 0;
+  return Math.max(0,successes+modifier);
+}
+
+export function typeMatchups(types:string,overrides:Record<string,number|'immune'>={}){
+  const output={veryWeak:[] as string[],weak:[] as string[],resist:[] as string[],veryResisted:[] as string[],immune:[] as string[]};
+  for(const [type,data] of Object.entries(TYPE_CHART)){
+    const mod=typeModifier(type,types,overrides);
+    if(mod===2)output.veryWeak.push(data.name);
+    else if(mod===1)output.weak.push(data.name);
+    else if(mod===-1)output.resist.push(data.name);
+    else if(mod===-2)output.veryResisted.push(data.name);
+    else if(mod===null)output.immune.push(data.name);
+  }
+  return output;
+}
+
+export type ConditionSpec={id:string;label:string;category:'fissa'|'aggravante'|'volatile';grade:number;damage:number;growth:number;recovery:number};
+
+export const BATTLE_CONDITIONS:Record<string,ConditionSpec>={
+  burn:{id:'burn',label:'Scottatura I',category:'fissa',grade:1,damage:1,growth:0,recovery:4},
+  majorBurn:{id:'majorBurn',label:'Scottatura II',category:'fissa',grade:2,damage:2,growth:0,recovery:6},
+  severeBurn:{id:'severeBurn',label:'Scottatura III',category:'aggravante',grade:3,damage:3,growth:2,recovery:8},
+  freeze:{id:'freeze',label:'Congelamento',category:'fissa',grade:1,damage:0,growth:0,recovery:0},
+  paralysis:{id:'paralysis',label:'Paralisi',category:'fissa',grade:1,damage:0,growth:0,recovery:0},
+  poison:{id:'poison',label:'Avvelenamento',category:'fissa',grade:1,damage:2,growth:0,recovery:0},
+  toxic:{id:'toxic',label:'Avvelenamento grave',category:'aggravante',grade:2,damage:2,growth:2,recovery:0},
+  sleep:{id:'sleep',label:'Sonno',category:'fissa',grade:1,damage:0,growth:0,recovery:5},
+  confusion:{id:'confusion',label:'Confusione',category:'volatile',grade:1,damage:0,growth:0,recovery:2},
+  flinch:{id:'flinch',label:'Tentennamento',category:'volatile',grade:1,damage:0,growth:0,recovery:0},
+  attraction:{id:'attraction',label:'Innamoramento',category:'volatile',grade:1,damage:0,growth:0,recovery:3},
+  disable:{id:'disable',label:'Inibizione',category:'volatile',grade:1,damage:0,growth:0,recovery:0}
+};
+
+export const CONDITION_CATALOG:Record<string,string>=Object.fromEntries(
+  Object.values(BATTLE_CONDITIONS).map(c=>[c.id,c.label])
+);
+
+export type FieldPresetMeta={
+  id:string;category:string;label:string;scopes:('global'|'team'|'participant')[];
+  adapter:string;description:string;baselineSupport:'partial'|'manual';
+};
+
+export const CORE_FIELD_PRESETS:readonly FieldPresetMeta[]=[
+  {id:'sole-cocente',category:'Meteo',label:'Sole cocente',scopes:['global'],adapter:'weather',description:'Fuoco +1 dado danno; Acqua −1 danno totale; impedisce nuovi congelamenti.',baselineSupport:'partial'},
+  {id:'pioggia',category:'Meteo',label:'Pioggia',scopes:['global'],adapter:'weather',description:'Acqua +1 dado danno; Fuoco −1 danno totale; impedisce nuove scottature II/III.',baselineSupport:'partial'},
+  {id:'neve',category:'Meteo',label:'Neve',scopes:['global'],adapter:'weather',description:'Ghiaccio +1 dado danno; Pokémon Ghiaccio +1 Difesa.',baselineSupport:'partial'},
+  {id:'grandine',category:'Meteo',label:'Grandine',scopes:['global'],adapter:'weather',description:'1 danno senza tipo a fine round ai Pokémon non Ghiaccio.',baselineSupport:'partial'},
+  {id:'tempesta-di-sabbia',category:'Meteo',label:'Tempesta di sabbia',scopes:['global'],adapter:'weather',description:'1 danno senza tipo a fine round ai Pokémon non Roccia/Terra/Acciaio.',baselineSupport:'partial'},
+  {id:'desertico',category:'Meteo',label:'Desertico',scopes:['global'],adapter:'weather',description:'Fuoco +2 dadi danno; mosse Acqua falliscono; blocca Congelamento.',baselineSupport:'partial'},
+  {id:'temporale',category:'Meteo',label:'Temporale',scopes:['global'],adapter:'weather',description:'Acqua +2 dadi danno; mosse Fuoco falliscono; blocca scottature.',baselineSupport:'partial'},
+  {id:'vento-misterioso',category:'Meteo',label:'Vento misterioso',scopes:['global'],adapter:'weather',description:'Volante +2 dadi danno; annulla danni extra superefficaci sui Volante.',baselineSupport:'partial'},
+  {id:'terrain-electric',category:'Terreno',label:'Campo Elettrico',scopes:['global'],adapter:'terrain',description:'Mosse Elettro +1 dado danno.',baselineSupport:'partial'},
+  {id:'terrain-grass',category:'Terreno',label:'Campo Erboso',scopes:['global'],adapter:'terrain',description:'Mosse Erba +1 dado danno; cura 1 PS a fine round al lato beneficiario.',baselineSupport:'partial'},
+  {id:'terrain-fairy',category:'Terreno',label:'Campo Nebbioso',scopes:['global'],adapter:'terrain',description:'Impedisce nuove condizioni; mosse Drago hanno Potenza 0.',baselineSupport:'partial'},
+  {id:'terrain-psychic',category:'Terreno',label:'Campo Psichico',scopes:['global'],adapter:'terrain',description:'Mosse Psico +1 dado danno; blocca mosse Reazione ai soggetti non immuni a Terra.',baselineSupport:'partial'},
+  {id:'reflect',category:'Barriera',label:'Riflesso',scopes:['team'],adapter:'screen',description:'−1 danno fisico ricevuto dal lato protetto.',baselineSupport:'partial'},
+  {id:'light-screen',category:'Barriera',label:'Schermoluce',scopes:['team'],adapter:'screen',description:'−1 danno speciale ricevuto dal lato protetto.',baselineSupport:'partial'},
+  {id:'cover-quarter',category:'Copertura',label:'Copertura 1/4',scopes:['participant'],adapter:'cover',description:'Copre 1/4 del corpo: +1 Difesa e Difesa Speciale.',baselineSupport:'manual'},
+  {id:'cover-half',category:'Copertura',label:'Copertura 1/2',scopes:['participant'],adapter:'cover',description:'Copre 1/2 del corpo: +2 Difesa e Difesa Speciale.',baselineSupport:'manual'},
+  {id:'cover-three-quarter',category:'Copertura',label:'Copertura 3/4',scopes:['participant'],adapter:'cover',description:'Copre 3/4 del corpo: +3 Difesa e Difesa Speciale.',baselineSupport:'manual'},
+  {id:'cover-full',category:'Copertura',label:'Copertura integrale',scopes:['participant'],adapter:'cover',description:'Riparo integrale: protegge dai danni finché resiste.',baselineSupport:'partial'},
+  {id:'fog',category:'Visibilità',label:'Nebbia',scopes:['global','team'],adapter:'visibility',description:'Visibilità ridotta: penalità configurabile ai tiri non di danno.',baselineSupport:'partial'},
+  {id:'darkness',category:'Visibilità',label:'Buio',scopes:['global','team'],adapter:'visibility',description:'Visibilità ridotta: penalità configurabile ai tiri non di danno.',baselineSupport:'partial'},
+  {id:'trick-room',category:'Altro',label:'Distortozona',scopes:['global'],adapter:'trick-room',description:'Inverte l’ordine di iniziativa per la durata impostata.',baselineSupport:'partial'},
+  {id:'annotation',category:'Altro',label:'Annotazione personalizzata',scopes:['global','team','participant'],adapter:'annotation',description:'Nota narrativa senza modificatori automatici.',baselineSupport:'manual'}
+];
+
+export type BattleRoll={
+  mode:'digital'|'physical'|'successes';
+  pool:number;difficulty:number;automatic:number;faces:number[];
+  successes:number;passed:boolean;formula:string;
+  willFate?:boolean;painPenalty?:number;conditionPenalty?:number;accuracyPenalty?:number;
+  accuracyModifier?:number;effectiveSuccesses?:number;
+};
+
+export function rollBattlePool(raw:Record<string,unknown>,useWillFate=false):BattleRoll{
+  const mode=typeof raw.mode==='string'?raw.mode:'successes';
+  if(!['digital','physical','successes'].includes(mode))fail(400,'INVALID_ROLL_MODE','Modalità di lancio non valida.');
+  const intIn=(v:unknown,min:number,max:number,fallback=0)=>{
+    const n=v===undefined?fallback:v;
+    if(typeof n!=='number'||!Number.isInteger(n)||n<min||n>max)fail(400,'INVALID_ROLL_VALUE','Valore numerico fuori intervallo.');
+    return n;
+  };
+  const pool=intIn(raw.pool,0,100,0);
+  const difficulty=intIn(raw.difficulty,0,100,1);
+  const automatic=intIn(raw.automatic,0,100,0)+(useWillFate?1:0);
+  let faces:number[]=[];
+  if(mode==='digital'&&pool>0){
+    const samples=new Uint8Array(pool*2);
+    while(faces.length<pool){
+      crypto.getRandomValues(samples);
+      for(const byte of samples){
+        if(byte>=252)continue;
+        faces.push(byte%6+1);
+        if(faces.length===pool)break;
+      }
+    }
+  }else if(mode==='physical'){
+    if(!Array.isArray(raw.faces)||raw.faces.length!==pool)fail(400,'INVALID_FACES','Inserisci un risultato per ogni dado.');
+    faces=raw.faces.map(f=>intIn(f,1,6));
+  }
+  const successes=mode==='successes'?intIn(raw.successes,0,100,0):faces.filter(f=>f>=4).length;
+  const formula=typeof raw.formula==='string'?raw.formula.trim().slice(0,200):'';
+  const effective=successes+automatic;
+  return {
+    mode:mode as BattleRoll['mode'],
+    pool,difficulty,automatic,faces,successes,
+    effectiveSuccesses:effective,
+    passed:effective>=difficulty,
+    formula,
+    ...(useWillFate?{willFate:true}:{})
+  };
+}
+
+export function effectiveBattleSuccesses(roll:BattleRoll):number{
+  if(roll.effectiveSuccesses!=null)return roll.effectiveSuccesses;
+  const protectedSuccess=roll.willFate?1:0;
+  return Math.max(
+    0,
+    (roll.successes??0)+roll.automatic+(roll.accuracyModifier??0)-protectedSuccess
+      -(roll.painPenalty??0)-(roll.accuracyPenalty??0)-(roll.conditionPenalty??0)
+  )+protectedSuccess;
+}
+
+export function conditionBlockedByField(
+  kind:string,
+  weather:string|null,
+  terrain:string|null
+):boolean{
+  if(!Object.hasOwn(BATTLE_CONDITIONS,kind))return true;
+  if(terrain==='terrain-fairy')return true;
+  if(weather==='temporale'&&(kind==='burn'||kind==='majorBurn'||kind==='severeBurn'))return true;
+  if(weather==='desertico'&&kind==='freeze')return true;
+  if(weather==='sole-cocente'&&kind==='freeze')return true;
+  if(weather==='pioggia'&&(kind==='majorBurn'||kind==='severeBurn'))return true;
+  return false;
+}
+
+export function computeDamageWithWeather(opts:{
+  rawSuccesses:number;
+  attackType:string;
+  defenderTypes:string;
+  damaging:boolean;
+  defense:number;
+  weather:string|null;
+  terrain:string|null;
+  category?:'physical'|'special'|'support';
+  hasReflect?:boolean;
+  hasLightScreen?:boolean;
+  ignoreChartImmunities?:boolean;
+}):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number}{
+  const atk=typeKey(opts.attackType);
+  const rawMod=opts.damaging?typeModifier(opts.attackType,opts.defenderTypes,{},true,opts.ignoreChartImmunities):0;
+  // Vento misterioso removes extra super-effective damage against Flying targets
+  const defTypes=opts.defenderTypes.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);
+  const typeMod=opts.weather==='vento-misterioso'&&defTypes.includes('flying')&&rawMod!==null&&rawMod>0?0:rawMod;
+  if(!opts.damaging||typeMod===null)return {damage:0,typeMod,beforeDefense:0,weatherMod:0,screenMod:0};
+  if(opts.weather==='desertico'&&atk==='water')return {damage:0,typeMod,beforeDefense:0,weatherMod:-opts.rawSuccesses,screenMod:0};
+  if(opts.weather==='temporale'&&atk==='fire')return {damage:0,typeMod,beforeDefense:0,weatherMod:-opts.rawSuccesses,screenMod:0};
+  const beforeDefense=Math.max(0,opts.rawSuccesses);
+  const afterDef=Math.max(0,beforeDefense-Math.max(0,opts.defense));
+  let weatherMod=0;
+  if(opts.weather==='sole-cocente'&&atk==='water')weatherMod=-1;
+  if(opts.weather==='pioggia'&&atk==='fire')weatherMod=-1;
+  let screenMod=0;
+  if(opts.category==='physical'&&opts.hasReflect)screenMod=-1;
+  if(opts.category==='special'&&opts.hasLightScreen)screenMod=-1;
+  const typed=damageAfterType(afterDef,typeMod);
+  const damage=afterDef<=0?0:Math.max(0,typed+weatherMod+screenMod);
+  return {damage,typeMod,beforeDefense,weatherMod,screenMod};
+}
+
+export type TurnParticipant={
+  key:string;active:boolean;isPokemon?:boolean;pokemonId?:number|null;inArena?:boolean;
+  coverTurnDeferred?:boolean;initiative:number|null;turnOrder?:number;
+};
+
+export function hasOrdinaryTurn(p:TurnParticipant):boolean{
+  return p.active&&Boolean(p.isPokemon||p.pokemonId||(p.inArena&&!p.coverTurnDeferred));
+}
+
+export function orderedTurnKeys(participants:TurnParticipant[],trickRoom=false):string[]{
+  const eligible=participants.filter(hasOrdinaryTurn);
+  eligible.sort((a,b)=>{
+    if(a.turnOrder!==undefined&&b.turnOrder!==undefined&&a.turnOrder!==b.turnOrder){
+      return a.turnOrder-b.turnOrder;
+    }
+    const ia=a.initiative??-999,ib=b.initiative??-999;
+    if(ia!==ib)return trickRoom?ia-ib:ib-ia;
+    return a.key.localeCompare(b.key);
+  });
+  return eligible.map(p=>p.key);
+}

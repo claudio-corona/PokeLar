@@ -1,4 +1,5 @@
 import {craftingOutcome} from './crafting-outcome.ts';
+import {computeDamageWithWeather,conditionBlockedByField,damageAfterType,typeModifier} from './battle-rules.ts';
 import {DatabaseSync} from 'node:sqlite';
 import {migrate} from './schema.mjs';
 import assert from 'node:assert/strict';
@@ -1405,6 +1406,150 @@ assert.ok(Number.isInteger(detRes.id));
 assert.equal((await call('2',`synergies/operations/${detRes.id}/ack`,'POST',{})).status,200);
 assert.equal((await (await call('2','synergies')).json()).detection?.acknowledged,true);
 assert.equal((await call('2','synergies/dex-scans')).status,200);
+
+// Modulo 7A/7B: Combattimenti (core + motore base Pokérole 3.0)
+assert.equal(typeModifier('fire','grass'),1);
+assert.equal(typeModifier('fire','grass/bug'),2);
+assert.equal(typeModifier('fire','water'),-1);
+assert.equal(typeModifier('electric','ground'),null);
+assert.equal(typeModifier('water','grass/fire'),0);
+assert.equal(damageAfterType(3,2),5);
+assert.equal(damageAfterType(4,null),0);
+assert.equal(computeDamageWithWeather({
+  rawSuccesses:4,attackType:'electric',defenderTypes:'flying',damaging:true,defense:1,weather:'vento-misterioso',terrain:null
+}).typeMod,0);
+assert.equal(conditionBlockedByField('freeze','sole-cocente',null),true);
+assert.equal(conditionBlockedByField('burn','sole-cocente',null),false);
+assert.equal(conditionBlockedByField('paralysis',null,'terrain-fairy'),true);
+
+assert.equal((await call('2','battle')).status,403);
+assert.equal((await call('2','battle','POST',{name:'Vietato'})).status,403);
+assert.equal((await call('1','battle/capture','POST',{})).status,501);
+assert.equal((await call('2','battle/99/dex','POST',{})).status,501);
+
+// Ripristina CAMERA e inserisce un Pokémon di prova su trainer 2 per verificare il blocco durante l'incontro attivo
+const battlePokemon={mega:false,values:{dbId:70,name:'Riolu',species:'Riolu',type1:'fighting',hpCurrent:5,hpMax:5,willCurrent:3,willMax:3,def:1,spd:1}};
+const battleTrainerState={
+  ...trainer2State,
+  modules:[{id:601,moduleId:'CAMERA',name:'CAMERA',level:1,enabled:true,equippedSlot:1}],
+  pokemon:[...trainer2State.pokemon,battlePokemon]
+};
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(battleTrainerState));
+assert.equal((await (await call('2','camera/current')).json()).image?.assetId,camAsset);
+
+const battleCreated=await (await call('1','battle','POST',{name:'Test Arena 7A'})).json();
+assert.ok(Number.isInteger(battleCreated.id));
+const bid=battleCreated.id;
+assert.equal((await call('2',`battle/${bid}`)).status,404);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'add',kind:'trainer',trainerId:2,team:'blu',initiative:2,inArena:true})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:7,team:'blu',initiative:5})).status,404);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:70,team:'blu',initiative:5})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Rattata Selvatico',types:'normal',hpMax:5,willMax:2,defense:1,team:'rossa',initiative:3})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'settings',notes:'Nota segreta Master',location:'Bosco Smeraldo',combatRules:{actionLimit:2}})).status,200);
+
+const bDraft=(await (await call('1',`battle/${bid}`)).json()).battle;
+const npcKey=bDraft.state.participants.find(p=>p.key.startsWith('npc:'))?.key;
+assert.ok(npcKey);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'start'})).status,200);
+
+// Sincronizzazione con Audio, Luoghi (scene_battle_subjects) e blocco CAMERA
+assert.equal(sql.prepare("SELECT status FROM audio_encounters WHERE campaign='master' AND id=?").get(bid)?.status,'active');
+assert.equal(sql.prepare("SELECT count(*) c FROM audio_participants WHERE campaign='master' AND battle=? AND trainer=2").get(bid)?.c,1);
+assert.ok(sql.prepare("SELECT count(*) c FROM scene_battle_subjects WHERE campaign='master' AND battle=?").get(bid)?.c>=2);
+assert.equal((await (await call('2','camera/current')).json()).image,null);
+
+// Proiezione giocatore, version caching e filtraggio segreti
+const myBattle1=await (await call('2','battle/me')).json();
+assert.equal(myBattle1.battle.id,bid);
+assert.equal(myBattle1.battle.state.notes,undefined);
+assert.equal(myBattle1.battle.state.awards,undefined);
+const myVer=`${bid}-${myBattle1.battle.revision}`;
+assert.deepEqual(await (await call('2',`battle/me?version=${myVer}`)).json(),{ok:true,unchanged:true});
+
+// Meteo, effetto segreto nascosto e blocco condizioni incompatibili
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'field',key:'sun',presetId:'sole-cocente',rounds:2})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'field',key:'trap',name:'Trappola nascosta',secret:true})).status,200);
+const myBattleAfterField=(await (await call('2',`battle/${bid}`)).json()).battle;
+assert.equal(myBattleAfterField.state.effects.some(e=>e.key==='sun'),true);
+assert.equal(myBattleAfterField.state.effects.some(e=>e.key==='trap'),false);
+assert.equal(myBattleAfterField.events.some(e=>String(e.label??'').includes('Trappola nascosta')),false);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'participant',key:npcKey,addCondition:'freeze'})).status,409);
+
+// Fail-closed per submit avanzati non ancora migrati (7C/7D)
+assert.equal((await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'mega'})).status,501);
+
+// Submit con tiro digitale, willFate e ricevuta idempotente
+const monOf=(r)=>JSON.parse(r).pokemon.find(m=>m.values.dbId===70).values;
+const willBefore=monOf(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent;
+const submitReq={
+  action:'submit',key:'p:70',kind:'move',label:'Pugnorapido',targets:[npcKey],
+  move:{name:'Pugnorapido',type:'fighting',category:'physical'},
+  willFate:true,requestId:'battle_req_0001',
+  roll:{mode:'digital',pool:3,difficulty:1,automatic:0}
+};
+const sub1=await (await call('2',`battle/${bid}`,'POST',submitReq)).json();
+assert.ok(sub1.pendingId);
+assert.equal(sub1.roll.faces.length,3);
+assert.equal(sub1.roll.willFate,true);
+const sub2=await (await call('2',`battle/${bid}`,'POST',submitReq)).json();
+assert.equal(sub2.pendingId,sub1.pendingId);
+assert.equal(sub2.revision,sub1.revision);
+assert.equal((await call('1',`battle/${bid}`,'POST',submitReq)).status,409);
+assert.equal((await call('2',`battle/${bid}`,'POST',{...submitReq,label:'Comando diverso'})).status,409);
+const willAfter=monOf(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent;
+assert.equal(willAfter,willBefore-1);
+
+// Resolve hit con danno additivo (fighting vs normal = +1; 3 succ - 1 dif + 1 = 3 danni -> 5-3=2 PS)
+const resNpc=await (await call('1',`battle/${bid}`,'POST',{
+  action:'resolve',id:sub1.pendingId,decision:'hit',successes:3,defense:1,category:'physical'
+})).json();
+assert.equal(resNpc.applied[npcKey].delta,-3);
+assert.equal(resNpc.applied[npcKey].after,2);
+assert.equal(resNpc.applied[npcKey].typeMod,1);
+
+// Controllo revisione stantia (409 senza eventi orfani)
+const evCountBeforeStale=sql.prepare("SELECT count(*) c FROM battle_events WHERE campaign='master' AND battle=?").get(bid).c;
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'settings',location:'Stale',expectedRevision:1})).status,409);
+assert.equal(sql.prepare("SELECT count(*) c FROM battle_events WHERE campaign='master' AND battle=?").get(bid).c,evCountBeforeStale);
+
+// Submit e resolve verso Pokémon di proprietà (aggiorna roster atomicamente e applica condizione)
+const subOnOwned=await (await call('1',`battle/${bid}`,'POST',{
+  action:'submit',key:npcKey,kind:'move',label:'Azione',targets:['p:70'],
+  move:{name:'Azione',type:'normal',category:'physical'},
+  roll:{mode:'successes',pool:0,difficulty:1,successes:2}
+})).json();
+const hpOwnedBefore=monOf(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).hpCurrent;
+assert.equal((await call('1',`battle/${bid}`,'POST',{
+  action:'resolve',id:subOnOwned.pendingId,decision:'hit',successes:2,defense:1,category:'physical',
+  applyCondition:true,condition:'unknown-condition'
+})).status,400);
+assert.equal(monOf(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).hpCurrent,hpOwnedBefore);
+const resOwned=await (await call('1',`battle/${bid}`,'POST',{
+  action:'resolve',id:subOnOwned.pendingId,decision:'hit',successes:2,defense:1,category:'physical',applyCondition:true,condition:'confusion'
+})).json();
+assert.equal(resOwned.applied['p:70'].delta,-1);
+assert.equal(monOf(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).hpCurrent,hpOwnedBefore-1);
+const ownedInBattle=(await (await call('1',`battle/${bid}`)).json()).battle.state.participants.find(p=>p.key==='p:70');
+assert.equal(ownedInBattle.conditions.some(c=>c.id==='confusion'),true);
+
+// Avanzamento turni, scadenza meteo, pause, resume, end e delete
+const bBeforeNext=(await (await call('1',`battle/${bid}`)).json()).battle;
+assert.equal(bBeforeNext.state.round,1);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'next'})).status,200);
+const bRound2=(await (await call('1',`battle/${bid}`)).json()).battle;
+assert.equal(bRound2.state.round,2);
+assert.equal(bRound2.state.effects.find(e=>e.key==='sun')?.rounds,1);
+
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'pause'})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'resume'})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'end',outcome:'Vittoria PG'})).status,200);
+assert.equal(sql.prepare("SELECT count(*) c FROM scene_battle_subjects WHERE campaign='master' AND battle=?").get(bid).c,0);
+assert.equal((await (await call('2','camera/current')).json()).image?.assetId,camAsset);
+assert.equal((await call('1',`battle/${bid}`,'DELETE')).status,200);
+assert.equal((await call('1',`battle/${bid}`)).status,404);
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(trainer2State));
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);

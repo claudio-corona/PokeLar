@@ -124,3 +124,13 @@ Sinergie comprende DEX+MED, DEX+RADAR, CAMERA+TRACE e REPAIR+SCAN, dashboard, ri
 **CAMERA · Ricevute pregresse** · Il gruppo incrementale `cameraReceipts` importa le ricevute solo per documenti ARCHIVE inclusi nello snapshot e allenatori attivi nell’archivio. L’adattatore verifica il collegamento al documento e confronta i byte con l’hash della cattura originale prima di esportare la chiave R2. Una ricevuta incoerente ferma l’esportazione per la riconciliazione. Le richieste ripetute dopo il passaggio mantengono l’identificativo del documento originale. Richiesto uno snapshot completo di file. Nessuna nuova migrazione D1. Verifica PHP/MariaDB ancora da eseguire su staging.
 
 **Verifica degli adattatori offline** · Individuato PHP 8.4 nel runtime privato del workspace e verificata la sintassi di tutti i file `cloudflare/*.php`. Corretti il timestamp delle catture CAMERA, derivato dal documento ARCHIVE, e l’ambito campagna delle operazioni e dei replay Sinergie, derivato dall’allenatore nello schema MariaDB esistente. Resta da eseguire l’esportazione completa contro una copia MariaDB e verificare il caricamento D1/R2.
+
+## AI Studio · Integrazione del nucleo Combattimenti
+
+Integrata la patch Modulo 7A/7B mantenendo il Crafting successivo. La migrazione combattimenti è rinumerata `0063_battle_core.sql`, perché `0062` appartiene alle ricevute Crafting. Il router Hono espone incontri, partecipanti, turni, prove e risoluzione di base, con aggiornamenti dei riferimenti Audio e Luoghi.
+
+Corrette due criticità della patch. Le variazioni PS e Volontà vengono preparate in memoria e salvate nello stesso batch atomico dell’incontro, con revisione delle schede e appartenenza dell’account ricontrollate alla scrittura. Le ricevute sono vincolate all’account e al contenuto della richiesta. La proiezione degli eventi giocatore filtra i soggetti nascosti e omette i dettagli numerici riservati. Compilazione TypeScript e controllo Worker/SQLite passati, compresi i controlli forniti con la patch e le regressioni su ricevute e fallimenti prima del commit D1.
+
+Restano da migrare cattura e DEX in battaglia, Mega e forme, oggetti, strumenti tenuti, switcher, hook avanzati di mosse e abilità, regole opzionali complete e incontri MariaDB pregressi. Il nucleo integrato richiede collaudo funzionale prima di considerare completata la migrazione Combattimenti.
+
+La prova locale di esportazione MariaDB è stata interrotta per spazio insufficiente sul filesystem. Il file temporaneo creato per la prova è stato rimosso. I controlli sintattici PHP restano superati; l’esportazione end-to-end richiede spazio disponibile o lo staging.

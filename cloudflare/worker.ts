@@ -1,4 +1,5 @@
 import {activitiesRouter} from './activities-router.ts';
+import {battleRouter} from './battle-router.ts';
 import {cameraRouter} from './camera-router.ts';
 import {synergyRouter} from './synergy-router.ts';
 import {masterMapAsset} from './locations.ts';
@@ -148,6 +149,7 @@ api.route('/',entitiesRouter);
 api.route('/',dexRouter);
 api.route('/',cameraRouter);
 api.route('/',synergyRouter);
+api.route('/',battleRouter);
 api.all('*',c=>existingRoutes(c.env,c.req.raw,c.req.path,c.executionCtx,c.get('member'),c.get('session')));
 
 export default {
