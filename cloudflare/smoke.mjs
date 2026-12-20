@@ -1242,6 +1242,17 @@ assert.equal((await previewCraft({...craftCommand,positionRevision:0})).status,4
 assert.equal((await previewCraft({...craftCommand,groups:{0:{'materiale-prova-ricetta':1}}})).status,400);
 assert.equal((await previewCraft({...craftCommand,recipeId:hiddenRecipe.recipe_id})).status,404);
 assert.equal((await (await call('3','activities/day')).json()).budget.revision,craftContext.day.budget.revision);
+const craftResolveBody={kind:'crafting',command:craftCommand,token:craftPreview.token,requestKey:'crafting-resolve-smoke'};
+const craftReceipt=await (await call('3','activities/cf/resolve','POST',craftResolveBody)).json();
+assert.equal(craftReceipt.kind,'crafting',JSON.stringify(craftReceipt));
+assert.equal(craftReceipt.costUT,2);
+const craftingHistoryResponse=await (await call('3','activities/history')).json();
+assert.equal(craftingHistoryResponse.rows?.[0]?.kind,'crafting',JSON.stringify(craftingHistoryResponse));
+assert.deepEqual(await (await call('3','activities/cf/resolve','POST',craftResolveBody)).json(),craftReceipt);
+assert.deepEqual(await (await call('3','activities/cf/receipt/'+craftResolveBody.requestKey)).json(),craftReceipt);
+assert.equal((await call('2','activities/cf/receipt/'+craftResolveBody.requestKey)).status,404);
+assert.equal(Number((await (await call('3','activities/day')).json()).budget.revision),Number(craftContext.day.budget.revision)+1);
+
 
 assert.equal((await call('1','admin/activities/cf/recipes','PUT',{...customInput,
   formula:{...recipeFormula,loss:{mode:'specified',items:[{slug:'materiale-prova-ricetta',quantity:2}]}}})).status,400);

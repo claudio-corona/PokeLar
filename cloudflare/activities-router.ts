@@ -1,3 +1,4 @@
+import {craftingReceipt,resolveCrafting} from './crafting-resolve.ts';
 import {prepareCrafting} from './crafting-preview.ts';
 import {saveCraftingRecipe,saveCraftingStation} from './crafting-editor.ts';
 import {masterCraftingRecipes,playerCraftingCatalogue} from './crafting-catalogue.ts';
@@ -39,7 +40,14 @@ activitiesRouter.post('/admin/activities/cf/decide-review',async c=>ok(await dec
 for(const cooperative of [false,true]){
   activitiesRouter.post('/activities/cf/'+(cooperative?'execute-invite':'resolve'),async c=>{
     const member=c.get('member');
-    return ok(await resolveForaging(c.env.DB,member,c.get('session').account,await c.req.json().catch(()=>null),helper=>{
+    const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+    if(!cooperative&&body?.kind==='crafting')return ok(await resolveCrafting(
+      c.env.DB,member,c.get('session').account,body,()=>{
+        c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
+          method:'POST',body:JSON.stringify([member.campaignId,member.trainerId])
+        }).then(()=>{}));
+      }));
+    return ok(await resolveForaging(c.env.DB,member,c.get('session').account,body,helper=>{
       const tags=[member.campaignId,member.trainerId,...(helper?[helper]:[])];
       c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
         method:'POST',body:JSON.stringify(tags)
@@ -61,8 +69,11 @@ for(const master of [false,true]){
   activitiesRouter.get(path+'/:before',async c=>ok(await foragingInviteHistory(
     c.env.DB,c.get('member'),c.get('session').account.id,master,c.req.param('before'))));
 }
-activitiesRouter.get('/activities/cf/receipt/:key',async c=>ok(await foragingReceipt(
-  c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('key'))));
+activitiesRouter.get('/activities/cf/receipt/:key',async c=>{
+  const args=[c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('key')] as const;
+  const receipt=await craftingReceipt(...args);
+  return ok(receipt??await foragingReceipt(...args));
+});
 activitiesRouter.get('/admin/activities/cf/recipes',async c=>ok(await masterCraftingRecipes(c.env.DB,c.get('member'))));
 activitiesRouter.put('/admin/activities/cf/recipes',async c=>ok(await saveCraftingRecipe(c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
 activitiesRouter.put('/admin/activities/cf/station',async c=>ok(await saveCraftingStation(c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
@@ -138,7 +149,7 @@ activitiesRouter.get('/activities/cf',async c=>{
   const equipped=JSON.parse(state.equipped_modules??'[]') as Module[];
   const modules=state.powered&&!state.suspended?['SCAN','REPAIR','MED'].filter(id=>equippedModuleLevel(equipped,id)):[];
   const crafting=current&&!state.suspended?await playerCraftingCatalogue(db,member,current.locationId):null;
-  return ok({ready:true,readOnly:true,foragingDigital:true,craftingPreview:true,willCurrent:state.will_current??0,
+  return ok({ready:true,readOnly:true,foragingDigital:true,craftingDigital:true,willCurrent:state.will_current??0,
     day,current,foragingLocations,suspended:!!state.suspended,
     resources:foragingLocations.find(location=>location.locationId===current?.locationId)??null,
     recipes:crafting?.recipes??[],stations:crafting?.stations??[],portable:crafting?.portable??[],
