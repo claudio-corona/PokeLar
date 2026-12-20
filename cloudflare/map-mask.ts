@@ -132,9 +132,11 @@ export async function redactMapPng(source:ArrayBuffer,width:number,height:number
   if(!header||header.length!==13||!compressed.length)throw Error('Incomplete map PNG');
   const dimensions=new DataView(header.buffer,header.byteOffset,header.byteLength);
   if(dimensions.getUint32(0)!==width||dimensions.getUint32(4)!==height||
-    header[8]!==8||header[9]!==2||header[10]!==0||header[11]!==0||header[12]!==0)
+    header[8]!==8||(header[9]!==2&&header[9]!==6)||header[10]!==0||header[11]!==0||header[12]!==0)
     throw Error('Unexpected map PNG format');
-  const stride=width*3+1;
+  const channels=header[9]===6?4:3;
+  const stride=width*channels+1;
+  const outputStride=width*3+1;
   const read=new Blob(compressed).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
   const raw=new Uint8Array(stride*height);
   let offset=0;
@@ -147,21 +149,30 @@ export async function redactMapPng(source:ArrayBuffer,width:number,height:number
   if(offset!==raw.length)throw Error('Invalid PNG data size');
 
   const polygons=scaleAreas(areas,width,height);
-  const output=new Uint8Array(raw.length);
+  const output=new Uint8Array(outputStride*height);
   for(let row=0;row<height;row++){
     const start=row*stride,filter=raw[start];
     for(let i=1;i<stride;i++){
-      const index=start+i,left=i>3?raw[index-3]:0,up=row?raw[index-stride]:0;
-      const diagonal=row&&i>3?raw[index-stride-3]:0;
+      const index=start+i,left=i>channels?raw[index-channels]:0,up=row?raw[index-stride]:0;
+      const diagonal=row&&i>channels?raw[index-stride-channels]:0;
       raw[index]+=predictor(filter,left,up,diagonal);
-      output[index]=[16,24,32][(i-1)%3];
+
     }
+    const offset=row*outputStride+1;
+    for(let i=offset;i<offset+width*3;i+=3){output[i]=16;output[i+1]=24;output[i+2]=32;}
     for(const [lo,hi] of allowedRow(row,width,full,polygons)){
-      const from=start+1+lo*3,to=start+1+(hi+1)*3;
-      output.set(raw.subarray(from,to),from);
+      if(channels===3){output.set(raw.subarray(start+1+lo*3,start+1+(hi+1)*3),offset+lo*3);continue;}
+      for(let pixel=lo;pixel<=hi;pixel++){
+        const source=start+1+pixel*channels,target=offset+pixel*3;
+        const alpha=channels===4?raw[source+3]/255:1;
+        for(let channel=0;channel<3;channel++)
+          output[target+channel]=Math.round(raw[source+channel]*alpha+output[target+channel]*(1-alpha));
+      }
     }
   }
   const stream=new Blob([output]).stream().pipeThrough(new CompressionStream('deflate'));
   const idat=new Uint8Array(await new Response(stream).arrayBuffer());
-  return concat([Uint8Array.from(signature),chunk('IHDR',header),chunk('IDAT',idat),chunk('IEND',new Uint8Array())]);
+  const rgbHeader=header.slice();
+  rgbHeader[9]=2;
+  return concat([Uint8Array.from(signature),chunk('IHDR',rgbHeader),chunk('IDAT',idat),chunk('IEND',new Uint8Array())]);
 }

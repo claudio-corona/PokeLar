@@ -7,7 +7,7 @@ import {room,sceneChanged} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
 import {Hono} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
-import {broadcastProjection,locationDirectory,masterScene,physicalPortrait,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
+import {broadcastProjection,locationCover,locationDirectory,masterScene,physicalPortrait,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
 
 export const locationsRouter=new Hono<ApiEnv>();
 for(const path of ['/locations/published','/admin/locations']){
@@ -95,4 +95,11 @@ locationsRouter.get('/media/portrait/:id',async(c,next)=>{
   const raw=c.req.param('id');
   if(!/^[1-9]\d{0,14}$/.test(raw))return next();
   return personalPortrait(c.env,c.get('member'),Number(raw));
+});
+
+
+locationsRouter.get('/media/cover/:location/:asset',async(c,next)=>{
+  const {location,asset}=c.req.param();
+  if(![location,asset].every(id=>/^[1-9]\d{0,14}$/.test(id)))return next();
+  return locationCover(c.env.DB,c.env.MEDIA,c.get('member'),Number(location),Number(asset));
 });

@@ -969,6 +969,27 @@ assert.ok(savedArea>0);
 assert.equal((await areaWrite({operation:'patch',id:savedArea,fields:{defaultVisible:true}})).status,200);
 assert.equal((await (await call('1','admin/location-live')).json()).areas.find(area=>area.id===savedArea).default_visible,1);
 assert.equal((await areaWrite({operation:'delete',id:savedArea})).status,200);
+const planForm=new FormData();
+planForm.append('file',new File([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPoUFrQAAAESwHL3aHhAAAAAABJRU5ErkJggg==','base64')],'plan.png',{type:'image/png'}));
+planForm.append('assetType','location_image');
+const uploadMap=await worker.fetch(new Request('https://example.test/api/admin/upload',{method:'POST',
+  headers:{Authorization:'Bearer '+'1'.repeat(64),'X-Pokelar-Campaign':'master',
+    'X-Pokelar-Context-Revision':'1:1:1','Content-Length':'1024'},body:planForm}),env,{waitUntil(){}});
+const planResult=await uploadMap.json();
+const planAsset=planResult.asset;
+assert.ok(planAsset?.id>0,JSON.stringify(planResult));
+const mapWrite=async body=>{
+  const revision=(await (await call('1',lootEditorPath)).json()).revision;
+  return call('1',lootEditorPath,'POST',{kind:'map',expectedRevision:revision,...body});
+};
+const savedMap=(await (await mapWrite({operation:'create',fields:{name:'Pianta nuova',locationId:1,assetId:planAsset.id,useAsCover:true}})).json()).id;
+assert.ok(savedMap>0);
+assert.equal((await call('1','media/asset/'+planAsset.id)).status,200);
+assert.equal((await call('2','media/asset/'+planAsset.id)).status,501);
+assert.equal((await call('2','media/cover/1/'+planAsset.id)).status,200);
+assert.equal((await call('2','media/cover/2/'+planAsset.id)).status,404);
+assert.equal((await mapWrite({operation:'delete',id:savedMap})).status,200);
+assert.equal((await call('2','media/cover/1/'+planAsset.id)).status,404);
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);
