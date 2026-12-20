@@ -201,7 +201,7 @@ async function deleteEntity(db:D1Database,actor:[string,string,string],entity:En
   return {id};
 }
 
-export async function masterEntities(db:D1Database,member:Member,account:string,req:Request,onInventoryChanged:(trainerId:string)=>void){
+export async function masterEntities(db:D1Database,member:Member,account:string,req:Request,onInventoryChanged:(trainerId:string)=>void,onSceneChanged:()=>void){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   const c=member.campaignId;
   const snapshot=await db.prepare('SELECT data FROM scene_master_state WHERE campaign=?').bind(c).first<{data:string}>();
@@ -229,7 +229,11 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
   if(req.method!=='POST')fail(405,'METHOD');
   const body=await req.json().catch(()=>null) as Record<string,unknown>|null;
   const actor:[string,string,string]=[c,account,member.revision];
-  if(body?.action==='model_create'||body?.action==='instance_create')return createEntity(db,c,actor,body);
+  if(body?.action==='model_create'||body?.action==='instance_create'){
+    const created=await createEntity(db,c,actor,body);
+    if(body.action==='instance_create'&&body.poiId!=null)onSceneChanged();
+    return created;
+  }
   if(body?.action!=='door_link'&&body?.action!=='instance_update'&&body?.action!=='remove_component'&&body?.action!=='model_update'&&
     body?.action!=='model_delete'&&body?.action!=='instance_delete'&&body?.action!=='instance_duplicate')
     fail(501,'ENTITY_ACTION_NOT_MIGRATED');
@@ -241,9 +245,16 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
   if(!stored)fail(404,'ENTITY_NOT_AVAILABLE');
   const entity=JSON.parse(stored.record) as Entity;
   if(Number(entity.revision)!==expectedRevision)conflict();
-  if(body.action==='instance_duplicate')return duplicateInstance(db,actor,entity,stored.record,body);
-  if(body.action==='model_delete'||body.action==='instance_delete')
-    return deleteEntity(db,actor,entity,stored.record,body,onInventoryChanged);
+  if(body.action==='instance_duplicate'){
+    const copy=await duplicateInstance(db,actor,entity,stored.record,body);
+    if(body.poiId!=null)onSceneChanged();
+    return copy;
+  }
+  if(body.action==='model_delete'||body.action==='instance_delete'){
+    const removed=await deleteEntity(db,actor,entity,stored.record,body,onInventoryChanged);
+    if(body.action==='instance_delete'&&entity.poi_id!=null)onSceneChanged();
+    return removed;
+  }
   const master=masterGuard;
 
   if(body.action==='remove_component'){
@@ -343,5 +354,6 @@ export async function masterEntities(db:D1Database,member:Member,account:string,
     WHERE campaign=? AND link_id=? AND status='pending' AND changes()=1`).bind(c,changedLink));
   const results=await db.batch(writes);
   if(!results[changedLink===null?0:1].meta.changes)conflict();
+  if(body.action==='instance_update'||body.action==='door_link')onSceneChanged();
   return {id};
 }

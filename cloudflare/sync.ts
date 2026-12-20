@@ -29,6 +29,10 @@ export class CampaignRoom {
   webSocketError(ws:WebSocket){ws.close(1011);}
 }
 export const room=(env:Env,id:string)=>env.ROOMS.get(env.ROOMS.idFromName(id));
+export function sceneChanged(env:Env,ctx:ExecutionContext,campaign:string){
+  return ()=>ctx.waitUntil(room(env,campaign).fetch('https://room/scene',{method:'POST',body:'[]'}).then(()=>{}));
+}
+
 export async function ticket(env:Env,m:Member,token:string) {
   const value=secret();
   await env.DB.batch([

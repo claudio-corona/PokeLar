@@ -152,7 +152,7 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
   fail(409,'ENTITY_OPERATION_NOT_STARTED','Tentativo già aperto, esaurito o condizioni cambiate.');
 }
 
-async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventoryChanged:(trainerId:string)=>void){
+async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventoryChanged:(trainerId:string)=>void,onSceneChanged:()=>void){
   const {id,decision}=b,effects=b.effects??[],outcome=b.outcome??'success',consume=b.consume??false,install=b.install??false;
   if(b.action!=='resolve'||!validId(id)||(decision!=='approve'&&decision!=='reject'&&decision!=='cancel')||
     !Array.isArray(effects)||effects.length>30||typeof consume!=='boolean'||typeof install!=='boolean'||consume&&install||
@@ -268,6 +268,7 @@ async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventory
     .bind(c,account,'entity.operation.'+decision+'/'+id));
   const [changed]=await db.batch(statements);
   if(row.inventory_id!==null&&changed.meta.changes)onInventoryChanged(String(row.trainer_id));
+  if(updates.length&&changed.meta.changes)onSceneChanged();
   const updated=await read();
   if(!updated||updated.status==='pending')unavailable();
   return closed(updated!);
@@ -375,7 +376,7 @@ async function playPuzzle(db:D1Database,m:Member,account:string,b:Input){
   return {challenge:nextResult===null?challenge():null,evaluation};
 }
 
-export async function entityOperations(db:D1Database,m:Member,account:string,req:Request,master:boolean,onInventoryChanged:(trainerId:string)=>void){
+export async function entityOperations(db:D1Database,m:Member,account:string,req:Request,master:boolean,onInventoryChanged:(trainerId:string)=>void,onSceneChanged:()=>void){
   if(master!== (m.role==='master'))fail(403,'ACTION_DENIED');
   if(req.method==='GET'){
     const c=m.campaignId;
@@ -396,5 +397,5 @@ export async function entityOperations(db:D1Database,m:Member,account:string,req
   if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'INVALID_ENTITY_OPERATION');
   if(['puzzle_poll','puzzle_memory','puzzle_submit','puzzle_direct'].includes(String(b.action)))
     return playPuzzle(db,m,account,b);
-  return master?resolve(db,m,account,b,onInventoryChanged):start(db,m,account,b,onInventoryChanged);
+  return master?resolve(db,m,account,b,onInventoryChanged,onSceneChanged):start(db,m,account,b,onInventoryChanged);
 }

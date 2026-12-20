@@ -7,7 +7,7 @@ import {masterEntities} from './entities.ts';
 import {masterTerminal} from './terminals.ts';
 import {playerTerminal} from './terminal-player.ts';
 import {entityOperations} from './entity-operations.ts';
-import {room} from './sync.ts';
+import {room,sceneChanged} from './sync.ts';
 
 export const entitiesRouter=new Hono<ApiEnv>();
 function inventoryChanged(c:Context<ApiEnv>,campaignId:string){
@@ -18,14 +18,15 @@ function inventoryChanged(c:Context<ApiEnv>,campaignId:string){
 
 entitiesRouter.all('/admin/entities',async c=>{
   const member=c.get('member');
-  return ok(await masterEntities(c.env.DB,member,c.get('session').account.id,c.req.raw,inventoryChanged(c,member.campaignId)));
+  return ok(await masterEntities(c.env.DB,member,c.get('session').account.id,c.req.raw,inventoryChanged(c,member.campaignId),
+    sceneChanged(c.env,c.executionCtx,member.campaignId)));
 });
 
 for(const path of ['/entities/operations','/admin/entities/operations']){
   entitiesRouter.all(path,async c=>{
     const member=c.get('member');
     return ok(await entityOperations(c.env.DB,member,c.get('session').account.id,c.req.raw,
-      path.startsWith('/admin/'),inventoryChanged(c,member.campaignId)));
+      path.startsWith('/admin/'),inventoryChanged(c,member.campaignId),sceneChanged(c.env,c.executionCtx,member.campaignId)));
   });
 }
 

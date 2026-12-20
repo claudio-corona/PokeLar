@@ -694,7 +694,7 @@ async function approveCollection(db:D1Database,master:Member,viewer:Member,accou
   return !!changed.meta.changes;
 }
 
-export async function playerMove(db:D1Database,member:Member,account:string,request:Request){
+export async function playerMove(db:D1Database,member:Member,account:string,request:Request,onSceneChanged:()=>void){
   if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
   if(request.method!=='POST')fail(405,'METHOD');
   const body=await request.json().catch(()=>null) as {type?:string;requestKey?:string;expectedPositionRevision?:number;
@@ -752,14 +752,16 @@ export async function playerMove(db:D1Database,member:Member,account:string,requ
     .bind(...scope,fingerprint,free?'applied':'pending',member.revision,dest.location,dest.mapId,dest.x,dest.y,map.revision,plan.linkId,
       plan.pokemon?.id??null,plan.pokemon?.command??null,plan.pokemon?.revision??null,...guard.parameters,
       member.campaignId,account,member.trainerId,member.revision,...accessBindings(member,plan.level));
-  if(free)await db.batch(movementStatements(db,member,plan,insert));
-  else await insert.run();
+  if(free){
+    const [,scene]=await db.batch(movementStatements(db,member,plan,insert));
+    if(scene.meta.changes)onSceneChanged();
+  }else await insert.run();
   const receipt=await existing();
   if(receipt)return receipt;
   fail(409,'MOVEMENT_UNAVAILABLE','Spostamento non disponibile. Aggiorna la scena.');
 }
 
-export async function resolveMove(db:D1Database,member:Member,id:number,request:Request,account:string,onInventoryChanged:(trainerId:string)=>void){
+export async function resolveMove(db:D1Database,member:Member,id:number,request:Request,account:string,onInventoryChanged:(trainerId:string)=>void,onSceneChanged:()=>void){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   if(request.method!=='PATCH')fail(405,'METHOD');
   const body=await request.json().catch(()=>null) as {decision?:string}|null;
@@ -811,7 +813,8 @@ export async function resolveMove(db:D1Database,member:Member,id:number,request:
   const update=db.prepare(`UPDATE scene_move_receipts SET status='applied' WHERE campaign=? AND id=? AND status='pending'
     AND ${guard.sql} AND ${activeTrainer} AND ${accessGuard}`)
     .bind(c,id,...guard.parameters,...identity,...accessBindings(viewer,plan.level));
-  await db.batch(movementStatements(db,viewer,plan,update));
+  const [,scene]=await db.batch(movementStatements(db,viewer,plan,update));
+  if(scene.meta.changes)onSceneChanged();
   const result=await read();
   if(result?.status==='pending')fail(409,'REQUEST_CONFLICT','La scena è cambiata. Aggiorna la regia.');
   return {status:result!.status,requestId:id};

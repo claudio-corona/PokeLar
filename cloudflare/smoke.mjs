@@ -233,9 +233,12 @@ sql.prepare("UPDATE scene_master_state SET data=? WHERE campaign='master'")
     visibility:[{position_id:2,viewer_trainer_id:2,identity_masked:1}]}));
 assert.equal((await (await call('2','locations/me')).json()).movementMode,'free');
 const move={type:'move',requestKey:crypto.randomUUID(),expectedPositionRevision:1,target:{mapId:1,x:0.25,y:0.75}};
+const sceneSignals=()=>events.filter(([id,targets])=>id==='master'&&targets.length===0).length;
+const beforeMove=sceneSignals();
 const result=await (await call('2','locations/actions','POST',move)).json();
 assert.equal(result.status,'applied');
 assert.equal((await (await call('2','locations/actions','POST',move)).json()).requestId,result.requestId);
+assert.equal(sceneSignals(),beforeMove+1);
 const moved=await (await call('2','locations/me')).json();
 assert.deepEqual(moved.presences,[{publicKey:follower.public_key,x:0.25,y:0.75,visibility:'unknown',
   anonymousKind:'pokemon',label:'Pokémon sconosciuto'}]);
@@ -252,7 +255,9 @@ const regia=await (await call('1','admin/location-live')).json();
 assert.equal(regia.requests[0].id,pending.requestId);
 const approvalPath='admin/location-live/requests/'+pending.requestId;
 assert.equal((await call('2',approvalPath,'PATCH',{decision:'approve'})).status,403);
+const beforeApproval=sceneSignals();
 assert.equal((await (await call('1',approvalPath,'PATCH',{decision:'approve'})).json()).status,'applied');
+assert.equal(sceneSignals(),beforeApproval+1);
 const approved=await (await call('2','locations/me')).json();
 assert.equal(approved.current.positionRevision,3);
 assert.equal(approved.requests[0].status,'applied');
@@ -306,8 +311,10 @@ const doorRequest=await (await call('2','locations/actions','POST',
   {type:'transfer',linkId:2,requestKey:crypto.randomUUID(),expectedPositionRevision:4})).json();
 assert.equal(doorRequest.status,'pending');
 const closeDoor={action:'instance_update',id:20,expectedRevision:0,state:{opening:'closed'}};
+const beforeDoor=sceneSignals();
 assert.equal((await call('1','admin/entities','POST',closeDoor)).status,200);
 assert.equal((await call('1','admin/entities','POST',closeDoor)).status,409);
+assert.equal(sceneSignals(),beforeDoor+1);
 assert.equal((await (await call('1','admin/location-live/requests/'+doorRequest.requestId,'PATCH',{decision:'approve'})).json()).status,'cancelled');
 const detach={action:'door_link',id:20,expectedRevision:1,linkId:2,attach:false};
 assert.equal((await call('1','admin/entities','POST',detach)).status,200);

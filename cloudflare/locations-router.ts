@@ -1,5 +1,5 @@
 import {broadcastStatus,masterBroadcast} from './silph-live.ts';
-import {room} from './sync.ts';
+import {room,sceneChanged} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
 import {Hono} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
@@ -12,8 +12,11 @@ for(const path of ['/locations/published','/admin/locations']){
 locationsRouter.all('/admin/location-editor',async c=>
   ok(await lootEditor(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
 locationsRouter.all('/locations/me',async c=>ok(await playerLocation(c.env.DB,c.get('member'),c.req.raw)));
-locationsRouter.all('/locations/actions',async c=>
-  ok(await playerMove(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
+locationsRouter.all('/locations/actions',async c=>{
+  const member=c.get('member');
+  return ok(await playerMove(c.env.DB,member,c.get('session').account.id,c.req.raw,
+    sceneChanged(c.env,c.executionCtx,member.campaignId)));
+});
 locationsRouter.all('/admin/location-live',async c=>{
   const {DB}=c.env,member=c.get('member'),req=c.req.raw;
   return ok(await (req.method==='POST'?setMovementMode(DB,member,req):masterScene(DB,member,req)));
@@ -26,7 +29,7 @@ locationsRouter.all('/admin/location-live/requests/:id',async(c,next)=>{
     c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
       method:'POST',body:JSON.stringify(['master',trainer])
     }).then(()=>{}));
-  }));
+  },sceneChanged(c.env,c.executionCtx,member.campaignId)));
 });
 for(const route of ['/locations/me/image/:version','/locations/map-history','/locations/map-history/:id',
   '/locations/map-history/:id/image/:version']){
@@ -40,11 +43,8 @@ for(const route of ['/locations/me/image/:version','/locations/map-history','/lo
 
 locationsRouter.all('/admin/location-live/broadcast',async c=>{
   const member=c.get('member');
-  return ok(await masterBroadcast(c.env.DB,member,c.get('session').account.id,c.req.raw,()=>{
-    c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/scene',{
-      method:'POST',body:'[]'
-    }).then(()=>{}));
-  }));
+  return ok(await masterBroadcast(c.env.DB,member,c.get('session').account.id,c.req.raw,
+    sceneChanged(c.env,c.executionCtx,member.campaignId)));
 });
 locationsRouter.get('/locations/silph-live/status',async c=>ok(await broadcastStatus(c.env.DB,c.get('member').campaignId)));
 locationsRouter.get('/locations/silph-live',async c=>ok(await broadcastProjection(c.env.DB,c.env.MEDIA,c.get('member'))));
