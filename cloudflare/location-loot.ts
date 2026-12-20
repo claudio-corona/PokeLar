@@ -1,3 +1,4 @@
+import {saveLocationLink} from './location-link-editor.ts';
 import {savePoi} from './location-poi-editor.ts';
 import {saveDirectoryLocation} from './location-directory-editor.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
@@ -55,6 +56,7 @@ export async function lootEditor(db:D1Database,member:Member,account:string,req:
   if(body.expectedRevision!==revision)fail(409,'STALE_EDITOR');
   if(body.kind==='location')return saveDirectoryLocation(db,member,account,body,scene,revision);
   if(body.kind==='poi')return savePoi(db,member,account,body,scene);
+  if(body.kind==='link')return saveLocationLink(db,member,account,body,scene);
   if(body.kind!=='loot')fail(501,'LOCATION_WRITE_UNAVAILABLE');
   const {operation,fields}=body;
   const id=body.id??null;

@@ -69,9 +69,11 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 **Scoperta e storico MAP** · Gli spostamenti fisici dei PG registrano i luoghi pubblicati e le aree attraversate quando la scoperta è consentita. Un accesso verso una destinazione sconosciuta richiede l’approvazione Master. L’autorizzazione del luogo viene scritta insieme alla posizione e le regole di oscuramento individuali e globali continuano a valere. Al cambio di planimetria, MAP registra la mappa precedente se era consultabile. La riapertura dallo storico ricontrolla i permessi correnti. Questa logica si applica ai passaggi dei PG e agli spostamenti confermati in Regia. Sola osservazione e SILPH LIVE non registrano visite. Non serve una nuova migrazione D1.
 
-**Archivio Luoghi · Schede luogo** · L’editor Master può creare luoghi e modificare testi, pubblicazione, riservatezza e ambienti naturali su D1. I nuovi luoghi possono avere un genitore esistente. L’editor consente di cambiare il genitore di un luogo e impedisce cicli o associazioni mappa incompatibili. L’eliminazione è disponibile per luoghi privi di riferimenti. Restano aperte copertine e scrittura di mappe, aree e accessi dall’Archivio. Non serve una nuova migrazione D1.
+**Archivio Luoghi · Schede luogo** · L’editor Master può creare luoghi e modificare testi, pubblicazione, riservatezza e ambienti naturali su D1. I nuovi luoghi possono avere un genitore esistente. L’editor consente di cambiare il genitore di un luogo e impedisce cicli o associazioni mappa incompatibili. L’eliminazione è disponibile per luoghi privi di riferimenti. Restano aperte copertine e scrittura di mappe e aree dall’Archivio. Non serve una nuova migrazione D1.
 
 **Archivio Luoghi · POI** · L’editor crea e modifica i punti di interesse e verifica luogo, planimetria e coordinate. Per trasferire in un altro luogo un POI con entità, varchi oppure bottino occorre prima scollegare i riferimenti. Eliminando il POI, il Worker conserva l’entità come bozza e gli oggetti nel loro luogo, blocca gli accessi collegati e annulla le richieste interessate. Non serve una nuova migrazione D1.
+
+**Archivio Luoghi · Accessi** · L’editor crea e modifica i varchi e i relativi estremi, direzione, livello ACCESS e approvazione Master. Una porta collegata continua a controllare il varco e va scollegata prima di riposizionarlo. Le modifiche annullano le richieste aperte. I varchi privi di ricevute possono essere eliminati. Non serve una nuova migrazione D1.
 
 ## Verifiche e staging
 
