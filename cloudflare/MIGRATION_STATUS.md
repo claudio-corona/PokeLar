@@ -144,3 +144,13 @@ Liberati circa 2,3 GB eliminando directory temporanee di test già terminate e l
 Lo snapshot comprende finestre e budget Attività, due configurazioni Foraging, 147 riferimenti materiali, 15 candidati, una ricetta personalizzata e tre postazioni. Poiché le tabelle Sinergie dello snapshot erano vuote, sono stati aggiunti quattro record di prova alla sola copia temporanea per verificare impostazioni, operazioni, replay e risposte. La seconda esportazione ha validato 6.201 righe e 51 oggetti.
 
 Entrambe le prove usano `--defer-media`, come il workflow attuale. Restano da verificare i file locali delle immagini CAMERA e delle mappe con uno snapshot completo di upload, oltre al trasferimento remoto D1/R2. Il contenitore e i file della prova sono eliminati dopo la verifica.
+
+## AI Studio · Integrazione patch Modulo 7A–7E
+
+Integrata la seconda patch Combattimenti sopra le correzioni già pubblicate. La migrazione `0063` è conservata. La nuova tabella delle stabilizzazioni è in `0064_battle_stabilizations.sql`. Aggiunti calcoli di cattura e operazioni di cattura, azioni su strumenti, forme di base, condizioni, ferite e hook espliciti delle mosse definiti dalla patch.
+
+Le variazioni delle schede, le acquisizioni Pokémon, i consumi Borsa e le stabilizzazioni sono preparati per richiesta e salvati nel batch atomico dell’incontro. Le revisioni delle schede e i token delle borse sono ricontrollati prima del commit. Gli strumenti riservati o equipaggiati non possono essere consumati da questo percorso. Conservate le ricevute vincolate all’account e al comando, gli ID compatibili con gli incontri Audio importati e la cancellazione protetta.
+
+La scansione DEX in battaglia richiede il bersaglio autorizzato dalla risoluzione Master di una richiesta DEX. Hardware, revisione dell’incontro e appartenenza del giocatore vengono rivalidati al salvataggio del registro. La registrazione nel Pokédex rispetta l’opzione dell’incontro.
+
+Compilazione TypeScript e controllo Worker/SQLite passati con i nuovi scenari della patch, incluse cattura, condizioni, forme e hook di base. Questo blocco non equivale alla parità completa con il motore PHP. Restano da verificare e completare formule e autorizzazioni delle opzioni avanzate, tutte le abilità e gli strumenti canonici, trasformazioni e identità temporanee, automazioni complete, contratti del frontend e migrazione degli incontri pregressi. Il collaudo funzionale in staging resta necessario.

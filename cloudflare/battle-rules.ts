@@ -229,14 +229,119 @@ export function computeDamageWithWeather(opts:{
   const beforeDefense=Math.max(0,opts.rawSuccesses);
   const afterDef=Math.max(0,beforeDefense-Math.max(0,opts.defense));
   let weatherMod=0;
-  if(opts.weather==='sole-cocente'&&atk==='water')weatherMod=-1;
-  if(opts.weather==='pioggia'&&atk==='fire')weatherMod=-1;
+  if(opts.weather==='sole-cocente'){
+    if(atk==='fire')weatherMod=1;
+    if(atk==='water')weatherMod=-1;
+  }else if(opts.weather==='pioggia'){
+    if(atk==='water')weatherMod=1;
+    if(atk==='fire')weatherMod=-1;
+  }else if(opts.weather==='neve'&&atk==='ice'){
+    weatherMod=1;
+  }else if(opts.weather==='desertico'&&atk==='fire'){
+    weatherMod=2;
+  }else if(opts.weather==='temporale'&&atk==='water'){
+    weatherMod=2;
+  }else if(opts.weather==='vento-misterioso'&&atk==='flying'){
+    weatherMod=2;
+  }
+  let terrainMod=0;
+  if(opts.terrain==='terrain-electric'&&atk==='electric')terrainMod=1;
+  else if(opts.terrain==='terrain-grass'&&atk==='grass')terrainMod=1;
+  else if(opts.terrain==='terrain-psychic'&&atk==='psychic')terrainMod=1;
+  else if(opts.terrain==='terrain-fairy'&&atk==='dragon')return {damage:0,typeMod,beforeDefense:0,weatherMod:0,screenMod:0};
   let screenMod=0;
   if(opts.category==='physical'&&opts.hasReflect)screenMod=-1;
   if(opts.category==='special'&&opts.hasLightScreen)screenMod=-1;
   const typed=damageAfterType(afterDef,typeMod);
-  const damage=afterDef<=0?0:Math.max(0,typed+weatherMod+screenMod);
-  return {damage,typeMod,beforeDefense,weatherMod,screenMod};
+  const damage=afterDef<=0?0:Math.max(0,typed+weatherMod+terrainMod+screenMod);
+  return {damage,typeMod,beforeDefense,weatherMod:weatherMod+terrainMod,screenMod};
+}
+
+export function battlePainPenalty(hpCurrent:number,hpMax:number):number{
+  if(hpMax<=0)return 0;
+  return hpCurrent<=1?3:(2*hpCurrent<=hpMax?1:0);
+}
+
+export function statusSlug(raw:string):string{
+  return raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+}
+
+export function statusKeyFromLabel(label:string):string{
+  const s=statusSlug(label);
+  if(['avvelenato','avvelenata','avvelenamento','poisoned','poison'].includes(s))return 'poison';
+  if(['intossicato','intossicata','intossicazione','badly-poisoned','toxic','avvelenamento-grave','iperavvelenamento'].includes(s))return 'toxic';
+  if(['paralisi','paralizzato','paralizzata','paralysis'].includes(s))return 'paralysis';
+  if(['sonno','addormentato','addormentata','sleep'].includes(s))return 'sleep';
+  if(['congelato','congelata','congelamento','freeze','frozen'].includes(s))return 'freeze';
+  if(['bruciatura-di-1-grado','bruciatura-di-primo-grado','ustione','ustionato','ustionata','bruciatura','bruciato','bruciata','burn','scottatura-i','scottatura-di-primo-grado'].includes(s))return 'burn';
+  if(['bruciatura-di-2-grado','bruciatura-di-secondo-grado','second-degree-burn','majorburn','scottatura-ii','scottatura-di-secondo-grado'].includes(s))return 'majorBurn';
+  if(['bruciatura-di-3-grado','bruciatura-di-terzo-grado','third-degree-burn','severeburn','scottatura-iii','scottatura-di-terzo-grado'].includes(s))return 'severeBurn';
+  if(['confusione','confuso','confusa','confusion'].includes(s))return 'confusion';
+  if(['tentennamento','flinch'].includes(s))return 'flinch';
+  if(['innamoramento','infatuazione','attraction'].includes(s))return 'attraction';
+  if(['inibizione','disable'].includes(s))return 'disable';
+  return Object.hasOwn(BATTLE_CONDITIONS,label)?label:'';
+}
+
+export function escalateCondition(existing:string[],incoming:string):{final:string;remove:string[]}{
+  const families=[['burn','majorBurn','severeBurn'],['poison','toxic']];
+  for(const fam of families){
+    const inIdx=fam.indexOf(incoming);
+    if(inIdx===-1)continue;
+    let maxExisting=-1;
+    for(const e of existing){
+      const idx=fam.indexOf(e);
+      if(idx>maxExisting)maxExisting=idx;
+    }
+    if(maxExisting>=0){
+      const nextIdx=Math.max(inIdx,Math.min(fam.length-1,maxExisting+1));
+      return {final:fam[nextIdx],remove:fam.filter((_,i)=>i!==nextIdx)};
+    }
+  }
+  return {final:incoming,remove:[]};
+}
+
+export function captureSealPool(itemName:string):number|null{
+  const s=statusSlug(itemName);
+  if(s==='poke-ball'||s==='pokeball')return 4;
+  if(s==='mega-ball'||s==='megaball'||s==='great-ball')return 6;
+  if(s==='ultra-ball'||s==='ultraball')return 8;
+  return null;
+}
+
+const RANK_ORDER=['starter','principiante','beginner','dilettante','amateur','esperto','ace','professionista','pro','maestro','master','campione','champion'];
+
+export function capturePreview(opts:{rank?:string;hpCurrent:number;hpMax:number;conditions:string[]}){
+  const rSlug=statusSlug(opts.rank??'');
+  const rIdx=RANK_ORDER.indexOf(rSlug);
+  const diffMap=[3,4,4,6,6,8,8,9,9,10,10,10,10];
+  const difficulty=rIdx>=0?diffMap[rIdx]:4;
+  const hp=Math.max(0,opts.hpCurrent);
+  const knockedOut=hp===0;
+  const healthBonus=knockedOut?0:(hp===1?2:(opts.hpMax>0&&2*hp<=opts.hpMax?1:0));
+  const uniqueConds=new Set(opts.conditions.map(c=>statusKeyFromLabel(c)||c).filter(Boolean));
+  const bonus=knockedOut?0:healthBonus+uniqueConds.size;
+  return {difficulty,bonus,knockedOut};
+}
+
+export function confusionPenaltyByRank(rank?:string):number{
+  const idx=RANK_ORDER.indexOf(statusSlug(rank??''));
+  return idx>=10?3:(idx>=5?2:1);
+}
+
+export function coverDefenseBonus(presetId?:string):{bonus:number;fullBlock:boolean}{
+  if(presetId==='cover-quarter')return {bonus:1,fullBlock:false};
+  if(presetId==='cover-half')return {bonus:2,fullBlock:false};
+  if(presetId==='cover-three-quarter')return {bonus:3,fullBlock:false};
+  if(presetId==='cover-full')return {bonus:0,fullBlock:true};
+  return {bonus:0,fullBlock:false};
+}
+
+export function roundEndHazardDamage(weather:string|null,types:string):number{
+  const list=types.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);
+  if(weather==='grandine'&&!list.includes('ice'))return 1;
+  if(weather==='tempesta-di-sabbia'&&!list.some(t=>t==='rock'||t==='ground'||t==='steel'))return 1;
+  return 0;
 }
 
 export type TurnParticipant={
