@@ -1,6 +1,7 @@
 import {readFileSync,readdirSync} from 'node:fs';
 export const groups={
   stock:['teaching_items','teaching_moves','rules','bags'],
+  balances:['trainer_balances'],
   equipment:['held_catalog','holders','reservations'],
   team:['team_settings','profiles'],
   power:['campaign_clock','batteries'],

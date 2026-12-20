@@ -5,9 +5,9 @@ import {appendInventory,bag,snapshot,type ComponentSnapshot} from './inventory.t
 import {interactionContext} from './locations.ts';
 import {MAX_QUANTITY} from '../src/components/entities/distribution/v03/ts/distribution.ts';
 
-type Stock={legacy_source:string|null;id:number;item_id:number;stock_qty:number|null;available:number;delivery:string;revision:number};
-type Input={stationId:number;requestKey:string;quantity:number;expectedUnitPrice:0}&
-  ({operation:'withdraw';rowId:number;delivery:'bag'}|{operation:'deposit';inventoryId:number});
+type Stock={legacy_source:string|null;id:number;item_id:number;stock_qty:number|null;available:number;delivery:string;revision:number;buy_price:number|null;sell_price:number|null};
+type Input={stationId:number;requestKey:string;quantity:number;expectedUnitPrice:number}&
+  ({operation:'withdraw'|'purchase';rowId:number;delivery:'bag'}|{operation:'deposit'|'sell';inventoryId:number});
 type Receipt={id:number;trainer_id:number;requester:string;context_revision:string;status:string;roll_fingerprint:string;
   config_json:string;position_revision:number;entity_revision:number;location:number;request_key:string};
 type CatalogData=Partial<ComponentSnapshot>&{maxUses?:number|null};
@@ -40,7 +40,7 @@ async function stationContext(db:D1Database,m:Member,id:number){
   const args=[c,id,station.record,c,id,station.revision,c,t,context.location,context.revision,context.snapshot];
   if(!await db.prepare(`SELECT 1 WHERE ${guard}`).bind(...args).first())denied();
   const configured=JSON.parse(station.operations_json);
-  const operations={withdraw:configured.withdraw,deposit:configured.deposit,purchase:'disabled',sell:'disabled'};
+  const operations={withdraw:configured.withdraw,deposit:configured.deposit,purchase:configured.purchase,sell:configured.sell};
   return {entity,context,station,guard,args,operations};
 }
 
@@ -64,13 +64,13 @@ async function ownedStock(db:D1Database,m:Member,current:Awaited<ReturnType<type
 async function selection(db:D1Database,m:Member,input:Input,access:Awaited<ReturnType<typeof stationContext>>){
   const c=m.campaignId,t=m.trainerId!;
   const current=await bag(db,c,t);
-  const withdrawn=input.operation==='withdraw';
-  const owned=input.operation==='deposit'?(await ownedStock(db,m,current)).find(item=>item.dbId===input.inventoryId):null;
+  const withdrawn='rowId' in input;
+  const owned='inventoryId' in input?(await ownedStock(db,m,current)).find(item=>item.dbId===input.inventoryId):null;
   if(!withdrawn&&(!owned||owned.quantity<input.quantity))denied();
   const row=await db.prepare(`SELECT * FROM scene_distribution_stock WHERE campaign=? AND entity_id=?
-    AND ${withdrawn?'id':'item_id'}=?`).bind(c,input.stationId,input.operation==='withdraw'?input.rowId:owned!.itemId).first<Stock>();
+    AND ${withdrawn?'id':'item_id'}=?`).bind(c,input.stationId,'rowId' in input?input.rowId:owned!.itemId).first<Stock>();
   if(row&&(row.legacy_source!==null||!row.available||row.delivery==='consume'&&withdrawn)||
-    !row&&(withdrawn||!access.station.accept_unlisted))denied();
+    !row&&(input.operation!=='deposit'||!access.station.accept_unlisted))denied();
   const itemId=row?.item_id??owned!.itemId!;
   const model=await db.prepare('SELECT name,category,inventory FROM scene_loot_catalog WHERE item=?')
     .bind(itemId).first<{name:string;category:string|null;inventory:string|null}>();
@@ -78,6 +78,19 @@ async function selection(db:D1Database,m:Member,input:Input,access:Awaited<Retur
   const stock=row?row.stock_qty:0;
   const next=stock===null?null:stock+(withdrawn?-input.quantity:input.quantity);
   if(next!==null&&(next<0||next>MAX_QUANTITY))denied();
+  const unitPrice=input.operation==='purchase'?row?.buy_price:input.operation==='sell'?row?.sell_price:0;
+  if(unitPrice==null||unitPrice!==input.expectedUnitPrice)fail(409,'DISTRIBUTION_PRICE_CHANGED');
+  const totalPrice=unitPrice*input.quantity;
+  if(!Number.isSafeInteger(totalPrice))fail(400,'INVALID_DISTRIBUTION_PRICE');
+  let balance:{before:number;after:number}|null=null;
+  if(input.operation==='purchase'||input.operation==='sell'){
+    const before=await db.prepare('SELECT pokedollars FROM trainer_balances WHERE campaign=? AND trainer=?')
+      .bind(c,t).first<number>('pokedollars');
+    if(before===null)fail(409,'TRAINER_BALANCE_NOT_IMPORTED');
+    const after=before+(input.operation==='purchase'?-totalPrice:totalPrice);
+    if(!Number.isSafeInteger(after)||after<0)fail(409,input.operation==='purchase'?'INSUFFICIENT_FUNDS':'BALANCE_OVERFLOW');
+    balance={before,after};
+  }
   const binding=await hash(JSON.stringify([row?.id,row?.delivery,row?.available,model,owned]));
   const info=JSON.parse(model!.inventory??'{}') as CatalogData;
   if(withdrawn)appendInventory(current,{...info,itemId,name:model!.name,section:'BORSA',isStackable:info.isStackable??true,
@@ -94,9 +107,10 @@ async function selection(db:D1Database,m:Member,input:Input,access:Awaited<Retur
   const transferGuard=owned?`AND NOT EXISTS(SELECT 1 FROM team_settings WHERE campaign=? AND trainer=? AND device=?)
     AND NOT EXISTS(SELECT 1 FROM held_catalog WHERE campaign=? AND item=? AND metadata->>'$.kind'='megaStone')`:'';
   const args=[c,t,current.token,c,...(row?[row.id,row.revision]:[input.stationId,itemId]),
-    ...(owned?[c,t,owned.dbId,c,itemId]:[])];
-  const guard=`EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?) AND ${slotsGuard} ${transferGuard}`;
-  return {row,itemId,stock,next,binding,guard,args,bag:await snapshot(current)};
+    ...(owned?[c,t,owned.dbId,c,itemId]:[]),...(balance?[c,t,balance.before]:[])];
+  const guard=`EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?) AND ${slotsGuard} ${transferGuard}
+    ${balance?'AND EXISTS(SELECT 1 FROM trainer_balances WHERE campaign=? AND trainer=? AND pokedollars=?)':''}`;
+  return {row,itemId,stock,next,balance,unitPrice,totalPrice,binding,guard,args,bag:await snapshot(current)};
 }
 
 function applyTransaction(db:D1Database,m:Member,account:string,input:Input,plan:Awaited<ReturnType<typeof selection>>,receipt:D1PreparedStatement){
@@ -109,11 +123,13 @@ function applyTransaction(db:D1Database,m:Member,account:string,input:Input,plan
   return db.batch([receipt,stock,
     db.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND changes()=1')
       .bind(plan.bag.items,plan.bag.token,c,t),
+    ...(plan.balance?[db.prepare('UPDATE trainer_balances SET pokedollars=? WHERE campaign=? AND trainer=? AND changes()=1')
+      .bind(plan.balance.after,c,t)]:[]),
     db.prepare(`INSERT INTO scene_distribution_history(campaign,id,entity_id,actor_user_id,action,event,created_at)
       SELECT ?,coalesce((SELECT max(id) FROM scene_distribution_history WHERE campaign=?),0)+1,?,?,?,?,datetime('now')
       WHERE changes()=1`).bind(c,c,input.stationId,account,'distribution.'+input.operation,JSON.stringify({
       operation:input.operation,stationId:input.stationId,trainerId:Number(t),itemId:plan.itemId,
-      quantity:input.quantity,before:plan.stock,after:plan.next,unitPrice:0,totalPrice:0
+      quantity:input.quantity,before:plan.stock,after:plan.next,unitPrice:plan.unitPrice,totalPrice:plan.totalPrice,...(plan.balance?{moneyBefore:plan.balance.before,moneyAfter:plan.balance.after,moneyDelta:plan.balance.after-plan.balance.before}:{})
     }))]);
 }
 
@@ -140,17 +156,18 @@ export async function playerDistribution(db:D1Database,m:Member,account:string,r
       const owned=await ownedStock(db,m,await bag(db,c,t));
       return {owned:owned.map(item=>({inventoryId:item.dbId,itemId:item.itemId,name:item.name,intact:true,transferableQty:item.quantity}))};
     }
-    const rows=await db.prepare(`SELECT s.id,s.item_id itemId,s.stock_qty stock,s.delivery,i.name,i.category
+    const rows=await db.prepare(`SELECT s.id,s.item_id itemId,s.stock_qty stock,s.delivery,s.buy_price buyPrice,s.sell_price sellPrice,i.name,i.category
       FROM scene_distribution_stock s JOIN scene_loot_catalog i ON i.item=s.item_id WHERE s.campaign=? AND s.entity_id=?
-      AND s.available=1 AND s.legacy_source IS NULL ORDER BY s.id`).bind(c,stationId).all<{delivery:string}>();
-    return {stationId,operations:access.operations,items:rows.results.map(({delivery,...item})=>
-      ({...item,deliveries:delivery==='consume'?[]:['bag']}))};
+      AND s.available=1 AND s.legacy_source IS NULL ORDER BY s.id`).bind(c,stationId).all<{delivery:string;buyPrice:number|null;sellPrice:number|null}>();
+    return {stationId,operations:access.operations,items:rows.results.map(({delivery,buyPrice,sellPrice,...item})=>
+      ({...item,...(buyPrice===null?{}:{buyPrice}),...(sellPrice===null?{}:{sellPrice}),deliveries:delivery==='consume'?[]:['bag']}))};
   }
-  if(action!=='submit'||!keyValid(requestKey)||!entityId(quantity)||quantity>MAX_QUANTITY||expectedUnitPrice!==0)
+  if(action!=='submit'||!keyValid(requestKey)||!entityId(quantity)||quantity>MAX_QUANTITY||
+    typeof expectedUnitPrice!=='number'||!Number.isSafeInteger(expectedUnitPrice)||expectedUnitPrice<0)
     fail(400,'INVALID_DISTRIBUTION_REQUEST');
-  const base={stationId,requestKey,quantity,expectedUnitPrice:0 as const};
-  const input:Input=operation==='withdraw'&&entityId(body.rowId)&&body.delivery==='bag'?
-    {...base,operation,rowId:body.rowId,delivery:'bag'}:operation==='deposit'&&entityId(body.inventoryId)?
+  const base={stationId,requestKey,quantity,expectedUnitPrice};
+  const input:Input=(operation==='withdraw'||operation==='purchase')&&entityId(body.rowId)&&body.delivery==='bag'?
+    {...base,operation,rowId:body.rowId,delivery:'bag'}:(operation==='deposit'||operation==='sell')&&entityId(body.inventoryId)?
     {...base,operation,inventoryId:body.inventoryId}:fail(400,'INVALID_DISTRIBUTION_REQUEST');
   const fingerprint=await hash(JSON.stringify(input));
   const duplicate=(row:NonNullable<Awaited<ReturnType<typeof read>>>)=>{

@@ -737,6 +737,31 @@ assert.equal((await (await playerStation(deposit)).json()).status,'applied');
 assert.equal((await (await playerStation({action:'catalog'})).json()).items[0].stock,4);
 assert.equal((await call('3','distribution','POST',{stationId:station,action:'catalog'})).status,409);
 
+const cash=()=>sql.prepare("SELECT pokedollars FROM trainer_balances WHERE campaign='master' AND trainer=2").get().pokedollars;
+sql.prepare("INSERT INTO trainer_balances VALUES ('master',2,10)").run();
+assert.equal((await distribution({...livePolicy,expectedRevision:1,operations:{...livePolicy.operations,sell:'request'}})).status,200);
+const tradeRow=(await (await distribution({action:'inspect'})).json()).rows[0];
+assert.equal((await distribution({action:'edit_row',rowId:tradeRow.id,expectedRevision:tradeRow.revision,
+  available:true,buyPrice:6,sellPrice:3,delivery:'bag'})).status,200);
+const purchase={...withdraw,operation:'purchase',expectedUnitPrice:6,requestKey:crypto.randomUUID()};
+assert.equal((await playerStation({...purchase,quantity:2})).status,409);
+assert.equal(cash(),10);
+assert.equal((await (await playerStation({...purchase,expectedUnitPrice:5})).json()).code,'DISTRIBUTION_PRICE_CHANGED');
+assert.equal((await (await playerStation(purchase)).json()).status,'applied');
+assert.equal((await (await playerStation(purchase)).json()).status,'applied');
+assert.equal(cash(),4);
+const purchased=(await (await playerStation({action:'owned'})).json()).owned.find(row=>row.itemId===91&&row.transferableQty===1);
+const sale={...deposit,operation:'sell',expectedUnitPrice:3,inventoryId:purchased.inventoryId,requestKey:crypto.randomUUID()};
+const saleReceipt=(await (await playerStation(sale)).json());
+assert.equal(saleReceipt.status,'pending');
+assert.equal(cash(),4);
+const approveSale={...decision,id:saleReceipt.id};
+assert.equal((await (await call('1','admin/entities/operations','POST',approveSale)).json()).status,'applied');
+assert.equal((await (await call('1','admin/entities/operations','POST',approveSale)).json()).status,'applied');
+assert.equal(cash(),7);
+const trades=(await (await distribution({action:'inspect'})).json()).history.slice(0,2);
+assert.deepEqual(trades.map(row=>row.event.moneyDelta),[3,-6]);
+
 const audioFolder='a'.repeat(32);
 const audioTrack='b'.repeat(32);
 sql.prepare("INSERT INTO audio_files VALUES ('master',?,'test','audio/mpeg')").run(audioTrack);

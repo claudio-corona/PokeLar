@@ -108,7 +108,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   const obj=await env.MEDIA.get(key.object_key);
   if(!obj)fail(503,'RESOURCE_MISSING');
   const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
-  const [inventory,pokedexUpdates,clock,effects,defenses,progressions]=await Promise.all([
+  const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance]=await Promise.all([
     bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
     env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
     env.DB.prepare(`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
@@ -126,10 +126,13 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
     env.DB.prepare(`SELECT kind,subject,profile FROM item_progression p WHERE p.campaign=? AND
       ((p.kind='trainer' AND p.subject=?) OR (p.kind='pokemon' AND EXISTS(
          SELECT 1 FROM holders h WHERE h.campaign=p.campaign AND h.trainer=? AND h.pokemon=p.subject)))`)
-      .bind(m.campaignId,id,id).all<{kind:string;subject:number;profile:string}>()
+      .bind(m.campaignId,id,id).all<{kind:string;subject:number;profile:string}>(),
+    env.DB.prepare('SELECT pokedollars FROM trainer_balances WHERE campaign=? AND trainer=?')
+      .bind(m.campaignId,id).first<number>('pokedollars')
   ]);
   Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
+  if(balance!==null)trainer.trainerStatus.pokedollars=balance;
   trainer.pokelarConfig=config(state.modules);
   trainer.members=await members(env.DB,m,id,state,inventory);
   if(clock){

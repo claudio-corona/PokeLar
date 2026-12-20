@@ -9,6 +9,7 @@ foreach($db->query('SELECT id FROM items') as $item){
 }
 foreach($db->query('SELECT id,category,power FROM moves') as $move)
     row('teaching_moves',[$move['id'],pokelar_item_move_category($move),$move['power']]);
+$balance=$db->prepare('SELECT pokedollars FROM trainers WHERE campaign_id=? AND id=? AND is_archived=0');
 $invalid=$db->prepare('SELECT 1 FROM trainer_inventory i JOIN trainer_pokemon p ON p.held_inventory_id=i.id
     WHERE i.trainer_id=? AND (NOT(p.trainer_id <=> i.trainer_id) OR NOT(p.campaign_id <=> ?)) LIMIT 1');
 foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')") as $campaign){
@@ -25,6 +26,8 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         $invalid->execute([$id,$scope]);
         if($invalid->fetchColumn())throw new RuntimeException('Assegnazione inventario da verificare');
         $inventory=pokelar_fetch_trainer_inventory($db,$id,$scope);
+        $balance->execute([$scope,$id]);
+        row('trainer_balances',[$scope,$id,$balance->fetchColumn()]);
         row('bags',[$scope,$id,pokelar_inventory_snapshot_token($id,$inventory),json_encode($inventory,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
     }
 }
