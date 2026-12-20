@@ -21,7 +21,7 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
     }
 
     if(!$noFiles&&pokelar_table_exists($db,'archive_camera_captures')){
-        $captures=$db->prepare('SELECT c.*,d.storage_path,d.owner_trainer_id,d.category,d.content_type,d.file_size_bytes
+        $captures=$db->prepare('SELECT c.*,d.storage_path,d.owner_trainer_id,d.category,d.content_type,d.file_size_bytes,d.created_at AS document_created_at
             FROM archive_camera_captures c JOIN archive_documents d ON d.campaign_id=c.campaign_id AND d.id=c.document_id
             JOIN trainers t ON t.campaign_id=c.campaign_id AND t.id=c.trainer_id
             WHERE c.campaign_id=? AND t.is_archived=0 ORDER BY c.document_id');
@@ -38,26 +38,26 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
                 throw new RuntimeException('Contenuto CAMERA diverso dalla ricevuta originale.');
             $key=blob($file['bytes']);
             row('archive_camera_captures',[$scope,$capture['document_id'],$capture['trainer_id'],$capture['asset_id'],
-                $capture['location_id'],$capture['request_key'],hash('sha256',$key),$contentHash,$capture['created_at']]);
+                $capture['location_id'],$capture['request_key'],hash('sha256',$key),$contentHash,$capture['document_created_at']]);
         }
     }
 
     // Only campaign-scoped source tables are suitable for migration.
     foreach([
         'synergy_settings'=>["campaign_id,synergy_id,COALESCE(description,''),is_enabled,updated_at",'campaign_id=?'],
-        'synergy_operations'=>['o.id,o.campaign_id,o.trainer_id,o.synergy_id,o.request_key,o.open_key,o.status,o.target,o.intention,o.input_json,o.trial_json,o.roll_json,o.result_json,o.decision,o.archive_document_id,o.acknowledged_at,o.published_at,o.created_at',
-            'o.campaign_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.campaign_id=o.campaign_id AND t.id=o.trainer_id AND t.is_archived=0)'],
-        'synergy_request_replays'=>['o.campaign_id,o.trainer_id,r.request_key,r.operation_id',
-            'o.campaign_id=? AND EXISTS(SELECT 1 FROM trainers t WHERE t.campaign_id=o.campaign_id AND t.id=o.trainer_id AND t.is_archived=0)'],
+        'synergy_operations'=>['o.id,t.campaign_id,o.trainer_id,o.synergy_id,o.request_key,o.open_key,o.status,o.target,o.intention,o.input_json,o.trial_json,o.roll_json,o.result_json,o.decision,o.archive_document_id,o.acknowledged_at,o.published_at,o.created_at',
+            't.campaign_id=? AND t.is_archived=0'],
+        'synergy_request_replays'=>['t.campaign_id,o.trainer_id,r.request_key,r.operation_id',
+            't.campaign_id=? AND t.is_archived=0'],
         'synergy_responses'=>['id,campaign_id,synergy_id,trainer_id,trainer_scope_id,successes,success_label,title,description,telemetry,notes,is_secret,is_active,updated_at',
             'campaign_id=? AND (trainer_id IS NULL OR EXISTS(SELECT 1 FROM trainers t WHERE t.campaign_id=synergy_responses.campaign_id AND t.id=synergy_responses.trainer_id AND t.is_archived=0))'],
     ] as $table=>[$columns,$where]){
         if(!pokelar_table_exists($db,$table))continue;
-        if(!pokelar_col_exists($db,$table==='synergy_request_replays'?'synergy_operations':$table,'campaign_id'))
+        if(in_array($table,['synergy_settings','synergy_responses'],true)&&!pokelar_col_exists($db,$table,'campaign_id'))
             throw new RuntimeException('Sinergie prive di ambito campagna: riconciliare prima dell’esportazione.');
         $from=$table==='synergy_request_replays'
-            ?'synergy_request_replays r JOIN synergy_operations o ON o.id=r.operation_id'
-            :($table==='synergy_operations'?'synergy_operations o':$table);
+            ?'synergy_request_replays r JOIN synergy_operations o ON o.id=r.operation_id AND o.trainer_id=r.trainer_id JOIN trainers t ON t.id=o.trainer_id'
+            :($table==='synergy_operations'?'synergy_operations o JOIN trainers t ON t.id=o.trainer_id':$table);
         // Older settings/response schemas lack timestamps. They have no authority
         // or revision semantics, so a stable export timestamp is sufficient.
         if(in_array($table,['synergy_settings','synergy_responses'],true)&&!pokelar_col_exists($db,$table,'updated_at'))
