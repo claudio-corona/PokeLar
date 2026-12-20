@@ -1530,6 +1530,8 @@ assert.equal((await (await call('1',`battle/${bid}`)).json()).battle.state.parti
 
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'wound',pokemonId:70,op:'add',amount:3,hours:12})).status,200);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'participant',key:'p:70',hpDelta:-3})).status,200);
+sql.prepare("INSERT INTO scene_loot_catalog(item,name,inventory) VALUES (11,'Pozione Battle',?) ON CONFLICT(item) DO UPDATE SET inventory=excluded.inventory")
+  .run(JSON.stringify({consumable:true,maxUses:null,useProfile:{effects:[{type:'healing',amount:4},{type:'cure',condition:'all'}]}}));
 const subItem=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'item',inventoryId:9002,hpDelta:4,cureCondition:'all'})).json();
 const resItem=await (await call('1',`battle/${bid}`,'POST',{action:'resolve',id:subItem.pendingId,decision:'apply'})).json();
 assert.equal(resItem.applied['p:70'].blocked,true); // ferita oscura blocca cura

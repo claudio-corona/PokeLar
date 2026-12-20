@@ -1,3 +1,4 @@
+import {battleItemPayload} from './battle-items.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {dexEquipment} from './devices.ts';
 import {assertMoveHooksSupported,clampStatStage,statStageBonus,type MoveHook} from './battle-moves.ts';
@@ -1242,17 +1243,15 @@ export async function mutateBattle(
       if(!inventoryId)fail(400,'MISSING_BALL_ITEM');
       const bagItem=await peekBagItem(db,campaign,ownerId,inventoryId);
       captureBall=bagItem.name||cleanText(body.captureBall,60)||'Poké Ball';
-      capturePool=captureSealPool(captureBall)??(typeof body.capturePool==='number'&&Number.isInteger(body.capturePool)?body.capturePool:4);
+      const sealPool=captureSealPool(captureBall);
+      if(sealPool===null)fail(501,'BATTLE_BALL_NOT_MIGRATED','Modello di Poké Ball da migrare.');
+      capturePool=sealPool;
     }else if(kind==='item'){
       const ownerId=p.trainerId??Number(member.trainerId??0);
       inventoryId=typeof body.inventoryId==='number'&&Number.isInteger(body.inventoryId)?body.inventoryId:0;
       if(!ownerId||!inventoryId)fail(400,'MISSING_ITEM');
-      await peekBagItem(db,campaign,ownerId,inventoryId);
-      itemPayload={
-        ...(typeof body.hpDelta==='number'&&Number.isInteger(body.hpDelta)?{hpDelta:body.hpDelta}:{}),
-        ...(typeof body.willDelta==='number'&&Number.isInteger(body.willDelta)?{willDelta:body.willDelta}:{}),
-        ...(typeof body.cureCondition==='string'?{cureCondition:cleanText(body.cureCondition,40)}:{})
-      };
+      const item=await peekBagItem(db,campaign,ownerId,inventoryId);
+      itemPayload=await battleItemPayload(db,item.itemId);
     }else if(kind==='held'){
       if(state.heldUsed[key])fail(409,'HELD_ALREADY_USED','Strumento tenuto già consumato in questa lotta.');
       heldPayload={
@@ -1395,7 +1394,10 @@ export async function mutateBattle(
       if(!pending.inventoryId||!pending.trainerId)fail(400,'MISSING_ITEM');
       const target=state.participants[pending.targets[0]??pending.key]??source;
       await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId);
-      const itemFx=pending.itemPayload??{};
+      const currentItem=await peekBagItem(db,campaign,pending.trainerId,pending.inventoryId!);
+      const itemFx=await battleItemPayload(db,currentItem.itemId);
+      if(JSON.stringify(itemFx)!==JSON.stringify(pending.itemPayload))
+        fail(409,'BATTLE_ITEM_MODEL_CHANGED','Definizione dello strumento modificata. Invia una nuova richiesta.');
       if(itemFx.hpDelta&&itemFx.hpDelta>0){
         const heal=await allowedHealAmount(db,campaign,target,state,itemFx.hpDelta);
         if(heal>0)appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,target,heal,itemFx.willDelta??0);
