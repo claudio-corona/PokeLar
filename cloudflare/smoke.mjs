@@ -1136,6 +1136,38 @@ assert.equal(reviewedReceipt.result?.roll.successes,6,JSON.stringify(reviewedRec
 assert.equal(reviewedReceipt.result.roll.dice,null);
 assert.equal((await (await call('3','activities/cf/reviews')).json()).reviews[0].status,'used');
 assert.equal((await call('3','activities/cf/resolve','POST',{...reviewResolve,requestKey:'approved-foraging-smoke-02'})).status,409);
+sql.prepare("INSERT INTO location_directory VALUES ('master',1002,100,?,NULL)").run(JSON.stringify({
+  name:'Punto di ritrovo',is_published:1,is_secret:0,discovery_blocked:0
+}));
+for(const trainer of [2,3]){
+  sql.prepare("INSERT INTO scene_positions VALUES ('master',?,1002,1,NULL) ON CONFLICT(campaign,trainer) DO UPDATE SET location=1002,revision=revision+1").run(trainer);
+  sql.prepare(`INSERT INTO activity_budgets VALUES ('master',?,?,1,10,0,1)
+    ON CONFLICT(campaign,trainer,day) DO UPDATE SET budget=10,revision=revision+1`).run(trainer,activityDay.day);
+}
+const coopCommand={...previewCommand,budgetRevision:'12',resourceRevision:'7',target:null,ut:1};
+const coopPreview=await (await previewForage(coopCommand)).json();
+assert.ok(coopPreview.token,JSON.stringify(coopPreview));
+const candidates=await (await call('3','activities/cf/collaboration')).json();
+assert.ok(candidates.candidates.some(row=>row.id===2));
+const inviteBody={kind:'foraging',command:coopCommand,token:coopPreview.token,helperId:2,requestKey:'cooperative-invite-smoke'};
+const invitation=await (await call('3','activities/cf/invite','POST',inviteBody)).json();
+assert.equal(invitation.status,'pending',JSON.stringify(invitation));
+const runInvite={id:invitation.id,requestKey:'cooperative-execute-smoke'};
+assert.equal((await call('3','activities/cf/execute-invite','POST',runInvite)).status,409);
+assert.equal((await call('3','activities/cf/decide-invite','POST',{id:invitation.id,accept:true})).status,404);
+const accepted=await (await call('2','activities/cf/decide-invite','POST',{id:invitation.id,accept:true})).json();
+assert.equal(accepted.status,'accepted',JSON.stringify(accepted));
+assert.equal((await call('2','activities/cf/execute-invite','POST',runInvite)).status,404);
+const coopReceipt=await (await call('3','activities/cf/execute-invite','POST',runInvite)).json();
+assert.equal(coopReceipt.result?.helperBonus,1,JSON.stringify(coopReceipt));
+assert.equal(coopReceipt.result.roll.dice.length,coopPreview.pool+1);
+assert.deepEqual(await (await call('3','activities/cf/execute-invite','POST',runInvite)).json(),coopReceipt);
+assert.equal(sql.prepare("SELECT spent FROM activity_budgets WHERE campaign='master' AND trainer=2 AND day=?").get(activityDay.day).spent,1);
+const helperLive=await (await call('2','activities/history')).json();
+assert.equal(helperLive.rows[0].costUT,1);
+assert.equal(helperLive.rows[0].participants[0].role,'helper');
+assert.equal((await (await call('1','admin/activities/history')).json()).rows[0].costUT,2);
+assert.equal((await (await call('2','activities/invites')).json()).rows[0].status,'used');
 const materialsAdmin=await (await call('1','admin/activities/cf')).json();
 const [proposal,collision]=materialsAdmin.references.rows.filter(row=>row.status==='proposed_missing');
 const publishMaterials=(slugs,createMissing=true)=>call('1','admin/activities/cf/materials','PUT',{slugs,createMissing});

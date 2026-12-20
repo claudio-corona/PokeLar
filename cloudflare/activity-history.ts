@@ -26,16 +26,18 @@ export async function activityHistory(db:D1Database,member:Member,master:boolean
   ), live AS (
     SELECT ${liveOffset}+i.id seq,CAST(${liveOffset}+i.id AS TEXT) id,'foraging' kind,
       r.receipt->>'$.day' day,r.receipt->>'$.status' status,r.receipt->>'$.day' executionDay,NULL interruption,
-      COALESCE(r.receipt->>'$.result.roll.will.spent',0) wpSpent,0 wpRecovered,NULL recoveryDay,1 canViewWill,
-      json_array(json_object('trainerId',i.trainer,'name',t.name,'role','principal','debitUT',r.receipt->>'$.costUT')) participants
+      COALESCE(r.receipt->>'$.result.roll.will.spent',0) wpSpent,0 wpRecovered,NULL recoveryDay,(?=1 OR i.trainer=?) canViewWill,
+      (SELECT json_group_array(json_object('trainerId',p.id,'name',p.name,'role',
+        CASE WHEN p.id=i.trainer THEN 'principal' ELSE 'helper' END,'debitUT',r.receipt->>'$.costUT'))
+        FROM trainers p WHERE p.campaign=i.campaign AND p.id IN (i.trainer,f.helper) AND (?=1 OR p.id=?)) participants
     FROM foraging_history_index i JOIN foraging_receipts r ON r.id=i.receipt_id
-    JOIN trainers t ON t.campaign=i.campaign AND t.id=i.trainer
-    WHERE i.campaign=? AND i.id<CAST(? AS INTEGER)-${liveOffset} AND (?=1 OR i.trainer=?)
+    LEFT JOIN foraging_invites f ON f.receipt_id=r.id AND f.campaign=i.campaign
+    WHERE i.campaign=? AND i.id<CAST(? AS INTEGER)-${liveOffset} AND (?=1 OR i.trainer=? OR f.helper=?)
     ORDER BY i.id DESC LIMIT 21
   )
   SELECT * FROM legacy UNION ALL SELECT * FROM live ORDER BY seq DESC LIMIT 21`)
     .bind(Number(master),trainer,Number(master),trainer,campaign,before??'9223372036854775807',Number(master),trainer,
-      campaign,before??'9223372036854775807',Number(master),trainer).all<RecordRow>();
+      Number(master),trainer,Number(master),trainer,campaign,before??'9223372036854775807',Number(master),trainer,trainer).all<RecordRow>();
   const rows=results.slice(0,20).map(row=>{
     const participants=JSON.parse(row.participants) as Participant[];
     const costUT=participants.reduce((total,each)=>total+each.debitUT,0);

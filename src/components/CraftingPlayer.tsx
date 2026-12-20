@@ -115,7 +115,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
   async function loadReviews(){const v=await client.scoped<{ready:boolean;reviews:Review[]}>('/api/activities/cf/reviews');if(live.current)setReviews(v.reviews);}
   const [cooperation,setCooperation]=useState<Cooperation|null>(null),[helper,setHelper]=useState('');
   async function loadCooperation(){const v=await client.scoped<Cooperation>('/api/activities/cf/collaboration');if(live.current)setCooperation(v);}
-  async function refreshAll(){const catalogue=await load();if(!catalogue.readOnly)await Promise.all([loadReviews(),loadCooperation()]);else if(catalogue.foragingDigital)await loadReviews();}
+  async function refreshAll(){const catalogue=await load();if(!catalogue.readOnly||catalogue.foragingDigital)await Promise.all([loadReviews(),loadCooperation()]);}
   async function load(){
     const value=parseCatalogue(await client.scoped<Catalogue>('/api/activities/cf'),membership);
     if(live.current){setData(value);setPreview(null);setReviewSummary(false);}
@@ -351,7 +351,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
           {preview.value.targetMinimum!=null&&<p className="text-xs">Soglia minima ricerca mirata: {preview.value.targetMinimum}</p>}
           <p className="text-xs">Confermare consuma le UT anche in caso di fallimento.</p>
           <div className="flex flex-wrap gap-2">{preview.kind==='crafting'&&<button className="silph-tasto-menu" disabled={navigationLocked} onClick={()=>setPreview(null)}><ArrowLeft className="size-3"/>Modifica preparazione</button>}<button className={silphAction} disabled={busy||!!pending&&!checkedMissing} onClick={()=>void run(resolve)}>{preview.kind==='crafting'?'Conferma lavorazione':'Conferma attività'}</button></div>
-          {preview.value.mode==='digital'&&cooperation?.ready&&<div className="space-y-2"><label className="block text-xs">Aiutante<select aria-label="Aiutante" className={masterField} value={helper} disabled={busy} onChange={e=>setHelper(e.target.value)}><option value="">Nessuno</option>{cooperation.candidates.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><button className={silphSecondary} disabled={busy||!helper||!!pending} onClick={()=>void run(invite)}>Invita · +1 dado</button></div>}
+          {preview.value.mode==='digital'&&!(preview.command as {approvalId?:string})?.approvalId&&cooperation?.ready&&<div className="space-y-2"><label className="block text-xs">Aiutante<select aria-label="Aiutante" className={masterField} value={helper} disabled={busy} onChange={e=>setHelper(e.target.value)}><option value="">Nessuno</option>{cooperation.candidates.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><button className={silphSecondary} disabled={busy||!helper||!!pending} onClick={()=>void run(invite)}>Invita · +1 dado</button></div>}
         </div>}
       </>}
     </>}

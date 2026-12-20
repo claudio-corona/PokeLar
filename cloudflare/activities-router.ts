@@ -1,3 +1,4 @@
+import {foragingCooperation,foragingInviteHistory,inviteForaging,updateForagingInvite} from './foraging-invites.ts';
 import {activityHistory} from './activity-history.ts';
 import {foragingReceipt,resolveForaging} from './foraging-resolve.ts';
 import {room} from './sync.ts';
@@ -31,14 +32,31 @@ activitiesRouter.post('/activities/cf/request-review',async c=>ok(await requestF
   c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
 activitiesRouter.post('/admin/activities/cf/decide-review',async c=>ok(await decideForagingReview(
   c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
-activitiesRouter.post('/activities/cf/resolve',async c=>{
-  const member=c.get('member');
-  return ok(await resolveForaging(c.env.DB,member,c.get('session').account,await c.req.json().catch(()=>null),()=>{
-    c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
-      method:'POST',body:JSON.stringify([member.campaignId,member.trainerId])
-    }).then(()=>{}));
-  }));
-});
+for(const cooperative of [false,true]){
+  activitiesRouter.post('/activities/cf/'+(cooperative?'execute-invite':'resolve'),async c=>{
+    const member=c.get('member');
+    return ok(await resolveForaging(c.env.DB,member,c.get('session').account,await c.req.json().catch(()=>null),helper=>{
+      const tags=[member.campaignId,member.trainerId,...(helper?[helper]:[])];
+      c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
+        method:'POST',body:JSON.stringify(tags)
+      }).then(()=>{}));
+    },cooperative));
+  });
+}
+activitiesRouter.get('/activities/cf/collaboration',async c=>ok(await foragingCooperation(
+  c.env.DB,c.get('member'),c.get('session').account.id)));
+activitiesRouter.post('/activities/cf/invite',async c=>ok(await inviteForaging(
+  c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
+for(const cancel of [false,true]){
+  activitiesRouter.post('/activities/cf/'+(cancel?'cancel-invite':'decide-invite'),async c=>ok(await updateForagingInvite(
+    c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null),cancel)));
+}
+for(const master of [false,true]){
+  const path=(master?'/admin':'')+'/activities/invites';
+  activitiesRouter.get(path,async c=>ok(await foragingInviteHistory(c.env.DB,c.get('member'),c.get('session').account.id,master)));
+  activitiesRouter.get(path+'/:before',async c=>ok(await foragingInviteHistory(
+    c.env.DB,c.get('member'),c.get('session').account.id,master,c.req.param('before'))));
+}
 activitiesRouter.get('/activities/cf/receipt/:key',async c=>ok(await foragingReceipt(
   c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('key'))));
 activitiesRouter.get('/admin/activities/cf',async c=>ok(await masterForaging(c.env.DB,c.get('member'))));

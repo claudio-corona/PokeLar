@@ -1,3 +1,4 @@
+import {acceptedInviteContext,foragingInvite} from './foraging-invites.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {appendInventory,bag,snapshot as inventorySnapshot,type ComponentSnapshot} from './inventory.ts';
 import {forageSnapshotSQL} from './foraging-preview.ts';
@@ -31,13 +32,18 @@ function draw(size:number){
   return buffer[0]%size;
 }
 
-export async function resolveForaging(db:D1Database,member:Member,account:{id:string;email:string},body:unknown,notify:()=>void){
+export async function resolveForaging(db:D1Database,member:Member,account:{id:string;email:string},body:unknown,notify:(helper?:string)=>void,cooperative=false){
   const trainer=trainerAccess(member),campaign=member.campaignId;
   if(!body||typeof body!=='object')fail(400,'INVALID_FORAGING_REQUEST');
-  const {requestKey,token,kind,command}=body as Record<string,unknown>;
+  const input=body as Record<string,unknown>;
+  const invite=cooperative?await foragingInvite(db,member,input.id):null;
+  if(invite&&(String(invite.principal)!==String(trainer)||invite.principal_account!==account.id))
+    fail(404,'FORAGING_INVITE_MISSING','Invito non disponibile.');
+  const requestKey=input.requestKey;
+  const {token,kind,command}=invite?{token:invite.token,kind:'foraging',command:JSON.parse(invite.command)}:input;
   if(!validKey(requestKey)||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)||kind!=='foraging'||
     !command||typeof command!=='object'||Array.isArray(command))fail(400,'INVALID_FORAGING_REQUEST');
-  const fingerprint=await hash(JSON.stringify([token,Object.entries(command).sort(([a],[b])=>a.localeCompare(b))]));
+  const fingerprint=await hash(JSON.stringify([...(invite?[invite.id]:[]),token,Object.entries(command).sort(([a],[b])=>a.localeCompare(b))]));
   const replay=(entry:{fingerprint:string;receipt:string})=>{
     if(entry.fingerprint!==fingerprint)fail(409,'FORAGING_REQUEST_CONFLICT','Identificativo già usato per una richiesta diversa.');
     return JSON.parse(entry.receipt);
@@ -53,10 +59,12 @@ export async function resolveForaging(db:D1Database,member:Member,account:{id:st
     throw error;
   }
   const {plan,approval}=authorized;
+  if(invite&&invite.principal_context!==member.revision)fail(409,'FORAGING_INVITE_CONFLICT','Contesto della collaborazione modificato.');
+  const collaboration=invite?acceptedInviteContext(invite):null;
   if(plan.summary.token!==token)fail(409,'FORAGING_PREVIEW_STALE','Condizioni modificate. Calcola di nuovo l’anteprima.');
   const {summary,snapshot,tiers,models}=plan;
   const current=await bag(db,campaign,trainer);
-  const dice=summary.mode==='digital'?Array.from({length:summary.pool},()=>draw(6)+1):
+  const dice=summary.mode==='digital'?Array.from({length:summary.pool+(invite?1:0)},()=>draw(6)+1):
     summary.mode==='manual'?plan.command.evidence as number[]:null;
   const rawSuccesses=dice?dice.filter(face=>face>=4).length:plan.command.evidence as number;
   const succeedsWithFate=Number(plan.command.pushFate);
@@ -91,7 +99,7 @@ export async function resolveForaging(db:D1Database,member:Member,account:{id:st
   const roll={mode:summary.mode,dice,successes,...(plan.command.pushFate?{rawSuccesses,automatic:1,willFate:true,
     will:{before:willBefore,after:willBefore-1,spent:1,automatic:1,protected:true,trainerId:Number(trainer),pokemonId:null}}:{})};
   const receipt={id,requestKey,kind,day:plan.command.day,status,costUT:summary.costUT,
-    result:{activity:plan.command.activity,profile:plan.profile,roll,outputs,draws,remainingAfter}};
+    result:{activity:plan.command.activity,profile:plan.profile,roll,outputs,draws,remainingAfter,...(invite?{helperBonus:1}:{})}};
   const written='EXISTS(SELECT 1 FROM foraging_receipts WHERE id=?)';
   const approvalGuard=approval?`AND EXISTS(SELECT 1 FROM foraging_reviews WHERE campaign=? AND id=?
     AND status='approved' AND revision=? AND token=?)`:'';
@@ -112,13 +120,13 @@ export async function resolveForaging(db:D1Database,member:Member,account:{id:st
         SELECT 1 FROM activity_materials a JOIN scene_loot_catalog i ON i.item=a.item WHERE a.campaign=?
           AND a.slug=j.value->>'$.slug' AND a.item=j.value->>'$.item' AND i.name=j.value->>'$.name'
           AND i.category IS j.value->>'$.category' AND i.inventory IS j.value->>'$.inventory'))
-      ${approvalGuard} ${supportGuard}
+      ${approvalGuard} ${supportGuard} ${collaboration?'AND '+collaboration.guard:''}
       ON CONFLICT(campaign,account,request_key) DO NOTHING`)
       .bind(campaign,trainer,account.id,requestKey,id,fingerprint,JSON.stringify(receipt),
         campaign,account.id,trainer,member.revision,...plan.snapshotArgs,plan.command.day,snapshot.window_revision,
         snapshot.budget_revision,summary.costUT,snapshot.resource_revision,snapshot.remaining,snapshot.policies,
         snapshot.roster_revision,snapshot.clockRevision,snapshot.profile,snapshot.progression,snapshot.effects,snapshot.vitals,
-        snapshot.modules,snapshot.powered,campaign,trainer,current.token,JSON.stringify(models),campaign,...approvalArgs,...supportArgs),
+        snapshot.modules,snapshot.powered,campaign,trainer,current.token,JSON.stringify(models),campaign,...approvalArgs,...supportArgs,...collaboration?.args??[]),
     db.prepare(`UPDATE activity_budgets SET spent=spent+?,revision=revision+1
       WHERE campaign=? AND trainer=? AND day=? AND ${written}`).bind(summary.costUT,campaign,trainer,plan.command.day,id),
     db.prepare(`UPDATE activity_resources SET remaining=?,revision=revision+1
@@ -133,12 +141,18 @@ export async function resolveForaging(db:D1Database,member:Member,account:{id:st
     WHERE campaign=? AND trainer=? AND ${written}`).bind(willBefore-1,campaign,trainer,id));
   if(approval)writes.push(db.prepare(`UPDATE foraging_reviews SET status='used',receipt_id=?,revision=revision+1
     WHERE campaign=? AND id=? AND ${written}`).bind(id,campaign,approval.id,id));
+  if(invite)writes.push(
+    db.prepare(`UPDATE activity_budgets SET spent=spent+?,revision=revision+1
+      WHERE campaign=? AND trainer=? AND day=? AND ${written}`).bind(summary.costUT,campaign,invite.helper,plan.command.day,id),
+    db.prepare(`UPDATE foraging_invites SET status='used',receipt_id=? WHERE campaign=? AND id=? AND ${written}`)
+      .bind(id,campaign,invite.id,id),
+  );
   const [changed]=await db.batch(writes);
   if(!changed.meta.changes){
     const raced=await readReceipt(db,campaign,trainer,account.id,requestKey);
     if(raced)return replay(raced);
     fail(409,'FORAGING_PREVIEW_STALE','Condizioni modificate. Calcola di nuovo l’anteprima.');
   }
-  notify();
+  notify(invite?String(invite.helper):undefined);
   return receipt;
 }
