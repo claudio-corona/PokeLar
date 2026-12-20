@@ -1,9 +1,26 @@
+import {activityDay,updateActivityDay} from './activity-day.ts';
 import {Hono} from 'hono';
 import {fail} from './auth.ts';
 import {ok,type ApiEnv} from './http.ts';
 import {locationCover,roomAllowed,trainerInBattle} from './locations.ts';
 
 export const activitiesRouter=new Hono<ApiEnv>();
+
+activitiesRouter.get('/activities/day',async c=>{
+  const member=c.get('member');
+  if(member.role!=='trainer')fail(403,'TRAINER_REQUIRED');
+  return ok(await activityDay(c.env.DB,member));
+});
+activitiesRouter.get('/admin/activities/day',async c=>{
+  const member=c.get('member');
+  if(member.role!=='master')fail(403,'MASTER_ONLY');
+  return ok(await activityDay(c.env.DB,member));
+});
+for(const kind of ['window','budget'] as const){
+  activitiesRouter.put('/admin/activities/'+(kind==='budget'?'budgets':kind),async c=>
+    ok(await updateActivityDay(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw,kind)));
+}
+
 
 activitiesRouter.get('/activities/cf',async c=>{
   const member=c.get('member');
