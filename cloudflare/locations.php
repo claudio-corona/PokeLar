@@ -102,6 +102,23 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
     }
     $trainers=$db->prepare('SELECT id,name,trainer_type FROM trainers WHERE campaign_id=? AND is_archived=0 ORDER BY name,id');
     $trainers->execute([$scope]);$master['trainers']=$trainers->fetchAll(PDO::FETCH_ASSOC);
+    if(!$noFiles){
+        $portraits=$db->prepare('SELECT id,image_url FROM trainers WHERE campaign_id=? AND is_archived=0 AND image_url IS NOT NULL');
+        $portraits->execute([$scope]);
+        foreach($portraits as $portrait){
+            if(!preg_match('~^/api/media/asset/([1-9][0-9]*)$~D',$portrait['image_url'],$match))continue;
+            $asset=pokelar_cam_personal_media($db,['campaignId'=>$scope,'role'=>'trainer','trainerId'=>(string)$portrait['id']],(int)$match[1]);
+            if(!$asset||$asset['asset_type']!=='trainer_avatar'||!in_array($asset['mime_type'],['image/png','image/jpeg','image/webp','image/gif'],true))continue;
+            $path=pokelar_resolve_safe_upload_path($cfg,$asset['storage_path']);
+            $base=realpath($cfg['UPLOADS_DIR']);
+            if(!$path||!$base||substr($path,strlen($base)+1)!==$asset['storage_path'])continue;
+            $size=filesize($path);
+            if(!$size||$size>5242880)continue;
+            $bytes=file_get_contents($path,false,null,0,5242881);
+            if($bytes===false||strlen($bytes)!==$size)continue;
+            row('scene_portraits',[$scope,$portrait['id'],blob($bytes),$asset['mime_type']]);
+        }
+    }
     foreach($master['trainers'] as $trainer){
         if($trainer['trainer_type']!=='PG')continue;
         $status=pokelar_fetch_trainer_bundle($db,(int)$trainer['id'],false,false,$scope)['trainerStatus']??null;

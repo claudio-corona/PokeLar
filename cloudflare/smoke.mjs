@@ -183,6 +183,12 @@ const observedToken=crypto.randomUUID();
 sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.positions[0]',json(?),'$.trainers',json(?)) WHERE campaign='master'")
   .run(JSON.stringify({...position,id:200,public_key:observedToken,default_visibility:'unknown',anonymous_kind:'person'}),
     JSON.stringify([{id:2,name:'Nome riservato',trainer_type:'PG'}]));
+sql.exec("INSERT INTO scene_portraits VALUES ('master',2,'portrait-fixture','image/png')");
+assert.equal((await (await call('2','locations/me')).json()).selfAvatarUrl,'/api/locations/me/avatar/self');
+assert.equal((await call('2','locations/me/avatar/self')).status,200);
+assert.equal((await call('3','locations/me/avatar/self')).status,404);
+const livePortrait=live+'/avatar/'+observedToken;
+assert.equal((await call('3',livePortrait)).status,404);
 const observed=(await (await call('3',live)).json()).scene;
 assert.equal(observed.map.id,1);
 assert.equal(observed.current,null);
@@ -190,13 +196,23 @@ assert.deepEqual(observed.presences.map(p=>[p.publicKey,p.label]),[[observedToke
 assert.deepEqual(observed.loot,[]);
 assert.equal((await call('3',observed.map.imageUrl.replace('/api/',''))).status,200);
 assert.equal((await call('2',observed.map.imageUrl.replace('/api/',''))).status,404);
+sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.positions[0].default_visibility','identified') WHERE campaign='master'").run();
+const identified=(await (await call('3',live)).json()).scene.presences[0];
+assert.equal(identified.avatarUrl,'/api/'+livePortrait);
+const avatarResponse=await call('3',livePortrait);
+assert.equal(avatarResponse.status,200);
+assert.equal(avatarResponse.headers.get('cache-control'),'private, no-store');
+assert.equal(await avatarResponse.text(),'portrait-fixture');
+assert.equal((await call('3','locations/me/avatar/'+observedToken)).status,404);
 sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.visibility',json(?)) WHERE campaign='master'")
   .run(JSON.stringify([{viewer_trainer_id:3,map_id:1,visibility:'hidden'}]));
 assert.equal((await (await call('3',live)).json()).scene.map,null);
+assert.equal((await call('3',livePortrait)).status,404);
 assert.equal((await call('3',observed.map.imageUrl.replace('/api/',''))).status,404);
 assert.equal((await (await sendBroadcast({action:'present',expectedRevision:'1'})).json()).presentation,'2');
 assert.equal((await (await sendBroadcast({action:'stop',expectedRevision:'2'})).json()).active,false);
 assert.equal((await (await call('3',live)).json()).scene,null);
+assert.equal((await call('3',livePortrait)).status,404);
 assert.equal(sql.prepare("SELECT count(*) n FROM scene_positions").get().n,1);
 sql.prepare("UPDATE scene_master_state SET data=? WHERE campaign='master'").run(sceneData([
   {id:1,map_id:1,location_id:1,discovery_blocked:0,default_visible:0}

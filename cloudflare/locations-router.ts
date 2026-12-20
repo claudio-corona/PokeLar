@@ -3,7 +3,7 @@ import {room,sceneChanged} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
 import {Hono} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
-import {broadcastProjection,locationDirectory,masterScene,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
+import {broadcastProjection,locationDirectory,masterScene,physicalPortrait,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
 
 export const locationsRouter=new Hono<ApiEnv>();
 for(const path of ['/locations/published','/admin/locations']){
@@ -52,5 +52,19 @@ locationsRouter.get('/locations/silph-live/image/:version',async (c,next)=>{
   const version=c.req.param('version');
   if(!/^[a-f0-9]{64}$/.test(version))return next();
   const result=await broadcastProjection(c.env.DB,c.env.MEDIA,c.get('member'),version);
+  return result instanceof Response?result:ok(result);
+});
+
+
+const portraitToken=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+locationsRouter.get('/locations/me/avatar/:key',async(c,next)=>{
+  const key=c.req.param('key');
+  if(key!=='self'&&!portraitToken.test(key))return next();
+  return physicalPortrait(c.env.DB,c.env.MEDIA,c.get('member'),key);
+});
+locationsRouter.get('/locations/silph-live/avatar/:key',async(c,next)=>{
+  const key=c.req.param('key');
+  if(!portraitToken.test(key))return next();
+  const result=await broadcastProjection(c.env.DB,c.env.MEDIA,c.get('member'),undefined,key);
   return result instanceof Response?result:ok(result);
 });

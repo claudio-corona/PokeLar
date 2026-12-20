@@ -20,6 +20,58 @@ export async function locationDirectory(db:D1Database,member:Member,path:string,
   return {locations:rows.results.map(row=>JSON.parse(row.location))};
 }
 
+const physicalPortraitPath='/api/locations/me/avatar/';
+const livePortraitPath='/api/locations/silph-live/avatar/';
+const centerOf=(map:SceneMapRow|null,plan:ReturnType<typeof scenePlan>)=>
+  map&&plan&&map.x!==null&&map.y!==null&&maskAllows({x:map.x,y:map.y},map.width,map.height,plan.full,plan.areas)
+    ?{x:map.x,y:map.y}:{x:null,y:null};
+
+type Portrait={trainer:number;object_key:string;mime:string};
+async function portraits(db:D1Database,member:Member,scene:SceneContext|null,
+  markers:ReturnType<typeof scenePresences>,self=false){
+  const visible=new Set(markers.filter(p=>p.visibility==='identified'&&p.subjectKind!=='pokemon'&&p.x!==null&&p.y!==null)
+    .map(p=>p.publicKey));
+  const subjects=new Map<string,number>();
+  if(scene?.snapshot&&visible.size){
+    const state=JSON.parse(scene.snapshot) as MovementState;
+    for(const pos of state.positions){
+      if(pos.public_key&&visible.has(pos.public_key)&&pos.trainer_id!=null)subjects.set(pos.public_key,Number(pos.trainer_id));
+    }
+  }
+  if(self)subjects.set('self',Number(member.trainerId));
+  if(!subjects.size)return new Map<string,Portrait>();
+  const entries=await db.prepare(`SELECT trainer,object_key,mime FROM scene_portraits
+    WHERE campaign=? AND trainer IN (SELECT value FROM json_each(?))`)
+    .bind(member.campaignId,JSON.stringify([...new Set(subjects.values())])).all<Portrait>();
+  const bySubject=new Map(entries.results.map(row=>[row.trainer,row]));
+  return new Map([...subjects].flatMap(([key,id])=>{
+    const row=bySubject.get(id);
+    return row?[[key,row] as const]:[];
+  }));
+}
+
+async function servePortrait(bucket:R2Bucket,asset:Portrait|undefined){
+  if(!asset)fail(404,'MEDIA_NOT_AVAILABLE');
+  const object=await bucket.get(asset.object_key);
+  if(!object)fail(404,'MEDIA_NOT_AVAILABLE');
+  return new Response(object.body,{headers:{'content-type':asset.mime,'cache-control':'private, no-store',
+    'x-content-type-options':'nosniff'}});
+}
+
+function withPortraits(markers:ReturnType<typeof scenePresences>,assets:Map<string,Portrait>,prefix:string){
+  return markers.map(marker=>assets.has(marker.publicKey)?{...marker,avatarUrl:prefix+marker.publicKey}:marker);
+}
+
+export async function physicalPortrait(db:D1Database,bucket:R2Bucket,member:Member,key:string){
+  if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
+  const map=await currentPlayerMap(db,member);
+  const plan=map?scenePlan(map):null;
+  if(!map||!plan)fail(404,'MEDIA_NOT_AVAILABLE');
+  const markers=key==='self'?[]:scenePresences(member,map,map,plan);
+  const assets=await portraits(db,member,map,markers,key==='self'&&centerOf(map,plan).x!==null);
+  return servePortrait(bucket,assets.get(key));
+}
+
 export async function playerLocation(db:D1Database,member:Member,request:Request){
   if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
   if(request.method!=='GET')fail(405,'METHOD');
@@ -37,9 +89,7 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   const candidate=row?await currentPlayerMap(db,member):null;
   const visible=candidate&&candidate.location===row?.location&&candidate.revision===row?.revision&&scenePlan(candidate)?candidate:null;
   const plan=visible?scenePlan(visible):null;
-  const point=visible&&plan&&visible.x!=null&&visible.y!=null&&
-    maskAllows({x:visible.x,y:visible.y},visible.width,visible.height,plan.full,plan.areas)
-    ?{x:visible.x,y:visible.y}:{x:null,y:null};
+  const point=centerOf(visible,plan);
   const map=visible?{...publicMap(visible),obscured:!visible.rendered_for_scene,
     imageUrl:'/api/locations/me/image/'+await mapVersion(member,visible,'scene')}:null;
   const context=row?(visible??await movementContext(db,member)):null;
@@ -88,12 +138,15 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
     }
   }
   const loot=context?await playerLoot(db,member.campaignId,context.location,pois):[];
-  const presences=context?scenePresences(member,context,visible,plan):[];
+  const markers=context?scenePresences(member,context,visible,plan):[];
+  const assets=await portraits(db,member,context,markers,point.x!==null);
+  const presences=withPortraits(markers,assets,physicalPortraitPath);
+  const selfAvatarUrl=assets.has('self')?physicalPortraitPath+'self':undefined;
   return {
-    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,loot,dexLevel,dexMed,!!suspended])),
+    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,loot,selfAvatarUrl,dexLevel,dexMed,!!suspended])),
     current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
     movementMode:mode,location,map,presences,pois,links:links.map(link=>link.view),squad,requests:requests.results,loot,
-    dexLevel,dexMed,suspended:!!suspended
+    selfAvatarUrl,dexLevel,dexMed,suspended:!!suspended
   };
 }
 
@@ -882,10 +935,10 @@ async function renderPlayerMap(bucket:R2Bucket,map:SceneMapRow,plan:ReturnType<t
   return new Response(body,{headers:{'content-type':'image/png','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 }
 
-export async function broadcastProjection(db:D1Database,bucket:R2Bucket,member:Member,image?:string){
+export async function broadcastProjection(db:D1Database,bucket:R2Bucket,member:Member,image?:string,avatar?:string){
   if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
   const status=await broadcastStatus(db,member.campaignId);
-  if(!status.active){if(image)fail(404,'MAP_NOT_AVAILABLE');return {scene:null};}
+  if(!status.active){if(image||avatar)fail(404,'MAP_NOT_AVAILABLE');return {scene:null};}
   const [maps,physical]=await Promise.all([
     playerMaps(db,member,false,status),
     db.prepare(`SELECT coalesce(nullif(d.master_view->>'$.public_name',''),d.master_view->>'$.name') name
@@ -900,7 +953,10 @@ export async function broadcastProjection(db:D1Database,bucket:R2Bucket,member:M
     if(!map||!plan||image!==version)fail(404,'MAP_NOT_AVAILABLE');
     return renderPlayerMap(bucket,map,plan);
   }
-  const presences=map&&plan?scenePresences(member,map,map,plan,true):[];
+  const markers=map&&plan?scenePresences(member,map,map,plan,true):[];
+  const assets=await portraits(db,member,map,markers);
+  if(avatar)return servePortrait(bucket,assets.get(avatar));
+  const presences=withPortraits(markers,assets,livePortraitPath);
   const meaningful=!!plan&&(plan.full||plan.areas.some(area=>area.visible));
   const pois=map&&plan?scenePois(member,map,map).filter(poi=>poi.x!==null||meaningful)
     .map(({entity,...poi})=>({...poi,...(entity?{entity:{id:entity.id,category:entity.category,stateLabel:entity.stateLabel}}:{})})):[];

@@ -24,7 +24,7 @@ for(const [table,params] of rows){
   }
   const sql='INSERT INTO '+table+' VALUES ('+params.map(()=>'?').join(',')+')';
   db.prepare(sql).run(...params);
-  if(['resources','audio_files','archive_files','scene_map_assets','scene_player_maps','scene_machinery_media'].includes(table))objects.add(params.at(-2));
+  if(['resources','audio_files','archive_files','scene_map_assets','scene_player_maps','scene_machinery_media','scene_portraits'].includes(table))objects.add(params.at(-2));
   if(table==='notes'&&hash(params[3])!==params[4])throw Error('Versione NOTE incoerente');
   commands.push({sql,params});
 }
@@ -100,6 +100,16 @@ if(appendMedia){
     [campaign,url,campaign,url]);
     if(attached.length)grants.push(file);
   }
+  for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_portraits '))){
+    const [campaign,trainer,key,mime]=file.params;
+    const source=db.prepare('SELECT name,trainerType,trnrCode FROM trainers WHERE campaign=? AND id=?').get(campaign,trainer);
+    if(!(await query('SELECT 1 FROM trainers WHERE campaign=? AND id=? AND name=? AND trainerType=? AND trnrCode IS ?',
+      [campaign,trainer,source.name,source.trainerType,source.trnrCode])).length)throw Error('Allenatore del ritratto non corrispondente');
+    const [prior]=await query('SELECT object_key,mime FROM scene_portraits WHERE campaign=? AND trainer=?',[campaign,trainer]);
+    if(prior){
+      if(prior.object_key!==key||prior.mime!==mime)throw Error('Ritratto già presente con contenuto diverso');
+    }else grants.push(file);
+  }
   objects.clear();
   commands.length=0;
   for(const grant of grants){objects.add(grant.params.at(-2));commands.push(grant);}
@@ -119,7 +129,7 @@ if(extension){
   commands.push(...subset);
   objects.clear();
   for(const command of subset){
-    if(command.sql.startsWith('INSERT INTO scene_map_assets ')||command.sql.startsWith('INSERT INTO scene_player_maps ')||command.sql.startsWith('INSERT INTO scene_machinery_media '))objects.add(command.params.at(-2));
+    if(command.sql.startsWith('INSERT INTO scene_map_assets ')||command.sql.startsWith('INSERT INTO scene_player_maps ')||command.sql.startsWith('INSERT INTO scene_machinery_media ')||command.sql.startsWith('INSERT INTO scene_portraits '))objects.add(command.params.at(-2));
   }
 }
 const importing=appendMedia?[]:extension?pending.flatMap(name=>groups[name]):audioOnly?['audio_files']:tables;
