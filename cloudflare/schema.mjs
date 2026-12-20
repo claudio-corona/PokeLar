@@ -24,6 +24,7 @@ export const groups={
   activities:['activity_windows','activity_budgets','activity_resources'],
   activityMaterials:['activity_materials'],
   activityMaterialCandidates:['activity_material_candidates'],
+  activityHistory:['legacy_activity_history','legacy_activity_participants'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };

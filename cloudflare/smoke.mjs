@@ -1083,6 +1083,26 @@ assert.equal(sql.prepare("SELECT remaining FROM activity_resources WHERE campaig
 assert.deepEqual(await (await call('3','activities/cf/resolve','POST',resolveBody)).json(),resolvedForaging);
 assert.deepEqual(await (await call('3','activities/cf/receipt/'+foragingKey)).json(),resolvedForaging);
 assert.equal((await call('2','activities/cf/receipt/'+foragingKey)).status,404);
+const legacyHistory=sql.prepare("INSERT INTO legacy_activity_history VALUES ('master',?,3,0,'crafting','succeeded',0,NULL,1,0,NULL)");
+const legacyParticipant=sql.prepare("INSERT INTO legacy_activity_participants VALUES ('master',? ,?,?,?,?)");
+for(let id=1;id<=21;id++){
+  legacyHistory.run(id);
+  legacyParticipant.run(id,3,'PG3','principal',2);
+}
+legacyParticipant.run(21,2,'PG2','helper',1);
+const mainHistory=await (await call('1','admin/activities/history')).json();
+assert.equal(mainHistory.rows.length,20);
+assert.equal(mainHistory.rows[0].kind,'foraging');
+assert.equal(mainHistory.rows[1].costUT,3);
+assert.equal(mainHistory.rows[0].requestKey,undefined);
+assert.equal((await (await call('1','admin/activities/history/'+mainHistory.nextBefore)).json()).rows.length,2);
+const helperHistory=await (await call('2','activities/history')).json();
+assert.equal(helperHistory.rows.length,1);
+assert.equal(helperHistory.rows[0].costUT,1);
+assert.equal(helperHistory.rows[0].wp,undefined);
+assert.equal((await call('2','admin/activities/history')).status,403);
+assert.equal((await call('2','activities/history/99999999999999999999')).status,400);
+
 assert.equal((await call('3','activities/cf/resolve','POST',{...resolveBody,token:'a'.repeat(64)})).status,409);
 const resolvedQuantity=resolvedForaging.result.outputs[targeted]??0;
 const targetedItem=sql.prepare("SELECT item FROM activity_materials WHERE campaign='master' AND slug=?").get(targeted).item;

@@ -1,3 +1,4 @@
+import {activityHistory} from './activity-history.ts';
 import {foragingReceipt,resolveForaging} from './foraging-resolve.ts';
 import {room} from './sync.ts';
 import {foragingPreview} from './foraging-preview.ts';
@@ -10,6 +11,12 @@ import {ok,type ApiEnv} from './http.ts';
 import {locationCover,roomAllowed,trainerInBattle} from './locations.ts';
 
 export const activitiesRouter=new Hono<ApiEnv>();
+for(const master of [false,true]){
+  const path=(master?'/admin':'')+'/activities/history';
+  activitiesRouter.get(path,async c=>ok(await activityHistory(c.env.DB,c.get('member'),master)));
+  activitiesRouter.get(path+'/:before',async c=>ok(await activityHistory(c.env.DB,c.get('member'),master,c.req.param('before'))));
+}
+
 activitiesRouter.post('/activities/cf/preview',async c=>ok(await foragingPreview(
   c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
 activitiesRouter.post('/activities/cf/resolve',async c=>{
