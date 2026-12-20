@@ -210,6 +210,7 @@ if(!$audioOnly){
     require __DIR__.'/locations.php';
     require __DIR__.'/activities.php';
     require __DIR__.'/activities-history.php';
+    require __DIR__.'/crafting.php';
 }
 $db->rollBack();
 if($defer)touch("$dir/deferred");

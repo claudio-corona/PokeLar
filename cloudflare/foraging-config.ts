@@ -1,3 +1,4 @@
+import {masterCraftingStations} from './crafting-catalogue.ts';
 import table from '../database/seeds/activities/FORAGING_TABLES.json' with {type:'json'};
 import catalogue from '../database/seeds/activities/CATALOGO_RIFERIMENTI.json' with {type:'json'};
 import {fail,membershipSQL,type Member} from './auth.ts';
@@ -53,13 +54,14 @@ const validList=(value:unknown,allowed:Set<string>):value is string[]=>
 export async function masterForaging(db:D1Database,member:Member){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   const campaign=member.campaignId;
-  const [locations,resources,models,candidates]=await Promise.all([
+  const [locations,resources,models,candidates,crafting]=await Promise.all([
     db.prepare(`SELECT location id,master_view->>'$.name' name,master_view->>'$.cover_asset_id' cover
       FROM location_directory WHERE campaign=? ORDER BY name,location`).bind(campaign).all<{id:number;name:string;cover:number|null}>(),
     db.prepare(`SELECT location location_id,biome,capacity capacity_ut,remaining remaining_ut,
       policies activities_json,enabled,revision FROM activity_resources WHERE campaign=? ORDER BY location`).bind(campaign).all(),
     db.prepare('SELECT slug,item FROM activity_materials WHERE campaign=?').bind(campaign).all<{slug:string;item:number}>(),
     db.prepare('SELECT slug,status FROM activity_material_candidates').all<{slug:string;status:string}>(),
+    masterCraftingStations(db,campaign),
   ]);
   const bindings=Object.fromEntries(models.results.map(model=>[model.slug,String(model.item)]));
   const candidateStatuses=new Map(candidates.results.map(row=>[row.slug,row.status]));
@@ -74,7 +76,7 @@ export async function masterForaging(db:D1Database,member:Member){
       imageUrl:row.cover===null?null:`/api/media/cover/${row.id}/${row.cover}`})),
     resources:resources.results,bindings,references:{rows,counts},
     profiles:Object.fromEntries(Object.entries(profiles).map(([id,p])=>[id,p.activity])),
-    biomes:table.biome_defaults,rareFamilies,entities:[],stations:[],specializations:[],
+    biomes:table.biome_defaults,rareFamilies,...crafting,
     foragingProfiles:Object.fromEntries(Object.keys(profiles).map(profile=>[profile,profileMaterials({profile,enabledRare:rareFamilies,excluded:[]})]))};
 }
 

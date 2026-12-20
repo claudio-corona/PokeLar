@@ -425,12 +425,17 @@ function scenePresences(member:Member,context:SceneContext,map:SceneMapRow|null,
   });
 }
 
-export async function interactionContext(db:D1Database,member:Member,poiId:number,entityId:number){
+export async function interactionScene(db:D1Database,member:Member){
   const [context,map]=await Promise.all([movementContext(db,member),currentPlayerMap(db,member)]);
-  if(!context?.snapshot||map&&map.snapshot!==context.snapshot)fail(409,'SCENE_NOT_AVAILABLE');
-  const pois=scenePois(member,context,map&&scenePlan(map)?map:null);
-  if(!pois.some(p=>p.id===poiId&&p.entity?.id===entityId))fail(403,'ACTION_DENIED');
-  return {...context,snapshot:context.snapshot};
+  if(!context?.snapshot||map&&map.snapshot!==context.snapshot)return null;
+  return {context:{...context,snapshot:context.snapshot},pois:scenePois(member,context,map&&scenePlan(map)?map:null)};
+}
+
+export async function interactionContext(db:D1Database,member:Member,poiId:number,entityId:number){
+  const scene=await interactionScene(db,member);
+  if(!scene)fail(409,'SCENE_NOT_AVAILABLE');
+  if(!scene.pois.some(p=>p.id===poiId&&p.entity?.id===entityId))fail(403,'ACTION_DENIED');
+  return scene.context;
 }
 
 export const trainerInBattle=`EXISTS(SELECT 1 FROM audio_encounters b JOIN audio_participants a

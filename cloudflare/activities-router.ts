@@ -1,3 +1,4 @@
+import {masterCraftingRecipes,playerCraftingCatalogue} from './crafting-catalogue.ts';
 import {foragingCooperation,foragingInviteHistory,inviteForaging,updateForagingInvite} from './foraging-invites.ts';
 import {activityHistory} from './activity-history.ts';
 import {foragingReceipt,resolveForaging} from './foraging-resolve.ts';
@@ -59,6 +60,7 @@ for(const master of [false,true]){
 }
 activitiesRouter.get('/activities/cf/receipt/:key',async c=>ok(await foragingReceipt(
   c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('key'))));
+activitiesRouter.get('/admin/activities/cf/recipes',async c=>ok(await masterCraftingRecipes(c.env.DB,c.get('member'))));
 activitiesRouter.get('/admin/activities/cf',async c=>ok(await masterForaging(c.env.DB,c.get('member'))));
 activitiesRouter.put('/admin/activities/cf/resources',async c=>ok(await saveForaging(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
 activitiesRouter.put('/admin/activities/cf/materials',async c=>ok(await provisionForagingMaterials(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
@@ -129,12 +131,14 @@ activitiesRouter.get('/activities/cf',async c=>{
       imageUrl:row.asset===null?undefined:`/api/activities/cf/cover/${row.location}/${row.asset}`};
   });
   const equipped=JSON.parse(state.equipped_modules??'[]') as Module[];
-  const modules=state.powered&&!state.suspended?['SCAN','REPAIR'].filter(id=>equippedModuleLevel(equipped,id)):[];
+  const modules=state.powered&&!state.suspended?['SCAN','REPAIR','MED'].filter(id=>equippedModuleLevel(equipped,id)):[];
+  const crafting=current&&!state.suspended?await playerCraftingCatalogue(db,member,current.locationId):null;
   return ok({ready:true,readOnly:true,foragingDigital:true,willCurrent:state.will_current??0,
     day,current,foragingLocations,suspended:!!state.suspended,
     resources:foragingLocations.find(location=>location.locationId===current?.locationId)??null,
-    recipes:[],stations:[],portable:[],modules,items:[...new Map(foragingLocations.flatMap(location=>
-      Object.values(location.materials).flat().map(item=>[item.slug,item] as const))).values()],supportPokemon:state.suspended?[]:await foragingSupport(db,member)});
+    recipes:crafting?.recipes??[],stations:crafting?.stations??[],portable:crafting?.portable??[],
+    craftingPresentation:crafting?.craftingPresentation,modules,items:[...new Map([...(crafting?.craftingItems??[]),
+      ...foragingLocations.flatMap(location=>Object.values(location.materials).flat())].map(item=>[item.slug,item])).values()],supportPokemon:state.suspended?[]:await foragingSupport(db,member)});
 });
 
 activitiesRouter.get('/activities/cf/cover/:location/:asset',async c=>{

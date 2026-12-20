@@ -25,6 +25,7 @@ export const groups={
   activityMaterials:['activity_materials'],
   activityMaterialCandidates:['activity_material_candidates'],
   activityHistory:['legacy_activity_history','legacy_activity_participants'],
+  craftingCatalogue:['crafting_recipe_edits','crafting_stations','crafting_item_refs'],
   dex:['dex_species','dex_members','dex_targets'],
   devices:['module_defs','responses']
 };
