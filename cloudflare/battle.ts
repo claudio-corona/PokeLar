@@ -1,3 +1,4 @@
+import {battleConditionImmune,battleStatusDamageSuppressed,battlePoisonHeal} from './battle-condition-immunity.ts';
 import {battleStatusParts,battleStatusLabel,conditionKeys} from './battle-status.ts';
 import {battleCatalogueMetadata} from './battle-catalogue.ts';
 import {battleDefenseSnapshotSQL,readBattleDefense} from './battle-defense.ts';
@@ -47,7 +48,7 @@ type FieldEffect={
 };
 type BattleConditionRecord={
   id:string;origin:string;appliedRound:number|null;successes:number;iceHp:number|null;expiresRound:number|null;
-  lastAttempt?:number;clearRound?:number;sourceKey?:string;
+  elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;sourceKey?:string;
 };
 type BattleParticipant={
   key:string;team:string;kind:'trainer'|'pokemon';sourceId:number;isPlayer:boolean;isPokemon:boolean;
@@ -388,7 +389,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
         ...(fx?.protectedRound===state.round?{protected:true}:{}),
         ...(fx?.statStages?{statStages:fx.statStages}:{}),
         ...(master||own?{
-          pokemon:p.pokemonId?projection.valuesByPokemon.get(p.pokemonId):undefined,
+          pokemon:p.pokemonId?{...projection.valuesByPokemon.get(p.pokemonId),...(mega?.active?{statusCondition:battleStatusLabel(Object.keys(state.conditions[p.key]??{}),'')}: {})}:undefined,
           name:p.name,hp:{current:p.hpCurrent??0,max:p.hpMax??0},roundActions:reservedActions(state,p.key),
           ...(fx?.stockpile?{stockpile:fx.stockpile}:{}),
           ...(fx?.stabilized?{stabilized:true}:{})
@@ -476,17 +477,19 @@ function initialBattleConditions(state:BattleState,p:BattleParticipant){
   const kinds=battleStatusParts(p.statusCondition).known;
   for(const id of kinds){
     state.conditions[p.key]??={};
-    state.conditions[p.key][id]??={id,origin:'Scheda Pokémon',appliedRound:null,successes:0,iceHp:null,expiresRound:null};
+    state.conditions[p.key][id]??={id,origin:'Scheda Pokémon',appliedRound:null,elapsed:0,successes:0,iceHp:null,expiresRound:null};
   }
 }
 async function persistBattleConditions(db:D1Database,campaign:string,state:BattleState,before:BattleState['conditions'],registeredBefore:Set<string>){
   const tx=mutationStates.get(db)!;
   for(const p of Object.values(state.participants)){
+    if(p.pokemonId&&state.battleForms[String(p.pokemonId)]?.mega?.active)continue;
     if(!registeredBefore.has(p.key)||!p.pokemonId||!p.trainerId||conditionKeys(before[p.key])===conditionKeys(state.conditions[p.key]))continue;
     const loaded=tx.rosters.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
     const mon=loaded?.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId);
     if(!loaded||!mon)fail(409,'BATTLE_CONDITIONS_STALE');
     const existing=battleStatusParts(mon.values.statusCondition);
+    if([...existing.known].sort().join('|')===conditionKeys(state.conditions[p.key])){tx.rosters.set(p.trainerId,loaded);continue;}
     // Never resurrect or overwrite a condition cured outside the encounter.
     if([...existing.known].sort().join('|')!==conditionKeys(before[p.key]))fail(409,'BATTLE_CONDITIONS_STALE','Condizioni della scheda aggiornate fuori dalla lotta.');
     mon.values.statusCondition=battleStatusLabel(Object.keys(state.conditions[p.key]??{}),mon.values.statusCondition);
@@ -691,24 +694,41 @@ async function peekBagItem(db:D1Database,campaign:string,trainerId:number,invent
   return item;
 }
 
-function addConditionWithEscalation(
-  state:BattleState,
+function conditionWeather(state:BattleState,target:BattleParticipant){
+  const active=Object.values(state.participants).filter(p=>p.active&&(p.hpCurrent??0)>0);
+  return active.some(p=>p.abilities?.some(a=>['air-lock','riparo'].includes(a)))||
+    target.abilities?.some(a=>['cloud-nine','antimeteo'].includes(a))?null:activeWeather(state);
+}
+function newBattleConditionBlocked(state:BattleState,target:BattleParticipant,kind:string){
+  const weather=conditionWeather(state,target);
+  if((target.hpCurrent??0)<=0||battleConditionImmune(target,kind,weather)||conditionBlockedByField(kind,weather,activeTerrain(state)))return true;
+  return kind==='sleep'&&Object.values(state.participants).some(p=>p.active&&(p.hpCurrent??0)>0&&p.team===target.team&&
+    p.abilities?.some(a=>['sweet-veil','dolcevelo'].includes(a)));
+}
+
+async function addConditionWithEscalation(
+  db:D1Database,campaign:string,state:BattleState,
   targetKey:string,
   rawCond:string,
   origin:string
-):{applied:string;label:string}|null{
+):Promise<{applied:string;label:string}|null>{
   const cid=statusKeyFromLabel(rawCond);
   if(!cid||!Object.hasOwn(BATTLE_CONDITIONS,cid))return null;
-  if(conditionBlockedByField(cid,activeWeather(state),activeTerrain(state)))return null;
+  const target=state.participants[targetKey];
+  if(!target||newBattleConditionBlocked(state,target,cid))return null;
   state.conditions[targetKey]??={};
   const existing=Object.keys(state.conditions[targetKey]);
   const esc=escalateCondition(existing,cid);
+  const fresh=!existing.includes(esc.final);
+  const poisonHealRounds=Math.max(state.conditions[targetKey].poison?.poisonHealRounds??0,state.conditions[targetKey].toxic?.poisonHealRounds??0);
   for(const rem of esc.remove)delete state.conditions[targetKey][rem];
-  const weather=activeWeather(state);
-  state.conditions[targetKey][esc.final]={
-    id:esc.final,origin,appliedRound:state.round,successes:0,
+  const weather=conditionWeather(state,target);
+  if(fresh)state.conditions[targetKey][esc.final]={
+    id:esc.final,origin,appliedRound:state.round,elapsed:0,...(['poison','toxic'].includes(esc.final)?{poisonHealRounds}:{}),successes:0,
     iceHp:esc.final==='freeze'?(weather==='neve'?7:5):null,expiresRound:null
   };
+  if(fresh&&!battleStatusDamageSuppressed(target,esc.final)&&BATTLE_CONDITIONS[esc.final].damage>0)
+    await applyParticipantHpDelta(db,campaign,target,-BATTLE_CONDITIONS[esc.final].damage);
   return {applied:esc.final,label:BATTLE_CONDITIONS[esc.final].label};
 }
 
@@ -972,7 +992,7 @@ async function executeMoveHooks(
       fx.statStages[hook.stat]=clampStatStage((fx.statStages[hook.stat]??0)+delta);
       eventsOut.push({kind:'hook',label:`${recipient.publicName}: ${hook.stat.toUpperCase()} ${delta>=0?'+':''}${delta}`,key:recipient.key});
     }else if(hook.kind==='apply-condition'&&recipient&&hook.condition){
-      const added=addConditionWithEscalation(state,recipient.key,hook.condition,hook.label||'Mossa');
+      const added=await addConditionWithEscalation(db,campaign,state,recipient.key,hook.condition,hook.label||'Mossa');
       if(added)eventsOut.push({kind:'condition',label:`${recipient.publicName}: ${added.label}`,key:recipient.key});
     }else if(hook.kind==='clear-condition'&&recipient&&hook.condition&&state.conditions[recipient.key]){
       delete state.conditions[recipient.key][hook.condition];
@@ -1237,9 +1257,18 @@ export async function mutateBattle(
     if(!p?.active||!p.isPokemon)fail(404,'PARTICIPANT_NOT_FOUND');
     const kind=statusKeyFromLabel(cleanText(body.condition,40));
     if(!kind)fail(400,'INVALID_CONDITION');
-    if(body.remove!==true)fail(501,'CONDITION_IMMUNITY_RULES_NOT_MIGRATED','Applicazione con immunità e riflessi da migrare.');
-    if(state.conditions[key])delete state.conditions[key][kind];
-    newEvents.push({kind:'condition_edit',key,label:`Rimossa · ${BATTLE_CONDITIONS[kind].label}`});
+    if(body.remove===true){
+      if(state.conditions[key])delete state.conditions[key][kind];
+      newEvents.push({kind:'condition_edit',key,label:`Rimossa · ${BATTLE_CONDITIONS[kind].label}`});
+    }else{
+      if(p.pokemonId&&!state.abilitySelections?.[String(p.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
+      if(['attraction','disable','flinch'].includes(kind)||(p.heldItem&&!canonicalPassiveHeldRule(p.heldItem))||
+        Object.values(state.participants).some(p=>p.active&&(p.hpCurrent??0)>0&&p.abilities?.some(a=>['neutralizing-gas','reagente'].includes(a))))
+        fail(501,'CONDITION_DEPENDENCY_NOT_MIGRATED','Condizione con effetti collegati ancora da migrare.');
+      const added=await addConditionWithEscalation(db,campaign,state,key,kind,'Master');
+      if(!added)fail(409,'CONDITION_BLOCKED','Il Pokémon non può ricevere questa condizione.');
+      newEvents.push({kind:'condition_edit',key,label:`Applicata · ${added.label}`});
+    }
   }else if(action==='participant'){
     if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80);
@@ -1272,7 +1301,8 @@ export async function mutateBattle(
         if(conditionBlockedByField(cid,activeWeather(state),activeTerrain(state))){
           fail(409,'CONDITION_BLOCKED','Condizione impedita dal meteo o terreno attivo.');
         }
-        const added=addConditionWithEscalation(state,key,cid,cleanText(body.origin,120)||'Master');
+        const added=await addConditionWithEscalation(db,campaign,state,key,cid,cleanText(body.origin,120)||'Master');
+        if(!added)fail(409,'CONDITION_BLOCKED','Il Pokémon non può ricevere questa condizione.');
         if(added)newEvents.push({kind:'condition',label:`${p.publicName}: ${added.label}`,key});
       }
       if(typeof body.removeCondition==='string'&&state.conditions[key]){
@@ -1442,11 +1472,16 @@ export async function mutateBattle(
         for(const p of Object.values(state.participants)){
           if(!p.active||(p.hpCurrent??0)<=0)continue;
           const conds=state.conditions[p.key]??{};
-          let roundDmg=0;
+          let roundDmg=0,poisonHealing=0;
           for(const [cid,rec] of Object.entries(conds)){
             const spec=BATTLE_CONDITIONS[cid];
-            if(spec&&spec.damage>0){
-              roundDmg+=spec.damage+(spec.growth>0&&rec.appliedRound!==null?Math.max(0,state.round-rec.appliedRound)*spec.growth:0);
+            if(['poison','toxic'].includes(cid)&&battlePoisonHeal(p)){
+              poisonHealing=1;rec.poisonHealRounds=(rec.poisonHealRounds??0)+1;
+              if(rec.poisonHealRounds>=3)delete conds[cid];
+              continue;
+            }
+            if(spec&&spec.damage>0&&!battleConditionImmune(p,cid,weather,false)&&!battleStatusDamageSuppressed(p,cid)){
+              roundDmg+=spec.damage+spec.growth*(rec.elapsed??0);rec.elapsed=(rec.elapsed??0)+1;
             }
           }
           roundDmg+=roundEndHazardDamage(weather,p.types??'');
@@ -1455,7 +1490,7 @@ export async function mutateBattle(
             newEvents.push({kind:'tick',label:`${p.publicName}: ${roundDmg} danni fine round`,key:p.key});
           }
           const fx=state.combatEffects[p.key];
-          let roundHeal=0;
+          let roundHeal=poisonHealing;
           if(terrain==='terrain-grass'&&p.isPokemon)roundHeal+=1;
           if(fx?.aquaRing||fx?.ingrain)roundHeal+=1;
           if(fx?.wish&&fx.wish.round<=state.round+1){
@@ -2194,7 +2229,7 @@ export async function mutateBattle(
         }
         for(const tkey of pending.targets){
           if(!state.participants[tkey])continue;
-          addConditionWithEscalation(state,tkey,cid,pending.label);
+          await addConditionWithEscalation(db,campaign,state,tkey,cid,pending.label);
         }
       }
       if(pending.hooks?.length){

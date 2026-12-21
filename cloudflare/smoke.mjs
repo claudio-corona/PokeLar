@@ -1,3 +1,4 @@
+import {battleConditionImmune,battleStatusDamageSuppressed} from './battle-condition-immunity.ts';
 import {battleCatalogueMetadata} from './battle-catalogue.ts';
 import {battleFormulaPool} from './battle-formulas.ts';
 import {escalateCondition} from './battle-rules.ts';
@@ -17,6 +18,10 @@ assert.equal(battleFormulaPool('('.repeat(30)+'1'+')'.repeat(30),{}),null);
 
 assert.throws(()=>battleCatalogueMetadata({mechanics_json:JSON.stringify({version:1,mechanics:[{kind:'unknown'}]})}));
 assert.deepEqual(battleCatalogueMetadata({power:'3',reaction:'Reazione 2'}),{power:3,reaction:'Reazione 2',properties:undefined});
+
+assert.equal(battleConditionImmune({types:'Elettro'},'paralysis',null),true);
+assert.equal(battleConditionImmune({abilities:['insomnia']},'sleep',null),true);
+assert.equal(battleStatusDamageSuppressed({abilities:['magic-guard']},'burn'),true);
 
 const sql=new DatabaseSync(':memory:');
 migrate(sql);
@@ -1633,7 +1638,7 @@ sql.prepare("UPDATE bags SET items=?,token=? WHERE campaign='master' AND trainer
 
 // Modulo 7F: strumenti a dosi, bacche canoniche, roll_accuracy / roll_damage e damageMode
 const berryMon1={mega:false,values:{dbId:72,name:'Snorlax',species:'Snorlax',type1:'normal',hpCurrent:4,hpMax:10,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9010,heldItemName:'Baccacedro'}};
-const berryMon2={mega:false,values:{dbId:73,name:'Pikachu',species:'Pikachu',type1:'electric',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9011,heldItemName:'Baccaliegia'}};
+const berryMon2={mega:false,values:{dbId:73,name:'Eevee Bacca',species:'Eevee',type1:'normal',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9011,heldItemName:'Baccaliegia'}};
 berryMon1.values.abilities=[{id:7201,name:'Immunità',slug:'immunity'}];
 berryMon2.values.abilities=[{id:7301,name:'Statico',slug:'static'}];
 const unknownHeldMon={mega:false,values:{dbId:74,name:'Skarmory',species:'Skarmory',type1:'steel',type2:'flying',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:2,spd:1,heldItemName:'Avanzi'}};
@@ -1647,7 +1652,7 @@ sql.prepare("INSERT INTO scene_loot_catalog(item,name,inventory) VALUES (12,'Poz
 sql.prepare("UPDATE bags SET items=?,token='battle-bag-7f' WHERE campaign='master' AND trainer=2").run(JSON.stringify([
   ...JSON.parse(savedBagRow.items),
   {dbId:9010,itemId:21,name:'Baccacedro',quantity:1,availableQuantity:0,equippedTo:[{pokemonId:72,name:'Snorlax'}]},
-  {dbId:9011,itemId:22,name:'Baccaliegia',quantity:1,availableQuantity:0,equippedTo:[{pokemonId:73,name:'Pikachu'}]},
+  {dbId:9011,itemId:22,name:'Baccaliegia',quantity:1,availableQuantity:0,equippedTo:[{pokemonId:73,name:'Eevee Bacca'}]},
   {dbId:9003,itemId:12,name:'Pozione Multipla',quantity:1,availableQuantity:1,usedCount:0}
 ]));
 
@@ -1727,7 +1732,7 @@ const maxResolve=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve
 assert.equal(maxResolve.applied[dummyKey].delta,-5);
 
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{damageMode:'lucky'}})).status,200);
-const luckyMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'move',label:'Colpo Lucky',targets:[dummyKey],move:{name:'Colpo Lucky',type:'normal',category:'physical',power:2}})).json();
+const luckyMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'move',label:'Colpo Lucky',targets:[dummyKey],move:{name:'Colpo Lucky',type:'water',category:'physical',power:2}})).json();
 assert.ok(luckyMove.pendingId,JSON.stringify(luckyMove));
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:luckyMove.pendingId,targetKey:dummyKey,beforeDefense:5,defense:3,roll:{mode:'successes',successes:6}})).status,400);
 const luckyDmg=await (await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:luckyMove.pendingId,targetKey:dummyKey,beforeDefense:5,defense:3,roll:{mode:'successes',successes:4}})).json();
@@ -1738,7 +1743,7 @@ const luckyResolve=await (await call('1',`battle/${bid7f}`,'POST',{action:'resol
 assert.equal(luckyResolve.applied[dummyKey].delta,-3);
 
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{damageMode:'standard'}})).status,200);
-const stdMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'move',label:'Azione',targets:[dummyKey],move:{name:'Azione',type:'normal',category:'physical'}})).json();
+const stdMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'move',label:'Azione',targets:[dummyKey],move:{name:'Azione',type:'water',category:'physical'}})).json();
 assert.ok(stdMove.pendingId,JSON.stringify(stdMove));
 const stdDmg=await (await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:stdMove.pendingId,targetKey:dummyKey,defense:1,roll:{beforeDefense:4,mode:'physical',faces:[6,5,1]}})).json();
 assert.equal(stdDmg.damageRule,'standard');
@@ -1978,7 +1983,9 @@ assert.equal(initialConditions.some(c=>c.id==='paralysis'),true);
 assert.equal(initialConditions.some(c=>c.id==='confusion'),true);
 assert.equal((await call('2',`battle/${targetingBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'paralysis',remove:true})).status,403);
 assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'paralysis',remove:true})).status,200);
-assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'participant',key:'p:80',addCondition:'poison'})).status,200);
+const hpBeforeCondition=(await (await call('1',`battle/${targetingBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').hp.current;
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'poison'})).status,200);
+assert.equal((await (await call('1',`battle/${targetingBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').hp.current,hpBeforeCondition-2);
 const savedStatus=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(p=>p.values.dbId===80).values.statusCondition;
 assert.equal(savedStatus.includes('Paralisi'),false);
 assert.equal(savedStatus.includes('Avvelenamento'),true);
@@ -2000,6 +2007,20 @@ assert.equal(afterBattleStatus.includes('Avvelenamento'),true);
 assert.equal(afterBattleStatus.includes('Nota narrativa'),true);
 
 assert.equal((await call('1',`battle/${targetingBattle}`,'DELETE')).status,200);
+
+// Poison Heal suppresses poison damage, heals one per round and cures after three ticks.
+const healBattle=(await (await call('1','battle','POST',{name:'Poison Heal'})).json()).id;
+assert.equal((await call('1',`battle/${healBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Heal subject',types:'normal',hpMax:8,abilities:['poison-heal']})).status,200);
+const healKey=(await (await call('1',`battle/${healBattle}`)).json()).battle.state.participants[0].key;
+assert.equal((await call('1',`battle/${healBattle}`,'POST',{action:'start'})).status,200);
+assert.equal((await call('1',`battle/${healBattle}`,'POST',{action:'participant',key:healKey,hpDelta:-4})).status,200);
+assert.equal((await call('1',`battle/${healBattle}`,'POST',{action:'condition_edit',key:healKey,condition:'poison'})).status,200);
+for(let i=0;i<3;i++)assert.equal((await call('1',`battle/${healBattle}`,'POST',{action:'next'})).status,200);
+const healed=(await (await call('1',`battle/${healBattle}`)).json()).battle.state.participants[0];
+assert.equal(healed.hp.current,7);
+assert.equal(healed.conditions.some(c=>c.id==='poison'),false);
+assert.equal((await call('1',`battle/${healBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${healBattle}`,'DELETE')).status,200);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
