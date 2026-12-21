@@ -1477,7 +1477,22 @@ export async function mutateBattle(
       (kind==='module'&&state.moduleRules[requestedModule]!=='action');
     assertActionCapacity(state,key,isFree?0:1);
 
-    const targets=Array.isArray(body.targets)?body.targets.filter((t):t is string=>typeof t==='string'&&!!state.participants[t]):[];
+    if(body.targets!==undefined&&(!Array.isArray(body.targets)||body.targets.length>64))fail(400,'INVALID_TARGETS');
+    const targets:string[]=[];
+    for(const raw of (body.targets??[]) as unknown[]){
+      if(typeof raw!=='string'||raw.length>80)fail(400,'INVALID_TARGETS');
+      if(targets.includes(raw))fail(400,'DUPLICATE_TARGET');
+      const target=Object.hasOwn(state.participants,raw)?state.participants[raw]:undefined;
+      if(!target||(!master&&!target.visible&&target.trainerId!==Number(member.trainerId??0)))fail(404,'TARGET_NOT_FOUND');
+      targets.push(raw);
+    }
+    if(body.reactionTo!==undefined){
+      if(typeof body.reactionTo!=='string'||!Object.hasOwn(state.pending,body.reactionTo))fail(404,'PENDING_NOT_FOUND');
+      if(kind==='evade'&&!state.pending[body.reactionTo].targets.includes(key))fail(409,'INVALID_REACTION_TARGET');
+    }
+
+    if(body.maneuverAction!==undefined&&(typeof body.maneuverAction!=='string'||!Object.hasOwn(state.pending,body.maneuverAction)))
+      fail(404,'PENDING_NOT_FOUND');
     let inventoryId:number|undefined;
     let captureBall:string|undefined;
     let capturePool:number|undefined;
@@ -1664,7 +1679,7 @@ export async function mutateBattle(
     if(!master)fail(403,'MASTER_ONLY');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
     const id=cleanText(body.pendingId||body.id,60);
-    const pending=state.pending[id];
+    const pending=Object.hasOwn(state.pending,id)?state.pending[id]:undefined;
     if(!pending||pending.kind!=='move')fail(404,'PENDING_NOT_FOUND');
     if(pending.accuracyLocked)fail(409,'ACCURACY_ALREADY_ROLLED','Tiro precisione già registrato per questa mossa.');
     const targetKey=cleanText(body.targetKey,80);
@@ -1702,7 +1717,7 @@ export async function mutateBattle(
     if(!master)fail(403,'MASTER_ONLY');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
     const id=cleanText(body.pendingId||body.id,60);
-    const pending=state.pending[id];
+    const pending=Object.hasOwn(state.pending,id)?state.pending[id]:undefined;
     if(!pending||pending.kind!=='move')fail(404,'PENDING_NOT_FOUND');
     if((pending.move?.id&&!pending.roll)||(pending.roll&&!pending.roll.passed))fail(409,'ACCURACY_FAILED');
     const rawTarget=cleanText(body.targetKey,80);
@@ -1792,10 +1807,28 @@ export async function mutateBattle(
   }else if(action==='resolve'){
     if(!master)fail(403,'MASTER_ONLY');
     const id=cleanText(body.pendingId||body.id,60);
-    const pending=state.pending[id];
+    const pending=Object.hasOwn(state.pending,id)?state.pending[id]:undefined;
     if(!pending)fail(404,'PENDING_NOT_FOUND');
     const source=state.participants[pending.key];
     const decision=cleanText(body.decision,40)||'apply';
+    const linked=Object.values(state.pending).filter(p=>p.reactionTo===id||p.maneuverParent===id);
+    if(decision!=='cancel'&&linked.length)fail(409,'BATTLE_PENDING_REACTIONS','Risolvi prima le reazioni e le richieste collegate.');
+    if(decision==='cancel'){
+      const children=new Map<string,string[]>();
+      for(const child of Object.values(state.pending))for(const parent of [child.reactionTo,child.maneuverParent]){
+        if(!parent)continue;
+        const list=children.get(parent)??[];
+        list.push(child.id);children.set(parent,list);
+      }
+      const cancelled=new Set([id]);
+      const queue=[id];
+      for(let index=0;index<queue.length;index++)for(const child of children.get(queue[index])??[]){
+        if(cancelled.has(child))continue;
+        cancelled.add(child);queue.push(child);
+      }
+      for(const child of cancelled)if(child!==id)delete state.pending[child];
+      if(cancelled.size>1)newEvents.push({kind:'cancel_dependants',key:pending.key,label:'Richieste collegate annullate',public:false,count:cancelled.size-1});
+    }
     if(decision!=='cancel'&&source?.pokemonId&&!state.abilitySelections?.[String(source.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
     if(decision!=='cancel'&&!pending.masterDefinedEffects&&
       (pending.hooks?.length||(pending.kind==='held'&&!pending.serverDerivedBerry)||pending.kind==='mega'))

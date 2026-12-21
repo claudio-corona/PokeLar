@@ -1,6 +1,6 @@
 # Migrazione di PokéLar su Cloudflare
 
-Stato del codice sul branch `cloudflare` dopo il primo blocco di routing Hono. I passaggi per configurare e pubblicare lo staging sono nel [README](README.md).
+Stato incrementale del codice sul branch `cloudflare`. Le note dei blocchi precedenti conservano la storia dell’integrazione: le lacune indicate lì possono essere state affrontate nei blocchi successivi. I passaggi per configurare e pubblicare lo staging sono nel [README](README.md).
 
 ## Obiettivo
 
@@ -8,8 +8,8 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 ## Hono e allineamento con main
 
-- Hono gestisce il routing delle API. Il middleware condiviso risolve sessione e campagna, verifica la revisione del contesto e blocca le scritture sulle campagne archiviate. Luoghi, Audio, Archivio Entità e DEX hanno router separati. Gli altri gruppi di API usano ancora la funzione di dispatch esistente dietro lo stesso middleware.
-- Da `main` sono stati allineati la navigazione del Pokédex personale, i cataloghi negli slot posteriori, le etichette delle schede, il vincolo di trasferimento di ACCESS e le modifiche a terminali ed entità Porygon. Le logiche PHP di questi ultimi servono da riferimento e vanno ancora portate nelle API del Worker.
+- Hono gestisce il routing delle API. Il middleware condiviso risolve sessione e campagna, verifica la revisione del contesto e blocca le scritture sulle campagne archiviate. Luoghi, Audio, Archivio Entità, DEX, Attività, CAMERA, Sinergie e Combattimenti hanno router separati. Gli altri gruppi di API usano ancora la funzione di dispatch esistente dietro lo stesso middleware.
+- Da `main` sono stati allineati la navigazione del Pokédex personale, i cataloghi negli slot posteriori, le etichette delle schede, il vincolo di trasferimento di ACCESS e le modifiche a terminali ed entità Porygon. Le logiche PHP restano il riferimento; lo stato delle parti migrate e delle eccezioni ancora aperte è descritto nelle sezioni successive.
 - Le cartelle virtuali di Regia Audio (`413fffd`) usano la configurazione revisionata in D1. Il Worker verifica la gerarchia e i riferimenti delle tracce, che conservano gli stessi ID e file R2. I commit relativi al dump MariaDB non sono stati importati.
 
 ## Stato per fase
@@ -18,7 +18,7 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 | --- | --- | --- |
 | 1 · Borsa, Strumenti ed Effetti | Implementazione consolidata, da collaudare nello staging | Borsa, trasferimenti, strumenti tenuti, consumi con ricevuta, cure, riposi e modificatori immediati e programmati. Supporto per gli effetti su vitali, difese e Felicità, con aggiornamento mirato delle borse. Ultimo blocco consolidato in `2e1d592`. |
 | 2 · Luoghi e Moduli | In corso | Lettura dell'Archivio Luoghi e di Regia Luoghi, posizione fisica del PG, immagini protette, storico MAP, movimento e richieste Master, accessi tra luoghi autorizzati, squadra e comandi Pokémon, token visibili, POI e stato pubblico delle entità. |
-| 3 · Combattimenti | Motore operativo da migrare | Le regole di campagna sono persistite e l'audio usa i riferimenti agli incontri importati. Restano da portare la risoluzione degli incontri, i tiri, le reazioni, il danno, gli effetti e il registro, con le regole opzionali esistenti. |
+| 3 · Combattimenti | Migrazione parziale in corso | Integrate le patch AI Studio 7A–7H con correzioni di autorizzazione e atomicità. Disponibili nucleo incontri, scelta abilità, mosse possedute, pool base, tiri separati, modalità danno, difesa di campagna, strumenti semplici e controlli delle richieste. Importati i cataloghi canonici. Restano effetti, immunità e meccaniche avanzate, tiri progressivi, automazioni complete e collaudo funzionale. |
 | 4 · Amministrazione e passaggio | Da completare | Esistono già sessioni, appartenenze, alcune operazioni Master e la procedura di staging. Restano il completamento delle API amministrative, la verifica dei dati e dei media, il collaudo dei flussi e la preparazione del passaggio dalla produzione attuale. |
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
@@ -218,3 +218,10 @@ Il percorso delle mosse possedute legge il catalogo quando disponibile e ricontr
 Verifica reale su una copia temporanea delle tabelle sorgenti nello snapshot già usato per lo staging, con MariaDB 10.11.19 isolato dalla rete e transazione PDO di sola lettura: esportate 890 mosse e 305 abilità. L’importatore ha validato tutte le 1.195 righe su SQLite con le migrazioni D1. Sintassi PHP, TypeScript e controllo Worker/SQLite passati. Contenitore e file temporanei eliminati dopo la prova.
 
 Prima di usare il nuovo Worker in staging applicare `0065_battle_catalogue.sql` tramite il normale flusso migrazioni; per popolare i cataloghi generare uno snapshot aggiornato e importare il gruppo `battleCatalogue` con `--stock`. Non è stata applicata alcuna modifica remota D1 né effettuato il passaggio in produzione. Restano aperte la risoluzione dei profili effetti, le meccaniche avanzate e il collaudo funzionale complessivo.
+
+
+**Combattimenti · Bersagli e dipendenze delle richieste** · Le liste esplicite inviate dal client sono limitate e validate per intero: soggetti non disponibili o nascosti a quel giocatore restituiscono 404, senza distinzione dal soggetto inesistente. Le ripetizioni dello stesso bersaglio sono rifiutate, evitando una doppia applicazione del danno. I riferimenti a reazioni e manovre devono esistere; una schivata deve riferirsi all’azione che coinvolge il soggetto.
+
+La risoluzione principale non può precedere reazioni o manovre collegate ancora aperte. L’annullamento rimuove anche le richieste dipendenti, comprese quelle concatenate, senza rimborsare risorse già spese al tiro. Il percorso usa lo stesso batch atomico e libera le prenotazioni delle richieste rimosse. Nessuna nuova migrazione D1 o modifica dell’interfaccia. TypeScript e controllo Worker/SQLite passati con bersaglio nascosto, duplicato, inesistente, reazione aperta e annullamento della catena.
+
+L’analisi dei profili `effects_json` conferma che applicazione, Chance Dice, immunità, strumenti e modificatori devono essere portati insieme per ciascun percorso supportato. Non è stato sbloccato un adattatore che ignori queste dipendenze: gli effetti non ancora migrati continuano a restituire 501. La classificazione canonica delle reazioni e i controlli di questo blocco sono prerequisiti della loro risoluzione.

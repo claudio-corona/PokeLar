@@ -1864,8 +1864,11 @@ assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:snipe
 const lateParent=await (await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sashKey,kind:'react',label:'Reazione tardiva 1',targets:[sniperKey]})).json();
 assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sniperKey,kind:'react',label:'Reazione 4',reactionTo:lateParent.pendingId})).status,409);
 
-for(const pending of (await (await call('1',`battle/${bid7h}`)).json()).battle.state.pending)
+while(true){
+  const pending=(await (await call('1',`battle/${bid7h}`)).json()).battle.state.pending[0];
+  if(!pending)break;
   assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'resolve',pendingId:pending.id,decision:'cancel'})).status,200);
+}
 
 // 7H.4: Fine round: Avanzi (+1 PS su SniperMon: 9->10) e Fangopece (-1 PS su non-Veleno: 6->5)
 for(let i=0;i<4;i++)assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'next'})).status,200);
@@ -1960,6 +1963,26 @@ assert.equal((await call('1',`battle/${profileBattle}`,'DELETE')).status,200);
 if(defenseSettingsBefore===null)sql.exec("DELETE FROM rules WHERE campaign='master'");
 else sql.prepare("UPDATE rules SET settings=? WHERE campaign='master'").run(defenseSettingsBefore);
 sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(defenseEffectsBefore);
+
+// Explicit targets cannot reveal hidden subjects or apply a hit more than once.
+const targetingBattle=(await (await call('1','battle','POST',{name:'Target authorizations'})).json()).id;
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Hidden target',visible:false,hpMax:5,team:'rossa'})).status,200);
+await selectOwnedBattleAbilities(targetingBattle);
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'start'})).status,200);
+const hiddenKey=(await (await call('1',`battle/${targetingBattle}`)).json()).battle.state.participants.find(p=>p.publicName==='Hidden target').key;
+const targetRequest={action:'submit',kind:'move',key:'p:80',move:{category:'support'}};
+assert.equal((await call('2',`battle/${targetingBattle}`,'POST',{...targetRequest,targets:[hiddenKey]})).status,404);
+assert.equal((await call('2',`battle/${targetingBattle}`,'POST',{...targetRequest,targets:['p:80','p:80']})).status,400);
+assert.equal((await call('2',`battle/${targetingBattle}`,'POST',{...targetRequest,targets:['missing']})).status,404);
+const parentAction=(await (await call('2',`battle/${targetingBattle}`,'POST',{...targetRequest,targets:['p:80']})).json()).pendingId;
+const evadeAction=(await (await call('2',`battle/${targetingBattle}`,'POST',{action:'submit',kind:'evade',key:'p:80',reactionTo:parentAction})).json()).pendingId;
+assert.ok(evadeAction);
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'resolve',pendingId:parentAction,decision:'confirm'})).status,409);
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'resolve',pendingId:parentAction,decision:'cancel'})).status,200);
+assert.equal((await (await call('1',`battle/${targetingBattle}`)).json()).battle.state.pending.length,0);
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${targetingBattle}`,'DELETE')).status,200);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
