@@ -365,3 +365,59 @@ export function orderedTurnKeys(participants:TurnParticipant[],trickRoom=false):
   });
   return eligible.map(p=>p.key);
 }
+
+/** Ported from pokelar_battle_damage_bonuses() in public/api/battle_rules.php */
+export function computeDamageBonuses(opts:{
+  attackType:string;
+  attackerTypes:string;
+  damaging:boolean;
+  accuracy?:BattleRoll;
+  highCritical?:boolean;
+  declineCritical?:boolean;
+  attackerAbilities?:string[];
+  defenderAbilities?:string[];
+  luckyChantActive?:boolean;
+  infatuated?:boolean;
+}):{stab:number;critical:number}{
+  if(!opts.damaging)return {stab:0,critical:0};
+  const atk=typeKey(opts.attackType);
+  const attackerList=opts.attackerTypes.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);
+  const stab=atk!==null&&attackerList.includes(atk)?1:0;
+  if(!opts.accuracy||opts.declineCritical||opts.luckyChantActive||opts.infatuated){
+    return {stab,critical:0};
+  }
+  const defAbs=opts.defenderAbilities??[];
+  if(defAbs.includes('battle-armor')||defAbs.includes('lottascudo')||defAbs.includes('shell-armor')||defAbs.includes('guscioscudo')){
+    return {stab,critical:0};
+  }
+  const atkAbs=opts.attackerAbilities??[];
+  const superLuck=atkAbs.includes('super-luck')||atkAbs.includes('supersorte');
+  const sniper=atkAbs.includes('sniper')||atkAbs.includes('cecchino');
+  const margin=(opts.highCritical?2:3)-(superLuck?1:0);
+  const eff=effectiveBattleSuccesses(opts.accuracy);
+  const critical=eff>=(opts.accuracy.difficulty??1)+margin?(sniper?3:2):0;
+  return {stab,critical};
+}
+
+export type ReactionRule={timing:'early'|'late';number:number};
+
+/** Ported from pokelar_battle_reaction_rule() in public/api/battle_rules.php */
+export function parseReactionRule(label:string|undefined|null):ReactionRule|null{
+  if(!label)return null;
+  const s=statusSlug(label);
+  const m=s.match(/^(?:reazione|reaction)(?:-(tardiva|late))?-(\d+)$/);
+  if(m)return {timing:m[1]?'late':'early',number:Number(m[2])};
+  const late=s.match(/^late-reaction-(\d+)$/);
+  if(late)return {timing:'late',number:Number(late[1])};
+  return null;
+}
+
+export function checkReactionRule(rule:ReactionRule,parent:ReactionRule|null):void{
+  if(!parent)return;
+  if(rule.timing==='early'&&parent.timing==='late'){
+    fail(409,'INVALID_REACTION_TIMING','Una Reazione normale non può rispondere a una Reazione tardiva.');
+  }
+  if(rule.timing===parent.timing&&rule.number<=parent.number){
+    fail(409,'INVALID_REACTION_ORDER','Per controreagire nella stessa fase serve un numero di Reazione più alto.');
+  }
+}

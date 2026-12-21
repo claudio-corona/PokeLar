@@ -1606,6 +1606,243 @@ assert.equal((await call('1',`battle/${bid}`)).status,404);
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(trainer2State));
 sql.prepare("UPDATE bags SET items=?,token=? WHERE campaign='master' AND trainer=2").run(savedBagRow.items,savedBagRow.token);
 
+// Modulo 7F: strumenti a dosi, bacche canoniche, roll_accuracy / roll_damage e damageMode
+const berryMon1={mega:false,values:{dbId:72,name:'Snorlax',species:'Snorlax',type1:'normal',hpCurrent:4,hpMax:10,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9010,heldItemName:'Baccacedro'}};
+const berryMon2={mega:false,values:{dbId:73,name:'Pikachu',species:'Pikachu',type1:'electric',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9011,heldItemName:'Baccaliegia'}};
+const unknownHeldMon={mega:false,values:{dbId:74,name:'Skarmory',species:'Skarmory',type1:'steel',type2:'flying',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:2,spd:1,heldItemName:'Avanzi'}};
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify({
+  ...trainer2State,
+  pokemon:[...trainer2State.pokemon,berryMon1,berryMon2,unknownHeldMon]
+}));
+sql.prepare("INSERT INTO scene_loot_catalog(item,name,inventory) VALUES (12,'Pozione Multipla',?) ON CONFLICT(item) DO UPDATE SET inventory=excluded.inventory")
+  .run(JSON.stringify({consumable:true,maxUses:3,useProfile:{effects:[{type:'healing',amount:2}]}}));
+sql.prepare("UPDATE bags SET items=?,token='battle-bag-7f' WHERE campaign='master' AND trainer=2").run(JSON.stringify([
+  ...JSON.parse(savedBagRow.items),
+  {dbId:9010,itemId:21,name:'Baccacedro',quantity:1,availableQuantity:0,equippedTo:[{pokemonId:72,name:'Snorlax'}]},
+  {dbId:9011,itemId:22,name:'Baccaliegia',quantity:1,availableQuantity:0,equippedTo:[{pokemonId:73,name:'Pikachu'}]},
+  {dbId:9003,itemId:12,name:'Pozione Multipla',quantity:1,availableQuantity:1,usedCount:0}
+]));
+
+const b7fRes=await (await call('1','battle','POST',{name:'Test Arena 7F'})).json();
+const bid7f=b7fRes.id;
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:72,team:'blu',initiative:6})).status,200);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:73,team:'blu',initiative:5})).status,200);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:74,team:'blu',initiative:4})).status,200);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Dummy',species:'Bidoof',types:'normal',hpMax:20,willMax:2,defense:1,team:'rossa',initiative:2})).status,200);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{actionLimit:5,damageMode:'average'}})).status,200);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'start'})).status,200);
+const dummyKey=(await (await call('1',`battle/${bid7f}`)).json()).battle.state.participants.find(p=>p.key.startsWith('npc:'))?.key;
+assert.ok(dummyKey);
+
+// 7F.1: Strumento a dosi (maxUses: 3)
+for(const expectedUsed of [1,2,3]){
+  const doseSub=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'item',inventoryId:9003})).json();
+  assert.ok(doseSub.pendingId,JSON.stringify(doseSub));
+  const doseRes=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:doseSub.pendingId,decision:'apply'})).json();
+  assert.equal(doseRes.applied['p:72'].delta,2);
+  const bagNow=JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='master' AND trainer=2").get().items).find(i=>i.dbId===9003);
+  if(expectedUsed<3){
+    assert.equal(bagNow?.quantity,1);
+    assert.equal(bagNow?.usedCount,expectedUsed);
+  }else{
+    assert.equal(bagNow,undefined);
+  }
+}
+
+// 7F.2: Bacche canoniche per giocatore + blocco campi manuali e oggetti sconosciuti
+const before7fReject=sql.prepare("SELECT state_json,revision FROM battle_encounters WHERE campaign='master' AND id=?").get(bid7f);
+assert.equal((await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'held',hpDelta:99})).status,501);
+assert.equal((await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:74',kind:'held'})).status,501);
+assert.deepEqual(sql.prepare("SELECT state_json,revision FROM battle_encounters WHERE campaign='master' AND id=?").get(bid7f),before7fReject);
+
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:72',hpDelta:-4})).status,200);
+const sitrusSub=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'held'})).json();
+assert.ok(sitrusSub.pendingId,JSON.stringify(sitrusSub));
+const sitrusRes=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:sitrusSub.pendingId,decision:'apply'})).json();
+assert.ok(sitrusRes.applied,JSON.stringify(sitrusRes));
+assert.equal(sitrusRes.applied['p:72'].delta,3);
+assert.equal(JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='master' AND trainer=2").get().items).some(i=>i.dbId===9010),false);
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===72).values.heldItemName,null);
+assert.equal((await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'held'})).status,409);
+
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:73',addCondition:'paralysis'})).status,200);
+const cheriSub=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'held'})).json();
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:cheriSub.pendingId,decision:'apply'})).status,200);
+const pikaState=(await (await call('1',`battle/${bid7f}`)).json()).battle.state.participants.find(p=>p.key==='p:73');
+assert.equal(pikaState.conditions.some(c=>c.id==='paralysis'),false);
+
+// 7F.3: roll_accuracy / roll_damage + damageMode (average, maximum, lucky, standard)
+const avgMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'move',label:'Placcaggio',targets:[dummyKey],move:{name:'Placcaggio',type:'normal',category:'physical'}})).json();
+const accRoll=await call('1',`battle/${bid7f}`,'POST',{action:'roll_accuracy',pendingId:avgMove.pendingId,targetKey:dummyKey,roll:{mode:'physical',pool:2,difficulty:1,faces:[6,2]}});
+assert.equal(accRoll.status,200);
+assert.equal((await accRoll.json()).roll.successes,1);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'roll_accuracy',pendingId:avgMove.pendingId,roll:{mode:'digital',pool:2,difficulty:1}})).status,409);
+const avgDmg=await (await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:avgMove.pendingId,targetKey:dummyKey,beforeDefense:5,defense:1})).json();
+assert.equal(avgDmg.damageRule,'average');
+assert.equal(avgDmg.damageBreakdown.stab,1);
+assert.equal(avgDmg.damageRoll.successes,3); // fullPool 5+1(STAB)-1(def)=5 -> intdiv(6,2)=3
+assert.equal(avgDmg.damage,3);
+const stagedView=(await (await call('1',`battle/${bid7f}`)).json()).battle.state.pending.find(p=>p.id===avgMove.pendingId).damageByTarget[dummyKey];
+assert.equal(stagedView.details.damageRoll.successes,3);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:avgMove.pendingId,targetKey:dummyKey,beforeDefense:5})).status,409);
+const avgResolve=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve',pendingId:avgMove.pendingId,decision:'confirm'})).json();
+assert.equal(avgResolve.applied[dummyKey].delta,-3);
+assert.equal(avgResolve.applied[dummyKey].damageRule,'average');
+
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{damageMode:'maximum'}})).status,200);
+const maxMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'move',label:'Corposcontro',targets:[dummyKey],move:{name:'Corposcontro',type:'normal',category:'physical'}})).json();
+const maxDmg=await (await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:maxMove.pendingId,targetKey:dummyKey,beforeDefense:5,defense:1})).json();
+assert.equal(maxDmg.damageRule,'maximum');
+assert.equal(maxDmg.damage,5); // fullPool 5+1(STAB)-1(def)=5
+const maxResolve=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:maxMove.pendingId,decision:'hit'})).json();
+assert.equal(maxResolve.applied[dummyKey].delta,-5);
+
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{damageMode:'lucky'}})).status,200);
+const luckyMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'move',label:'Colpo Lucky',targets:[dummyKey],move:{name:'Colpo Lucky',type:'normal',category:'physical',power:2}})).json();
+assert.ok(luckyMove.pendingId,JSON.stringify(luckyMove));
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:luckyMove.pendingId,targetKey:dummyKey,beforeDefense:5,defense:3,roll:{mode:'successes',successes:6}})).status,400);
+const luckyDmg=await (await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:luckyMove.pendingId,targetKey:dummyKey,beforeDefense:5,defense:3,roll:{mode:'successes',successes:4}})).json();
+assert.equal(luckyDmg.damageRule,'lucky');
+assert.equal(luckyDmg.damageRoll.pool,5);
+assert.equal(luckyDmg.damage,3); // 2 Power + 4 successes - 3 defense
+const luckyResolve=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:luckyMove.pendingId,decision:'hit'})).json();
+assert.equal(luckyResolve.applied[dummyKey].delta,-3);
+
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{damageMode:'standard'}})).status,200);
+const stdMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'move',label:'Azione',targets:[dummyKey],move:{name:'Azione',type:'normal',category:'physical'}})).json();
+assert.ok(stdMove.pendingId,JSON.stringify(stdMove));
+const stdDmg=await (await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:stdMove.pendingId,targetKey:dummyKey,defense:1,roll:{beforeDefense:4,mode:'physical',faces:[6,5,1]}})).json();
+assert.equal(stdDmg.damageRule,'standard');
+assert.equal(stdDmg.damageRoll.pool,3);
+assert.equal(stdDmg.damage,2);
+const stdResolve=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:stdMove.pendingId,decision:'hit'})).json();
+assert.equal(stdResolve.applied[dummyKey].delta,-2);
+
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'end',outcome:'Test 7F completato'})).status,200);
+assert.equal((await call('1',`battle/${bid7f}`,'DELETE')).status,200);
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(trainer2State));
+sql.prepare("UPDATE bags SET items=?,token=? WHERE campaign='master' AND trainer=2").run(savedBagRow.items,savedBagRow.token);
+
+// Modulo 7G: ciclo Mega (megaUsed + snapshot/restore), Ball speciale Master, guardie abilità bacche, azioni frontend
+const gMon1={mega:false,values:{dbId:75,name:'Lucario',species:'Lucario',type1:'fighting',type2:'steel',hpCurrent:8,hpMax:8,willCurrent:4,willMax:4,def:1,spd:1,heldItemName:'Baccacedro'}};
+const gMon2={mega:false,values:{dbId:76,name:'Buneary',species:'Buneary',type1:'normal',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldItemName:'Baccacedro',abilities:['klutz']}};
+const gMon3={mega:false,values:{dbId:77,name:'Appletun',species:'Appletun',type1:'grass',type2:'dragon',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldItemName:'Baccacedro',abilities:['ripen']}};
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify({
+  ...trainer2State,
+  pokemon:[...trainer2State.pokemon,gMon1,gMon2,gMon3]
+}));
+sql.prepare("UPDATE bags SET items=?,token='battle-bag-7g' WHERE campaign='master' AND trainer=2").run(JSON.stringify([
+  ...JSON.parse(savedBagRow.items),
+  {dbId:9004,itemId:13,name:'Scuro Ball',quantity:1,availableQuantity:1}
+]));
+
+const b7gRes=await (await call('1','battle','POST',{name:'Test Arena 7G'})).json();
+const bid7g=b7gRes.id;
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'trainer',trainerId:2,team:'blu',initiative:8,inArena:true})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:75,team:'blu',initiative:6})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:76,team:'blu',initiative:5})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:77,team:'blu',initiative:4})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Tyranitar Selvatico',species:'Tyranitar',types:'rock/dark',hpMax:15,willMax:3,defense:2,team:'rossa',initiative:3,abilities:['unnerve']})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'start'})).status,200);
+const tyraKey=(await (await call('1',`battle/${bid7g}`)).json()).battle.state.participants.find(p=>p.key.startsWith('npc:'))?.key;
+assert.ok(tyraKey);
+
+// 7G.1: Guardie abilità bacche (Klutz, Unnerve)
+assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'p:76',kind:'held'})).status,409); // Klutz
+assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'p:75',kind:'held'})).status,409); // Unnerve avversario
+
+// 7G.2: Mega lifecycle (limite 1 per allenatore, pulizia e ripristino condizioni su end)
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'participant',key:'p:75',addCondition:'burn'})).status,200);
+const megaSub=await (await call('1',`battle/${bid7g}`,'POST',{action:'submit',key:'p:75',kind:'mega',defenseBonus:2})).json();
+assert.ok(megaSub.pendingId,JSON.stringify(megaSub));
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'resolve',id:megaSub.pendingId,decision:'apply'})).status,200);
+assert.equal((await (await call('1',`battle/${bid7g}`)).json()).battle.state.participants.find(p=>p.key==='p:75').conditions.length,0);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'submit',key:'p:76',kind:'mega',defenseBonus:1})).status,409); // megaUsed
+
+// 7G.3: Associazione bersaglio in roll_accuracy con tiro già inviato dal giocatore
+const preRolledMove=await (await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'p:75',kind:'move',label:'Forzasfera',targets:[tyraKey],move:{name:'Forzasfera',type:'fighting',category:'special'},roll:{mode:'physical',pool:2,difficulty:1,faces:[6,1]}})).json();
+assert.ok(preRolledMove.pendingId);
+const assocAcc=await call('1',`battle/${bid7g}`,'POST',{action:'roll_accuracy',pendingId:preRolledMove.pendingId,targetKey:tyraKey});
+assert.equal(assocAcc.status,200);
+assert.equal((await assocAcc.json()).roll.successes,1);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'roll_accuracy',pendingId:preRolledMove.pendingId,targetKey:tyraKey})).status,409);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'resolve',id:preRolledMove.pendingId,decision:'cancel'})).status,200);
+
+// 7G.4: Azioni frontend (module_rules, reorder, release_grapple, invalidate_cover, dex_revoke, advance_turn, close_scene)
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'module_rules',moduleRules:{DEX:'free'}})).status,200);
+assert.equal((await (await call('1',`battle/${bid7g}`)).json()).battle.state.moduleRules.DEX,'free');
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'reorder',order:[tyraKey,'p:75']})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'field',key:'cov:p:75',kind:'cover',name:'Muro',protectedKey:'p:75'})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'invalidate_cover',key:'p:75'})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'release_grapple',key:'p:75'})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'dex_revoke',trainerId:2,key:tyraKey})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'advance_turn'})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'close_scene'})).status,200);
+
+// 7G.5: Ball speciale (501 per PG / Master senza pool, ok per Master con capturePool 1..9)
+assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'t:2',kind:'capture',targets:[tyraKey],inventoryId:9004})).status,501);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'submit',key:'t:2',kind:'capture',targets:[tyraKey],inventoryId:9004})).status,501);
+const specCap=await (await call('1',`battle/${bid7g}`,'POST',{action:'submit',key:'t:2',kind:'capture',targets:[tyraKey],inventoryId:9004,capturePool:7})).json();
+assert.ok(specCap.pendingId,JSON.stringify(specCap));
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'resolve',id:specCap.pendingId,decision:'apply',forceCapture:true})).status,200);
+
+// 7G.1b: Ripen richiede Master (ora che Unnerve non è più attivo)
+assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'p:77',kind:'held'})).status,501);
+
+// End ripristina condizioni pre-Mega su p:75
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'end',outcome:'Test 7G completato'})).status,200);
+const lucarioAfterEnd=(await (await call('1',`battle/${bid7g}`)).json()).battle.state.participants.find(p=>p.key==='p:75');
+assert.equal(lucarioAfterEnd.conditions.some(c=>c.id==='burn'),true);
+assert.equal((await call('1',`battle/${bid7g}`,'DELETE')).status,200);
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(trainer2State));
+sql.prepare("UPDATE bags SET items=?,token=? WHERE campaign='master' AND trainer=2").run(savedBagRow.items,savedBagRow.token);
+
+// Modulo 7H: Critical automatici, precedenza reazioni, strumenti tenuti passivi (Avanzi, Fangopece, Focalnastro, Bitorzolelmo)
+const b7hRes=await (await call('1','battle','POST',{name:'Test Arena 7H'})).json();
+const bid7h=b7hRes.id;
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'SniperMon',species:'Inteleon',types:'water',hpMax:10,willMax:3,defense:1,team:'blu',initiative:6,abilities:['sniper'],heldItem:'Avanzi'})).status,200);
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'SashHelmet',species:'Ferrothorn',types:'grass/steel',hpMax:5,willMax:3,defense:1,team:'rossa',initiative:4,heldItem:'Focalnastro'})).status,200);
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'HelmetMon',species:'Garchomp',types:'dragon/ground',hpMax:10,willMax:3,defense:1,team:'rossa',initiative:3,heldItem:'Bitorzolelmo'})).status,200);
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'SludgeVictim',species:'Eevee',types:'normal',hpMax:6,willMax:3,defense:1,team:'rossa',initiative:2,heldItem:'Fangopece'})).status,200);
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'settings',combatRules:{actionLimit:5,damageMode:'maximum'}})).status,200);
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'start'})).status,200);
+const p7h=(await (await call('1',`battle/${bid7h}`)).json()).battle.state.participants;
+const sniperKey=p7h.find(p=>p.publicName==='SniperMon').key;
+const sashKey=p7h.find(p=>p.publicName==='SashHelmet').key;
+const helmKey=p7h.find(p=>p.publicName==='HelmetMon').key;
+const sludgeKey=p7h.find(p=>p.publicName==='SludgeVictim').key;
+
+// 7H.1: Critico automatico con Sniper (+3) + STAB (+1) + Focalnastro (salva da KO con 1 PS)
+const critMove=await (await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sniperKey,kind:'move',label:'Idropompa',targets:[sashKey],move:{name:'Idropompa',type:'water',category:'special'},roll:{mode:'physical',pool:4,difficulty:1,faces:[6,6,6,6]}})).json();
+const critDmg=await (await call('1',`battle/${bid7h}`,'POST',{action:'roll_damage',pendingId:critMove.pendingId,targetKey:sashKey,beforeDefense:4,defense:1})).json();
+assert.equal(critDmg.damageBreakdown.stab,1);
+assert.equal(critDmg.damageBreakdown.critical,3);
+assert.equal(critDmg.damageBreakdown.fullPool,7); // 4+1+3-1=7
+const critRes=await (await call('1',`battle/${bid7h}`,'POST',{action:'resolve',id:critMove.pendingId,decision:'hit'})).json();
+assert.equal(critRes.applied[sashKey].after,1);
+assert.equal(critRes.applied[sashKey].focusSash,true);
+
+// 7H.2: Bitorzolelmo infligge 1 danno di rinculo su mossa fisica
+const physMove=await (await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sniperKey,kind:'move',label:'Azione',targets:[helmKey],move:{name:'Azione',type:'normal',category:'physical',contact:true}})).json();
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'resolve',id:physMove.pendingId,decision:'hit',successes:3,defense:1,category:'physical'})).status,200);
+assert.equal((await (await call('1',`battle/${bid7h}`)).json()).battle.state.participants.find(p=>p.key===sniperKey).hp.current,9);
+
+// 7H.3: Precedenza reazioni (reazione-1 non può rispondere a reazione-2 o reazione-tardiva-1; reazione-3 sì)
+const parentReact=await (await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sashKey,kind:'react',label:'Reazione 2',targets:[sniperKey]})).json();
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sniperKey,kind:'react',label:'Reazione 1',reactionTo:parentReact.pendingId})).status,409);
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sniperKey,kind:'react',label:'Reazione 3',reactionTo:parentReact.pendingId})).status,200);
+const lateParent=await (await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sashKey,kind:'react',label:'Reazione tardiva 1',targets:[sniperKey]})).json();
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sniperKey,kind:'react',label:'Reazione 4',reactionTo:lateParent.pendingId})).status,409);
+
+// 7H.4: Fine round: Avanzi (+1 PS su SniperMon: 9->10) e Fangopece (-1 PS su non-Veleno: 6->5)
+for(let i=0;i<4;i++)assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'next'})).status,200);
+const afterRound=(await (await call('1',`battle/${bid7h}`)).json()).battle.state.participants;
+assert.equal(afterRound.find(p=>p.key===sniperKey).hp.current,10);
+assert.equal(afterRound.find(p=>p.key===sludgeKey).hp.current,5);
+
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'end',outcome:'Test 7H completato'})).status,200);
+assert.equal((await call('1',`battle/${bid7h}`,'DELETE')).status,200);
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

@@ -7,9 +7,11 @@ export async function battleItemPayload(db:D1Database,itemId:number|null|undefin
   if(!raw)fail(409,'BATTLE_ITEM_MODEL_MISSING','Definizione strumento non disponibile.');
   const model=JSON.parse(raw) as {consumable?:boolean;maxUses?:number|null;useProfile?:{effects?:ItemEffect[]}};
   const effects=model.useProfile?.effects;
-  if(!model.consumable||model.maxUses!==null&&model.maxUses!==undefined||!effects?.length)
-    fail(501,'BATTLE_ITEM_PROFILE_NOT_MIGRATED','Questo strumento richiede la gestione delle dosi o una risoluzione specifica.');
-  const payload:{hpDelta?:number;willDelta?:number;cureCondition?:string}={};
+  const maxUses=model.maxUses===null||model.maxUses===undefined?null:model.maxUses;
+  if(!model.consumable||(maxUses!==null&&(!Number.isSafeInteger(maxUses)||maxUses<1||maxUses>100))||!effects?.length)
+    fail(501,'BATTLE_ITEM_PROFILE_NOT_MIGRATED','Questo strumento richiede una risoluzione specifica.');
+  const payload:{hpDelta?:number;willDelta?:number;cureCondition?:string;maxUses?:number}={};
+  if(maxUses!==null&&maxUses>1)payload.maxUses=maxUses;
   for(const effect of effects){
     if(effect.delayHours||effect.durationHours||effect.outsideBattleOnly||effect.requiresRest)
       fail(501,'BATTLE_ITEM_PROFILE_NOT_MIGRATED');
