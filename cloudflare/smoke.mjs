@@ -1436,6 +1436,8 @@ assert.equal((await call('2','battle','POST',{name:'Vietato'})).status,403);
 // Ripristina CAMERA/DEX/MED e inserisce due Pokémon di prova (70, 71) + strumenti borsa (Poké Ball + Pozione)
 const battlePoke1={mega:false,values:{dbId:70,name:'Riolu',species:'Riolu',type1:'fighting',hpCurrent:5,hpMax:5,willCurrent:4,willMax:4,def:1,spd:1}};
 const battlePoke2={mega:false,values:{dbId:71,name:'Eevee',species:'Eevee',type1:'normal',hpCurrent:6,hpMax:6,willCurrent:3,willMax:3,def:1,spd:1}};
+battlePoke1.values.abilities=[{id:7001,name:'Cecchino',slug:'sniper',isActive:false},{id:7002,name:'Impaccio',slug:'klutz',isActive:true}];
+battlePoke2.values.abilities=[{id:7101,name:'Adattabilità',slug:'adaptability'}];
 const battleTrainerState={
   ...trainer2State,
   modules:[
@@ -1465,6 +1467,13 @@ assert.equal(configuredState.combatRules.damageMode,'average');
 assert.equal((await call('1',`battle/${configuredBattle.id}`,'DELETE')).status,200);
 if(savedCampaignRules)sql.prepare("UPDATE rules SET settings=? WHERE campaign='master'").run(savedCampaignRules.settings);
 else sql.exec("DELETE FROM rules WHERE campaign='master'");
+const selectOwnedBattleAbilities=async id=>{
+  const view=(await (await call('2',`battle/${id}`)).json()).battle;
+  for(const row of view.state.abilitySelection.filter(row=>row.canSelect&&row.options.length)){
+    const result=await call('2',`battle/${id}`,'POST',{action:'select_ability',pokemonId:row.pokemonId,abilityId:row.options[0].id});
+    assert.equal(result.status,200,JSON.stringify(await result.json()));
+  }
+};
 const battleCreated=await (await call('1','battle','POST',{name:'Test Arena 7A-7E'})).json();
 assert.ok(Number.isInteger(battleCreated.id));
 const bid=battleCreated.id;
@@ -1478,7 +1487,13 @@ assert.equal((await call('1',`battle/${bid}`,'POST',{action:'settings',notes:'No
 const bDraft=(await (await call('1',`battle/${bid}`)).json()).battle;
 const npcKey=bDraft.state.participants.find(p=>p.key.startsWith('npc:'))?.key;
 assert.ok(npcKey);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'start'})).status,409);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'select_ability',pokemonId:70,abilityId:7001})).status,403);
+assert.equal((await call('2',`battle/${bid}`,'POST',{action:'select_ability',pokemonId:70,abilityId:999999})).status,400);
+assert.equal((await (await call('2','battle/me')).json()).battle.status,'draft');
+await selectOwnedBattleAbilities(bid);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'start'})).status,200);
+assert.equal((await call('2',`battle/${bid}`,'POST',{action:'select_ability',pokemonId:70,abilityId:7002})).status,409);
 
 // Blocco audio/scena/CAMERA
 assert.equal(sql.prepare("SELECT status FROM audio_encounters WHERE campaign='master' AND id=?").get(bid)?.status,'active');
@@ -1609,7 +1624,10 @@ sql.prepare("UPDATE bags SET items=?,token=? WHERE campaign='master' AND trainer
 // Modulo 7F: strumenti a dosi, bacche canoniche, roll_accuracy / roll_damage e damageMode
 const berryMon1={mega:false,values:{dbId:72,name:'Snorlax',species:'Snorlax',type1:'normal',hpCurrent:4,hpMax:10,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9010,heldItemName:'Baccacedro'}};
 const berryMon2={mega:false,values:{dbId:73,name:'Pikachu',species:'Pikachu',type1:'electric',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9011,heldItemName:'Baccaliegia'}};
+berryMon1.values.abilities=[{id:7201,name:'Immunità',slug:'immunity'}];
+berryMon2.values.abilities=[{id:7301,name:'Statico',slug:'static'}];
 const unknownHeldMon={mega:false,values:{dbId:74,name:'Skarmory',species:'Skarmory',type1:'steel',type2:'flying',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:2,spd:1,heldItemName:'Avanzi'}};
+unknownHeldMon.values.abilities=[{id:7401,name:'Vigore',slug:'sturdy'}];
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify({
   ...trainer2State,
   pokemon:[...trainer2State.pokemon,berryMon1,berryMon2,unknownHeldMon]
@@ -1630,6 +1648,7 @@ assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemo
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:74,team:'blu',initiative:4})).status,200);
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Dummy',species:'Bidoof',types:'normal',hpMax:20,willMax:2,defense:1,team:'rossa',initiative:2})).status,200);
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{actionLimit:5,damageMode:'average'}})).status,200);
+await selectOwnedBattleAbilities(bid7f);
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'start'})).status,200);
 const dummyKey=(await (await call('1',`battle/${bid7f}`)).json()).battle.state.participants.find(p=>p.key.startsWith('npc:'))?.key;
 assert.ok(dummyKey);
@@ -1729,7 +1748,7 @@ const gMon2={mega:false,values:{dbId:76,name:'Buneary',species:'Buneary',type1:'
 const gMon3={mega:false,values:{dbId:77,name:'Appletun',species:'Appletun',type1:'grass',type2:'dragon',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldItemName:'Baccacedro',abilities:['ripen']}};
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify({
   ...trainer2State,
-  pokemon:[...trainer2State.pokemon,gMon1,gMon2,gMon3]
+  pokemon:[...trainer2State.pokemon,...[gMon1,gMon2,gMon3].map((mon,i)=>({...mon,values:{...mon.values,abilities:[{id:7501+i,name:mon.values.abilities?.[0]??'Giustizia',slug:mon.values.abilities?.[0]??'justified'}]}}))]
 }));
 sql.prepare("UPDATE bags SET items=?,token='battle-bag-7g' WHERE campaign='master' AND trainer=2").run(JSON.stringify([
   ...JSON.parse(savedBagRow.items),
@@ -1743,6 +1762,7 @@ assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'pokemo
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:76,team:'blu',initiative:5})).status,200);
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:77,team:'blu',initiative:4})).status,200);
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Tyranitar Selvatico',species:'Tyranitar',types:'rock/dark',hpMax:15,willMax:3,defense:2,team:'rossa',initiative:3,abilities:['unnerve']})).status,200);
+await selectOwnedBattleAbilities(bid7g);
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'start'})).status,200);
 const tyraKey=(await (await call('1',`battle/${bid7g}`)).json()).battle.state.participants.find(p=>p.key.startsWith('npc:'))?.key;
 assert.ok(tyraKey);

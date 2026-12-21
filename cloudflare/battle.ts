@@ -1,3 +1,4 @@
+import {battleAbilityOptions,type BattleAbility} from './battle-ability-selection.ts';
 import {battleItemPayload} from './battle-items.ts';
 import {
   abilitySlugs,
@@ -51,7 +52,7 @@ type BattleParticipant={
   turnOrder?:number;inArena?:boolean;pendingArena?:boolean;coverTurnDeferred?:boolean;
   manualOutOfRange?:boolean;outOfRange?:string[];types?:string;rank?:string;species?:string;speciesId?:number|null;
   hpCurrent?:number;hpMax?:number;willCurrent?:number;willMax?:number;defense?:number;specialDefense?:number;
-  heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
+  abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
 };
 type PendingAction={
   id:string;key:string;trainerId:number;kind:string;label:string;note:string;targets:string[];module?:string;
@@ -123,6 +124,7 @@ type BattleState={
   obedience:Record<string,string>;
   combatEffects:Record<string,CombatEffectsEntry>;
   battleForms:Record<string,{mega?:MegaFormRecord}>;
+  abilitySelections?:Record<string,{ability:BattleAbility;selectedBy:string}>;
   megaUsed?:Record<string,number>;
   heldUsed:Record<string,boolean>;
   pursuitMarks:Record<string,boolean>;
@@ -187,6 +189,37 @@ function hydrateState(raw:string):BattleState{
 }
 
 // Match the existing single-payer ledger while the multi-payer/holding paths migrate.
+function abilitiesReady(state:BattleState):boolean{
+  return Object.values(state.participants).every(p=>!p.pokemonId||!!state.abilitySelections?.[String(p.pokemonId)]);
+}
+async function abilitySelectionView(db:D1Database,campaign:string,state:BattleState,member:Member,status:BattleStatus){
+  const master=member.role==='master',trainer=Number(member.trainerId??0);
+  const ownerIds=master?[...new Set(Object.values(state.participants).map(p=>p.trainerId).filter((id):id is number=>!!id))]:[trainer];
+  const {results}=await db.prepare('SELECT trainer,state FROM roster WHERE campaign=? AND trainer IN (SELECT value FROM json_each(?))')
+    .bind(campaign,JSON.stringify(ownerIds)).all<{trainer:number;state:string}>();
+  const rosters=new Map(results.map(row=>[row.trainer,JSON.parse(row.state) as RosterState]));
+  const rows=new Map<number,{pokemonId:number;name:string;required:boolean;canSelect:boolean;options:BattleAbility[]}>();
+  for(const p of Object.values(state.participants)){
+    if(!p.pokemonId||(!master&&p.trainerId!==trainer))continue;
+    const canSelect=p.isPlayer?p.trainerId===trainer&&trainer>0:master;
+    const current=p.trainerId?rosters.get(p.trainerId)?.pokemon.find(mon=>mon.values.dbId===p.pokemonId):undefined;
+    rows.set(p.pokemonId,{pokemonId:p.pokemonId,name:p.name,required:true,canSelect,
+      options:canSelect?battleAbilityOptions(current?.values.abilities):[]});
+  }
+  if(!master&&trainer>0){
+    for(const mon of rosters.get(trainer)?.pokemon??[]){
+      const p=mon.values;
+      if(!p.isReserve&&!rows.has(p.dbId))rows.set(p.dbId,{pokemonId:p.dbId,name:p.name||p.species||'Pokémon',required:false,
+        canSelect:true,options:battleAbilityOptions(p.abilities)});
+    }
+  }
+  return [...rows.values()].map(row=>{
+    const selected=state.abilitySelections?.[String(row.pokemonId)]?.ability;
+    return {...row,options:row.options.map(({id,name})=>({id,name})),locked:status!=='draft'&&!!selected,
+      selectedId:selected?.id??null,selectedName:selected?.name??null};
+  });
+}
+
 function actionCost(p:PendingAction):number{
   if(!p.countsAction||p.kind==='noDefense')return 0;
   return p.actionCost??1;
@@ -317,10 +350,11 @@ function syncSideEffectStatements(
   return ops;
 }
 
-function projectBattle(row:BattleRow,events:EventRow[],member:Member){
+async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],member:Member){
   const master=member.role==='master';
   const myTrainer=member.trainerId?Number(member.trainerId):null;
   const state=hydrateState(row.state_json);
+  const abilitySelection=await abilitySelectionView(db,row.campaign,state,member,row.status);
   const participants=Object.values(state.participants)
     .filter(p=>master||p.visible||p.trainerId===myTrainer)
     .map(p=>{
@@ -386,6 +420,7 @@ function projectBattle(row:BattleRow,events:EventRow[],member:Member){
       round:state.round,activeKey:state.activeKey,official:state.official,sceneEnded:state.sceneEnded,
       allowNormal:state.allowNormal,description:state.description,registerDex:state.registerDex,
       location:state.location,outcome:state.outcome,moduleRules:state.moduleRules,
+      abilitySelection,abilitySelectionReady:abilitiesReady(state),
       combatRules:state.combatRules,conditionCatalog:CONDITION_CATALOG,
       ...(master?{dexGrants:state.dexGrants??{}}:{dexGrantedTargets:Object.keys(state.dexGrants?.[String(myTrainer)]??{})}),
       fieldPresets:CORE_FIELD_PRESETS,participants,effects,pending,
@@ -659,22 +694,22 @@ export async function getBattle(db:D1Database,member:Member,battleId:number){
   }
   const {results:events}=await db.prepare('SELECT id,round_number,data_json,created_at FROM battle_events WHERE campaign=? AND battle=? ORDER BY id')
     .bind(member.campaignId,battleId).all<EventRow>();
-  return {battle:projectBattle(row,events,member)};
+  return {battle:await projectBattle(db,row,events,member)};
 }
 
 export async function getMyBattle(db:D1Database,member:Member,req:Request){
   if(member.role!=='trainer'||!member.trainerId)return {battle:null};
   const row=await db.prepare(`SELECT b.* FROM battle_encounters b
     JOIN battle_memberships m ON m.campaign=b.campaign AND m.battle=b.id
-    WHERE b.campaign=? AND m.trainer=? AND b.status IN ('active','paused')
-    ORDER BY b.id DESC LIMIT 1`)
+    WHERE b.campaign=? AND m.trainer=? AND b.status IN ('draft','active','paused')
+    ORDER BY CASE b.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,b.id DESC LIMIT 1`)
     .bind(member.campaignId,Number(member.trainerId)).first<BattleRow>();
   if(!row)return {battle:null};
   const version=new URL(req.url).searchParams.get('version')??'';
   if(version===`${row.id}-${row.revision}`)return {unchanged:true};
   const {results:events}=await db.prepare('SELECT id,round_number,data_json,created_at FROM battle_events WHERE campaign=? AND battle=? ORDER BY id')
     .bind(member.campaignId,row.id).all<EventRow>();
-  return {battle:projectBattle(row,events,member)};
+  return {battle:await projectBattle(db,row,events,member)};
 }
 
 export async function deleteBattle(db:D1Database,member:Member,accountId:string,battleId:number,sceneChanged:()=>void){
@@ -990,6 +1025,8 @@ export async function mutateBattle(
   if(Object.hasOwn(ALLOWED_STATUS_TRANSITIONS,action)){
     if(!master)fail(403,'MASTER_ONLY');
     if(!ALLOWED_STATUS_TRANSITIONS[action].includes(status))fail(409,'INVALID_STATUS_TRANSITION');
+    if((action==='start'||action==='resume')&&!abilitiesReady(state))
+      fail(409,'BATTLE_ABILITIES_REQUIRED','Conferma una sola abilità per ogni Pokémon prima della lotta.');
     status=action==='start'||action==='resume'?'active':action==='pause'?'paused':'ended';
     if(status==='active'&&!state.activeKey){
       state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state))[0]??null;
@@ -1019,6 +1056,31 @@ export async function mutateBattle(
     }
     newEvents.push({kind:'status',label:`Incontro: ${status}`,public:true});
     syncScene=true;
+  }else if(action==='select_ability'){
+    if(status==='ended')fail(409,'BATTLE_ABILITIES_LOCKED');
+    const pokemon=body.pokemonId,choice=body.abilityId;
+    if(typeof pokemon!=='number'||!Number.isSafeInteger(pokemon)||pokemon<1||
+      typeof choice!=='number'||!Number.isSafeInteger(choice)||choice<1)fail(400,'INVALID_ABILITY_SELECTION');
+    const registered=Object.values(state.participants).find(p=>p.pokemonId===pokemon);
+    const trainer=master?registered?.trainerId:Number(member.trainerId??0);
+    if(!trainer||(!master&&!Object.values(state.participants).some(p=>p.trainerId===trainer)))fail(403,'FORBIDDEN_PARTICIPANT');
+    const owner=await db.prepare('SELECT trainerType FROM trainers WHERE campaign=? AND id=?').bind(campaign,trainer).first<{trainerType:string}>();
+    if(!owner||(owner.trainerType==='PG'?(master||trainer!==Number(member.trainerId??0)):!master||!registered))
+      fail(403,'FORBIDDEN_ABILITY_SELECTION');
+    const loaded=await loadRoster(db,campaign,trainer);
+    const mon=loaded?.state.pokemon.find(p=>p.values.dbId===pokemon);
+    if(!loaded||!mon)fail(404,'POKEMON_NOT_FOUND');
+    const previous=state.abilitySelections?.[String(pokemon)];
+    if(previous&&status!=='draft'&&previous.ability.id!==choice)fail(409,'BATTLE_ABILITIES_LOCKED');
+    const ability=previous&&status!=='draft'?previous.ability:battleAbilityOptions(mon.values.abilities).find(a=>a.id===choice);
+    if(!ability)fail(400,'ABILITY_NOT_POSSESSED');
+    state.abilitySelections??={};
+    state.abilitySelections[String(pokemon)]={ability,selectedBy:accountId};
+    if(registered){registered.abilityOptions=battleAbilityOptions(mon.values.abilities);registered.abilities=abilitySlugs([ability]);}
+    // Bind the possessed option to the same roster revision at commit.
+    rosterChanges.set(trainer,loaded);
+    newEvents.push({kind:'select_ability',key:registered?.key,trainerId:trainer,label:`${mon.values.name||'Pokémon'} · abilità scelta: ${ability.name}`,public:false});
+    responsePayload={pokemonId:pokemon,abilityId:choice};
   }else if(action==='add'){
     if(!master)fail(403,'MASTER_ONLY');
     const kind=body.kind==='pokemon'?'pokemon':'trainer';
@@ -1043,6 +1105,7 @@ export async function mutateBattle(
         };
       }else{
         const ownerId=typeof body.trainerId==='number'&&body.trainerId>0?body.trainerId:null;
+        if(status!=='draft'&&!state.abilitySelections?.[String(rawId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
         const r=ownerId?await loadRoster(db,campaign,ownerId):null;
         const mon=r?.state.pokemon.find(m=>m.values.dbId===rawId);
         if(!mon)fail(404,'POKEMON_NOT_FOUND');
@@ -1057,7 +1120,8 @@ export async function mutateBattle(
           publicName:cleanText(body.publicName,120)||monName,name:monName,owner:tr?.name,
           species:mon.values.species,speciesId:mon.values.speciesId??null,rank:mon.values.rank,
           heldItem:mon.values.heldItemName??undefined,
-          ...(mon.values.abilities?{abilities:abilitySlugs(mon.values.abilities)}:{}),
+          abilityOptions:battleAbilityOptions(mon.values.abilities),
+          abilities:abilitySlugs(state.abilitySelections?.[String(rawId)]?[state.abilitySelections[String(rawId)].ability]:[]),
           initiative:typeof body.initiative==='number'?body.initiative:null,
           types:[mon.values.type1,mon.values.type2].filter(Boolean).join('/'),
           hpCurrent:mon.values.hpCurrent,hpMax:mon.values.hpMax,
@@ -1357,6 +1421,7 @@ export async function mutateBattle(
     if(!master&&(p.trainerId!==Number(member.trainerId??0)))fail(403,'FORBIDDEN_PARTICIPANT');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
 
+    if(p.pokemonId&&!state.abilitySelections?.[String(p.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
     const hooks=assertMoveHooksSupported(body.hooks);
     // These provisional adapters accept explicit effects, not canonical model IDs.
     // Keep them Master-only until the corresponding authoritative catalogues exist.
@@ -1432,6 +1497,7 @@ export async function mutateBattle(
       const loaded=await loadRoster(db,campaign,p.trainerId);
       const nextMon=loaded?.state.pokemon.find(m=>m.values.dbId===switchToPokemonId);
       if(!nextMon||nextMon.values.hpCurrent<=0)fail(409,'SWITCH_POKEMON_UNAVAILABLE');
+      if(!state.abilitySelections?.[String(nextMon.values.dbId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
     }else if(kind==='mega'){
       if(!p.isPokemon||!p.pokemonId)fail(400,'MEGA_REQUIRES_POKEMON');
       if(p.trainerId&&state.megaUsed?.[String(p.trainerId)]!==undefined)fail(409,'MEGA_ALREADY_USED','L’Allenatore ha già usato la Megaevoluzione.');
@@ -1636,6 +1702,7 @@ export async function mutateBattle(
     if(!pending)fail(404,'PENDING_NOT_FOUND');
     const source=state.participants[pending.key];
     const decision=cleanText(body.decision,40)||'apply';
+    if(decision!=='cancel'&&source?.pokemonId&&!state.abilitySelections?.[String(source.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
     if(decision!=='cancel'&&!pending.masterDefinedEffects&&
       (pending.hooks?.length||(pending.kind==='held'&&!pending.serverDerivedBerry)||pending.kind==='mega'))
       fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Annulla la richiesta precedente e ridefinisci l’effetto come Master.');
@@ -1747,6 +1814,7 @@ export async function mutateBattle(
       const loaded=await loadRoster(db,campaign,source.trainerId);
       const nextMon=loaded?.state.pokemon.find(m=>m.values.dbId===pending.switchToPokemonId);
       if(!nextMon||nextMon.values.hpCurrent<=0)fail(409,'SWITCH_POKEMON_UNAVAILABLE');
+      if(!state.abilitySelections?.[String(nextMon.values.dbId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
       const nextKey=`p:${nextMon.values.dbId}`;
       const monName=nextMon.values.name||nextMon.values.species||'Pokémon';
       source.active=false;
@@ -1756,7 +1824,8 @@ export async function mutateBattle(
         publicName:monName,name:monName,owner:source.owner,species:nextMon.values.species,
         speciesId:nextMon.values.speciesId??null,rank:nextMon.values.rank,
         heldItem:nextMon.values.heldItemName??undefined,
-        ...(nextMon.values.abilities?{abilities:abilitySlugs(nextMon.values.abilities)}:{}),
+        abilityOptions:battleAbilityOptions(nextMon.values.abilities),
+        abilities:abilitySlugs([state.abilitySelections![String(nextMon.values.dbId)].ability]),
         initiative:source.initiative,turnOrder:source.turnOrder,
         types:[nextMon.values.type1,nextMon.values.type2].filter(Boolean).join('/'),
         hpCurrent:nextMon.values.hpCurrent,hpMax:nextMon.values.hpMax,
