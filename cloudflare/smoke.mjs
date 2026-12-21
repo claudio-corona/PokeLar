@@ -2050,6 +2050,39 @@ assert.equal((await (await call('1',`battle/${recoveryBattle}`)).json()).battle.
 assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${recoveryBattle}`,'DELETE')).status,200);
 
+// Persistent counters survive closing and reopening a different encounter.
+const counterBattle=async()=>{
+  const id=(await (await call('1','battle','POST',{name:'Persistent counter'})).json()).id;
+  assert.equal((await call('1',`battle/${id}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
+  await selectOwnedBattleAbilities(id);
+  assert.equal((await call('1',`battle/${id}`,'POST',{action:'start'})).status,200);
+  return id;
+};
+const counterA=await counterBattle();
+assert.equal((await call('1',`battle/${counterA}`,'POST',{action:'condition_edit',key:'p:80',condition:'burn'})).status,200);
+const burnRecovery={action:'condition_check',key:'p:80',condition:'burn',roll:{mode:'successes',successes:1}};
+assert.equal((await call('1',`battle/${counterA}`,'POST',burnRecovery)).status,200);
+assert.equal((await call('1',`battle/${counterA}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${counterA}`,'POST',{action:'end'})).status,200);
+const counters=JSON.parse(sql.prepare("SELECT record FROM battle_condition_state WHERE campaign='master' AND pokemon=80").get().record);
+assert.equal(counters.burn.successes,1);
+assert.equal(counters.burn.elapsed,1);
+assert.equal(counters.burn.lastTest,undefined);
+sql.exec("UPDATE battle_condition_state SET record=json_set(record,'$.burn.applier','private-counter-source'),revision=revision+1 WHERE campaign='master' AND pokemon=80");
+const counterB=await counterBattle();
+const restoredCounter=(await (await call('2',`battle/${counterB}`)).json()).battle;
+assert.equal(restoredCounter.state.participants[0].conditions.find(c=>c.id==='burn').successes,1);
+assert.equal(JSON.stringify(restoredCounter).includes('private-counter-source'),false);
+assert.equal((await call('1',`battle/${counterB}`,'POST',burnRecovery)).status,200);
+assert.equal(JSON.parse(sql.prepare("SELECT record FROM battle_condition_state WHERE campaign='master' AND pokemon=80").get().record).burn.applier,'private-counter-source');
+assert.equal((await call('1',`battle/${counterB}`,'POST',{action:'next'})).status,200);
+assert.equal((await (await call('1',`battle/${counterB}`,'POST',{...burnRecovery,roll:{mode:'successes',successes:2}})).json()).recovered,true);
+assert.deepEqual(JSON.parse(sql.prepare("SELECT record FROM battle_condition_state WHERE campaign='master' AND pokemon=80").get().record),{});
+for(const id of [counterA,counterB]){
+  if(id===counterB)assert.equal((await call('1',`battle/${id}`,'POST',{action:'end'})).status,200);
+  assert.equal((await call('1',`battle/${id}`,'DELETE')).status,200);
+}
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

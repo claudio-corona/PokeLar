@@ -1,5 +1,6 @@
 import {readFileSync,readdirSync} from 'node:fs';
 export const groups={
+  battleConditionState:['battle_condition_state'],
   battleCatalogue:['battle_move_catalog','battle_ability_catalog'],
   stock:['teaching_items','teaching_moves','rules','bags'],
   balances:['trainer_balances'],

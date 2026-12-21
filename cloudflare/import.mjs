@@ -11,9 +11,12 @@ if(!dir||!['--check','--apply-staging','--append-media','--stock'].includes(mode
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
-// Older snapshots must leave the new incremental group pending.
-if(!existsSync(join(dir,'battle-catalogue'))&&rows.some(([table])=>['battle_move_catalog','battle_ability_catalog'].includes(table)))throw Error('Pacchetto catalogo combattimenti incompleto');
-if(!existsSync(join(dir,'battle-catalogue')))pending=pending.filter(name=>name!=='battleCatalogue');
+// Older snapshots must leave newly added incremental groups pending.
+for(const [group,marker] of Object.entries({battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
+  if(existsSync(join(dir,marker)))continue;
+  if(rows.some(([table])=>groups[group].includes(table)))throw Error('Pacchetto '+group+' incompleto');
+  pending=pending.filter(name=>name!==group);
+}
 const objects=new Set();
 const tables=['accounts','campaigns','trainers','members','notes','messages','resources','audio_files','soundboards','audio_places','audio_positions','audio_encounters','audio_participants','roster','species','pokedex','dice_rolls','folders','nero','documents','archive_files',...stock];
 const db=new DatabaseSync(':memory:');

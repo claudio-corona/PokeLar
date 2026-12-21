@@ -1,3 +1,4 @@
+import {conditionRecord,persistentConditionRecords} from './battle-condition-state.ts';
 import {battleConditionImmune,battleStatusDamageSuppressed,battlePoisonHeal} from './battle-condition-immunity.ts';
 import {battleStatusParts,battleStatusLabel,conditionKeys} from './battle-status.ts';
 import {battleCatalogueMetadata} from './battle-catalogue.ts';
@@ -473,19 +474,50 @@ async function currentBattleDefense(db:D1Database,campaign:string,pokemon:number
   return {...read,version:await hash(read.snapshot)};
 }
 
-function initialBattleConditions(state:BattleState,p:BattleParticipant){
+async function readConditionState(db:D1Database,campaign:string,pokemon:number){
+  const tx=mutationStates.get(db)!;
+  if(tx.conditionRows.has(pokemon))return tx.conditionRows.get(pokemon)!;
+  const row=await db.prepare('SELECT revision,record FROM battle_condition_state WHERE campaign=? AND pokemon=?')
+    .bind(campaign,pokemon).first<{revision:number;record:string}>();
+  const value={revision:row?.revision??0,record:row?JSON.parse(row.record) as Record<string,unknown>:{}};
+  tx.conditionRows.set(pokemon,value);return value;
+}
+async function initialBattleConditions(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant){
   if(!p.pokemonId)return;
-  const kinds=battleStatusParts(p.statusCondition).known;
-  for(const id of kinds){
+  const saved=await readConditionState(db,campaign,p.pokemonId);
+  for(const id of battleStatusParts(p.statusCondition).known){
+    const raw=BATTLE_CONDITIONS[id].category==='volatile'?{}:saved.record[id];
+    if(raw&&typeof raw==='object'&&('corroded' in raw&&raw.corroded||'bypassedImmunity' in raw&&raw.bypassedImmunity))
+      fail(501,'BATTLE_CONDITION_VARIANT_NOT_MIGRATED');
     state.conditions[p.key]??={};
-    state.conditions[p.key][id]??={id,origin:'Scheda Pokémon',appliedRound:null,elapsed:0,successes:0,iceHp:null,expiresRound:null};
+    state.conditions[p.key][id]??=conditionRecord(id,raw);
   }
 }
+
 async function persistBattleConditions(db:D1Database,campaign:string,state:BattleState,before:BattleState['conditions'],registeredBefore:Set<string>){
   const tx=mutationStates.get(db)!;
   for(const p of Object.values(state.participants)){
     if(p.pokemonId&&state.battleForms[String(p.pokemonId)]?.mega?.active)continue;
-    if(!registeredBefore.has(p.key)||!p.pokemonId||!p.trainerId||conditionKeys(before[p.key])===conditionKeys(state.conditions[p.key]))continue;
+    if(!registeredBefore.has(p.key)||!p.pokemonId||!p.trainerId)continue;
+    const prior=persistentConditionRecords(before[p.key]??{}),after=persistentConditionRecords(state.conditions[p.key]??{});
+    if(JSON.stringify(prior)!==JSON.stringify(after)){
+      const saved=await readConditionState(db,campaign,p.pokemonId);
+      for(const kind of Object.keys(prior)){
+        if(saved.record[kind]&&JSON.stringify(conditionRecord(kind,saved.record[kind]))!==JSON.stringify(prior[kind])&&
+          JSON.stringify(conditionRecord(kind,saved.record[kind]))!==JSON.stringify(after[kind]))
+          fail(409,'BATTLE_CONDITION_COUNTERS_STALE','Contatori aggiornati in un altro incontro.');
+      }
+      const record={...saved.record};
+      for(const kind of Object.keys(record))if(BATTLE_CONDITIONS[kind]&&BATTLE_CONDITIONS[kind].category!=='volatile')delete record[kind];
+      for(const [kind,value] of Object.entries(after)){
+        const existing=saved.record[kind];
+        record[kind]={...(existing&&typeof existing==='object'?existing:{}),...value};
+        delete (record[kind] as Record<string,unknown>).lastTest;
+        delete (record[kind] as Record<string,unknown>).lastAttempt;
+      }
+      tx.conditionWrites.set(p.pokemonId,JSON.stringify(record));
+    }
+    if(conditionKeys(before[p.key])===conditionKeys(state.conditions[p.key]))continue;
     const loaded=tx.rosters.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
     const mon=loaded?.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId);
     if(!loaded||!mon)fail(409,'BATTLE_CONDITIONS_STALE');
@@ -549,6 +581,8 @@ type MutationState={
   bags:Map<number,{token:string;items:BagItem[]}>;
   consumed:{trainer:number;inventory:number}[];
   catalogueReads:Map<number,string>;
+  conditionRows:Map<number,{revision:number;record:Record<string,unknown>}>;
+  conditionWrites:Map<number,string>;
   profileReads:Map<number,string>;
   defenseReads:{pokemon:number;snapshot:string}[];
   writes:{sql:string;args:(string|number|null)[]}[];
@@ -1068,7 +1102,7 @@ export async function mutateBattle(
   notify:(tags:string[])=>void,
   sceneChanged:()=>void
 ){
-  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),profileReads:new Map(),defenseReads:[],writes:[]};
+  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),defenseReads:[],writes:[]};
   db=new Proxy(db,{get(target,key){const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
   mutationStates.set(db,tx);
   const campaign=member.campaignId;
@@ -1246,7 +1280,7 @@ export async function mutateBattle(
       };
     }
     state.participants[participant.key]=participant;
-    initialBattleConditions(state,participant);
+    await initialBattleConditions(db,campaign,state,participant);
     newEvents.push({kind:'add',label:`Ingresso: ${participant.publicName}`,key:participant.key,public:participant.visible});
     syncScene=true;
   }else if(action==='condition_check'){
@@ -2106,7 +2140,7 @@ export async function mutateBattle(
         willCurrent:nextMon.values.willCurrent,willMax:nextMon.values.willMax,
         defense:nextMon.values.def??1,specialDefense:nextMon.values.spd??1
       };
-      initialBattleConditions(state,state.participants[nextKey]);
+      await initialBattleConditions(db,campaign,state,state.participants[nextKey]);
       if(state.activeKey===source.key)state.activeKey=nextKey;
       state.switcherRound[`trainer:${source.trainerId}`]=state.round;
       syncScene=true;
@@ -2386,6 +2420,8 @@ export async function mutateBattle(
         AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role=? AND trainerId IS ? AND status='active' AND revision=?)
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
           SELECT 1 FROM roster WHERE campaign=? AND trainer=CAST(j.key AS INTEGER) AND revision=j.value))
+        AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE coalesce((
+          SELECT revision FROM battle_condition_state WHERE campaign=? AND pokemon=CAST(j.key AS INTEGER)),0)<>j.value)
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
           SELECT 1 FROM battle_move_catalog WHERE id=CAST(j.key AS INTEGER) AND record=j.value))
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
@@ -2400,6 +2436,7 @@ export async function mutateBattle(
       .bind(name,status,nextRev,nonce,JSON.stringify(state),campaign,battleId,row.revision,
         campaign,accountId,member.role,member.trainerId,member.revision,
         JSON.stringify(Object.fromEntries([...rosterChanges].map(([id,row])=>[id,row.revision]))),campaign,
+        JSON.stringify(Object.fromEntries([...tx.conditionRows].map(([id,row])=>[id,row.revision]))),campaign,
         JSON.stringify(Object.fromEntries(tx.catalogueReads)),
         JSON.stringify(Object.fromEntries(tx.profileReads)),campaign,
         JSON.stringify([...tx.bags].map(([trainer,row])=>({trainer,token:row.token}))),campaign,JSON.stringify(tx.consumed),campaign,
@@ -2425,6 +2462,10 @@ export async function mutateBattle(
   for(const [trainer,bag] of tx.bags)statements.push(db.prepare(
     `UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND ${guardSql}`)
     .bind(JSON.stringify(bag.items),'battle-'+crypto.randomUUID(),campaign,trainer,campaign,battleId,nonce));
+  for(const [pokemon,record] of tx.conditionWrites)statements.push(db.prepare(
+    `INSERT INTO battle_condition_state(campaign,pokemon,revision,record) SELECT ?,?,1,? WHERE ${guardSql}
+      ON CONFLICT(campaign,pokemon) DO UPDATE SET revision=battle_condition_state.revision+1,record=excluded.record`)
+    .bind(campaign,pokemon,record,campaign,battleId,nonce));
   for(const write of tx.writes){
     const sql=write.sql+' AND '+guardSql;
     statements.push(db.prepare(sql).bind(...write.args,campaign,battleId,nonce));
