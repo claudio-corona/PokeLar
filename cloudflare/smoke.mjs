@@ -1912,7 +1912,7 @@ metadataRoster.pokemon.push({mega:false,values:{dbId:80,hpCurrent:7,hpMax:8,will
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(metadataRoster));
 sql.prepare("INSERT INTO holders(campaign,trainer,pokemon,name,blocked) VALUES ('master',2,80,'ProfileMon',NULL)").run();
 sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,master_notes) VALUES ('master',80,0,0,?,'Secret Master profile note')")
-  .run(JSON.stringify({dbId:80,name:'ProfileMon',species:'Squirtle',types:'Acqua',stats:{dex:3,spe:4},skills:{channel:1},derived:{defense:3,specialDefense:2},
+  .run(JSON.stringify({dbId:80,name:'ProfileMon',species:'Squirtle',types:'Acqua',stats:{dex:3,spe:4,ins:2},skills:{channel:1,athletic:1},derived:{defense:3,specialDefense:2},
     abilities:[{id:8001,name:'Acquaiuto',slug:'torrent',isActive:false}],
     moves:[{id:8002,moveId:880,name:'Pistolacqua',type:'Acqua',category:'Speciale',accuracyFormula:'Destrezza + Canalizzazione',damageFormula:'Speciale + Potenza',isLearned:true,isPrepared:true}]}));
 sql.prepare("INSERT INTO teaching_moves(id,category,power) VALUES (880,'Speciale','2')").run();
@@ -2021,6 +2021,34 @@ assert.equal(healed.hp.current,7);
 assert.equal(healed.conditions.some(c=>c.id==='poison'),false);
 assert.equal((await call('1',`battle/${healBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${healBattle}`,'DELETE')).status,200);
+
+// Recovery uses canonical pools, accumulates once per turn and charges sleep actions.
+const recoveryRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+Object.assign(recoveryRoster.pokemon.find(p=>p.values.dbId===80).values,{hpCurrent:8,statusCondition:'Sano'});
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(recoveryRoster));
+const recoveryBattle=(await (await call('1','battle','POST',{name:'Recovery checks'})).json()).id;
+assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
+await selectOwnedBattleAbilities(recoveryBattle);
+assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',{action:'start'})).status,200);
+assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'sleep'})).status,200);
+assert.equal((await call('2',`battle/${recoveryBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002})).status,409);
+const recover={action:'condition_check',key:'p:80',condition:'sleep',roll:{mode:'successes',pool:100,successes:2,automatic:99}};
+assert.equal((await call('2',`battle/${recoveryBattle}`,'POST',recover)).status,403);
+assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',{...recover,roll:{...recover.roll,successes:3}})).status,400);
+const firstRecovery={...recover,requestId:'recover_sleep_01'};
+const recovered1=await (await call('1',`battle/${recoveryBattle}`,'POST',firstRecovery)).json();
+assert.equal(recovered1.roll.pool,2);
+assert.equal(recovered1.successes,2);
+assert.deepEqual(await (await call('1',`battle/${recoveryBattle}`,'POST',firstRecovery)).json(),recovered1);
+assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',recover)).status,409);
+assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await (await call('1',`battle/${recoveryBattle}`,'POST',recover)).json()).successes,4);
+assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await (await call('1',`battle/${recoveryBattle}`,'POST',{...recover,roll:{...recover.roll,successes:1}})).json()).recovered,true);
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(p=>p.values.dbId===80).values.statusCondition,'Sano');
+assert.equal((await (await call('1',`battle/${recoveryBattle}`)).json()).battle.state.participants[0].roundActions,1);
+assert.equal((await call('1',`battle/${recoveryBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${recoveryBattle}`,'DELETE')).status,200);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);

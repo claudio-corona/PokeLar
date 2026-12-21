@@ -138,7 +138,7 @@ export type BattleRoll={
   mode:'digital'|'physical'|'successes';
   pool:number;difficulty:number;automatic:number;faces:number[];
   successes:number;passed:boolean;formula:string;
-  willFate?:boolean;painPenalty?:number;conditionPenalty?:number;accuracyPenalty?:number;
+  willReroll?:{from:number;to:number};willFate?:boolean;painPenalty?:number;conditionPenalty?:number;accuracyPenalty?:number;
   accuracyModifier?:number;effectiveSuccesses?:number;
 };
 

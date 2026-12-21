@@ -31,6 +31,7 @@ import {
   confusionPenaltyByRank,
   coverDefenseBonus,
   escalateCondition,
+  effectiveBattleSuccesses,
   orderedTurnKeys,
   parseReactionRule,
   rollBattlePool,
@@ -48,7 +49,7 @@ type FieldEffect={
 };
 type BattleConditionRecord={
   id:string;origin:string;appliedRound:number|null;successes:number;iceHp:number|null;expiresRound:number|null;
-  elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;sourceKey?:string;
+  lastTest?:string;elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;sourceKey?:string;
 };
 type BattleParticipant={
   key:string;team:string;kind:'trainer'|'pokemon';sourceId:number;isPlayer:boolean;isPokemon:boolean;
@@ -1248,6 +1249,66 @@ export async function mutateBattle(
     initialBattleConditions(state,participant);
     newEvents.push({kind:'add',label:`Ingresso: ${participant.publicName}`,key:participant.key,public:participant.visible});
     syncScene=true;
+  }else if(action==='condition_check'){
+    if(!master)fail(403,'MASTER_ONLY');
+    const key=cleanText(body.key,80);
+    const p=Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
+    if(status!=='active'||!p?.active||!p.pokemonId||!p.trainerId||state.activeKey!==key||Object.keys(state.pending).length)
+      fail(409,'CONDITION_RECOVERY_UNAVAILABLE','Il recupero richiede il turno del Pokémon e nessuna richiesta pendente.');
+    const kind=statusKeyFromLabel(cleanText(body.condition,40));
+    if(!['sleep','burn','majorBurn','severeBurn'].includes(kind))fail(501,'CONDITION_RECOVERY_NOT_MIGRATED');
+    const record=state.conditions[key]?.[kind];
+    if(!record)fail(409,'CONDITION_NOT_PRESENT');
+    if((p.hpCurrent??0)<=0)fail(409,'POKEMON_UNABLE_TO_RECOVER');
+    const token=`${state.round}:${state.turnSequence}`;
+    if(record.lastTest===token)fail(409,'CONDITION_ALREADY_TESTED');
+    if(state.battleForms[String(p.pokemonId)]?.mega?.active||(p.heldItem&&!canonicalPassiveHeldRule(p.heldItem))||
+      Object.values(state.combatEffects[key]?.statStages??{}).some(amount=>amount!==0)||
+      Object.values(state.effects).some(effect=>effect.kind==='visibility'))fail(501,'CONDITION_RECOVERY_MODIFIERS_NOT_MIGRATED');
+    const loaded=await loadBattleRoster(db,campaign,p.trainerId);
+    const pokemon=loaded?.battlePokemon.find(mon=>mon.values.dbId===p.pokemonId);
+    if(!loaded||!pokemon)fail(404,'POKEMON_NOT_FOUND');
+    const values=pokemon.values as unknown as Record<string,unknown>;
+    const stats={...(values.stats??{}) as Record<string,number>};
+    if(state.conditions[key]?.paralysis&&!battleConditionImmune(p,'paralysis',null,false)){
+      if(p.abilities?.some(a=>['quick-feet','piedisvelti'].includes(a)))fail(501,'CONDITION_RECOVERY_MODIFIERS_NOT_MIGRATED');
+      if(typeof stats.dex==='number')stats.dex=Math.max(0,stats.dex-2);
+    }
+    const formula=kind==='sleep'?'Percezione':'Destrezza + Atletica';
+    const pool=battleFormulaPool(formula,{...values,stats});
+    if(pool===null||pool>100)fail(501,'CONDITION_RECOVERY_FORMULA_NOT_MIGRATED');
+    const cost=kind==='sleep'?1:0;
+    assertActionCapacity(state,key,cost);
+    let target=BATTLE_CONDITIONS[kind].recovery;
+    if(kind==='sleep'&&p.abilities?.some(a=>['early-bird','sveglialampo'].includes(a))&&cleanText(record.origin,120).toLowerCase()!=='riposo')target=2;
+    const input=body.roll&&typeof body.roll==='object'&&!Array.isArray(body.roll)?body.roll as Record<string,unknown>:{mode:'digital'};
+    if(input.mode==='successes'&&typeof input.successes==='number'&&input.successes>pool)fail(400,'INVALID_RECOVERY_SUCCESSES');
+    const roll=rollBattlePool({...input,pool,difficulty:1,automatic:0,formula});
+    const will=state.will[key]?.round===state.round?state.will[key]:undefined;
+    const failed=roll.faces.findIndex(face=>face<4);
+    if(will?.roundMode==='reroll'&&failed>=0){
+      let face:number;
+      if(roll.mode==='physical'){
+        if(typeof input.willRerollFace!=='number'||!Number.isInteger(input.willRerollFace)||input.willRerollFace<1||input.willRerollFace>6)
+          fail(400,'WILL_REROLL_FACE_REQUIRED');
+        face=input.willRerollFace;
+      }else face=rollBattlePool({mode:'digital',pool:1}).faces[0];
+      roll.willReroll={from:roll.faces[failed],to:face};roll.faces[failed]=face;
+      if(face>=4)roll.successes++;
+    }
+    if(roll.mode!=='successes')roll.painPenalty=Math.max(0,battlePainPenalty(p.hpCurrent??0,p.hpMax??0)-(will?.painIgnored??0));
+    if(state.conditions[key]?.confusion&&state.conditions[key].confusion.clearRound!==state.round&&!battleConditionImmune(p,'confusion',null,false))
+      roll.conditionPenalty=confusionPenaltyByRank(p.rank);
+    delete roll.effectiveSuccesses;
+    roll.effectiveSuccesses=effectiveBattleSuccesses(roll);roll.passed=roll.effectiveSuccesses>=1;
+    const total=(record.successes??0)+roll.effectiveSuccesses;
+    if(total>=target)delete state.conditions[key][kind];
+    else{record.successes=total;record.lastTest=token;}
+    state.roundActions[key]=(state.roundActions[key]??0)+cost;
+    rosterChanges.set(p.trainerId,loaded);
+    newEvents.push({kind:'resolve',key,trainerId:p.trainerId,decision:'confirm',public:false,countsAction:cost>0,actionKey:key,actionCost:cost,
+      actionKind:kind==='sleep'?'move':'condition_check',roll,label:`${p.publicName} · Recupero ${Math.min(total,target)}/${target}`});
+    responsePayload={roll,successes:total,target,recovered:total>=target};
   }else if(action==='condition_edit'){
     if(!master)fail(403,'MASTER_ONLY');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
@@ -1545,6 +1606,10 @@ export async function mutateBattle(
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
 
     if(p.pokemonId&&!state.abilitySelections?.[String(p.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
+    if(['move','evade','react'].includes(kind))for(const condition of ['sleep','freeze']){
+      if(state.conditions[key]?.[condition]&&!battleConditionImmune(p,condition,null,false))
+        fail(409,'CONDITION_PREVENTS_ACTION','La condizione impedisce questa azione: risolvi prima il recupero.');
+    }
     const hooks=assertMoveHooksSupported(body.hooks);
     // These provisional adapters accept explicit effects, not canonical model IDs.
     // Keep them Master-only until the corresponding authoritative catalogues exist.
