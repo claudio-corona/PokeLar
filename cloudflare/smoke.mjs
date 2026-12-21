@@ -1834,6 +1834,9 @@ assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:snipe
 const lateParent=await (await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sashKey,kind:'react',label:'Reazione tardiva 1',targets:[sniperKey]})).json();
 assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sniperKey,kind:'react',label:'Reazione 4',reactionTo:lateParent.pendingId})).status,409);
 
+for(const pending of (await (await call('1',`battle/${bid7h}`)).json()).battle.state.pending)
+  assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'resolve',pendingId:pending.id,decision:'cancel'})).status,200);
+
 // 7H.4: Fine round: Avanzi (+1 PS su SniperMon: 9->10) e Fangopece (-1 PS su non-Veleno: 6->5)
 for(let i=0;i<4;i++)assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'next'})).status,200);
 const afterRound=(await (await call('1',`battle/${bid7h}`)).json()).battle.state.participants;
@@ -1842,6 +1845,28 @@ assert.equal(afterRound.find(p=>p.key===sludgeKey).hp.current,5);
 
 assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'end',outcome:'Test 7H completato'})).status,200);
 assert.equal((await call('1',`battle/${bid7h}`,'DELETE')).status,200);
+
+// Action reservations use the same ledger as resolution and cannot cross a round.
+const ledger=(await (await call('1','battle','POST',{name:'Action ledger'})).json()).id;
+assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Ledger',hpMax:5,willMax:3,initiative:1})).status,200);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'settings',combatRules:{actionLimit:1}})).status,200);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'start'})).status,200);
+const ledgerKey=(await (await call('1',`battle/${ledger}`)).json()).battle.state.participants[0].key;
+const queue=()=>call('1',`battle/${ledger}`,'POST',{action:'submit',kind:'move',key:ledgerKey,move:{category:'support'}});
+const firstQueue=(await (await queue()).json()).pendingId;
+const secondQueue=(await (await queue()).json()).pendingId;
+const precision={action:'roll_accuracy',pendingId:firstQueue,roll:{mode:'successes',pool:1,successes:1,difficulty:1}};
+assert.equal((await call('1',`battle/${ledger}`,'POST',precision)).status,200);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{...precision,pendingId:secondQueue})).status,409);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'next'})).status,409);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'resolve',pendingId:firstQueue,decision:'cancel'})).status,200);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{...precision,pendingId:secondQueue})).status,200);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'resolve',pendingId:secondQueue,decision:'confirm'})).status,200);
+assert.equal((await queue()).status,409);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'next'})).status,200);
+assert.equal((await queue()).status,200);
+assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${ledger}`,'DELETE')).status,200);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);

@@ -186,6 +186,21 @@ function hydrateState(raw:string):BattleState{
   };
 }
 
+// Match the existing single-payer ledger while the multi-payer/holding paths migrate.
+function actionCost(p:PendingAction):number{
+  if(!p.countsAction||p.kind==='noDefense')return 0;
+  return p.actionCost??1;
+}
+function reservedActions(state:BattleState,key:string,exclude?:string):number{
+  return (state.roundActions[key]??0)+Object.values(state.pending).reduce((sum,p)=>
+    p.id===exclude||(p.actionKey??p.key)!==key||(p.kind==='move'&&!p.roll)
+      ?sum:sum+actionCost(p),0);
+}
+function assertActionCapacity(state:BattleState,key:string,cost:number,exclude?:string){
+  if(cost>0&&reservedActions(state,key,exclude)+cost>state.combatRules.actionLimit)
+    fail(409,'ACTION_LIMIT_REACHED','Azioni del round esaurite o già impegnate.');
+}
+
 function damageCategory(raw:unknown):'physical'|'special'|'support'{
   const value=typeof raw==='string'?raw.toLowerCase():'';
   if(['support','supporto','status','stato'].includes(value))return 'support';
@@ -331,7 +346,7 @@ function projectBattle(row:BattleRow,events:EventRow[],member:Member){
         ...(fx?.protectedRound===state.round?{protected:true}:{}),
         ...(fx?.statStages?{statStages:fx.statStages}:{}),
         ...(master||own?{
-          name:p.name,hp:{current:p.hpCurrent??0,max:p.hpMax??0},roundActions:state.roundActions[p.key]??0,
+          name:p.name,hp:{current:p.hpCurrent??0,max:p.hpMax??0},roundActions:reservedActions(state,p.key),
           ...(fx?.stockpile?{stockpile:fx.stockpile}:{}),
           ...(fx?.stabilized?{stabilized:true}:{})
         }:{}),
@@ -1137,6 +1152,8 @@ export async function mutateBattle(
     if(body.combatRules&&typeof body.combatRules==='object'&&!Array.isArray(body.combatRules)){
       const r=body.combatRules as Record<string,unknown>;
       if(typeof r.actionLimit==='number'&&Number.isInteger(r.actionLimit)&&r.actionLimit>=1&&r.actionLimit<=5){
+        if(Object.keys(state.participants).some(key=>reservedActions(state,key)>Number(r.actionLimit)))
+          fail(409,'ACTION_LIMIT_BELOW_COMMITTED','Il limite è inferiore alle azioni già utilizzate o impegnate.');
         state.combatRules.actionLimit=r.actionLimit;
       }
       if(typeof r.autoPass==='boolean')state.combatRules.autoPass=r.autoPass;
@@ -1267,6 +1284,7 @@ export async function mutateBattle(
     }else{
       const idx=state.activeKey?order.indexOf(state.activeKey):-1;
       if(idx===-1||idx>=order.length-1){
+        if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi o annulla le richieste prima di chiudere il round.');
         const weather=activeWeather(state),terrain=activeTerrain(state);
         // End-of-round condition ticks, field hazards, aqua-ring/ingrain, wish heals
         for(const p of Object.values(state.participants)){
@@ -1347,9 +1365,10 @@ export async function mutateBattle(
     const berryRule=kind==='held'?canonicalBerryRule(p.heldItem):null;
     if(!master&&(hooks.length>0||kind==='mega'||(kind==='held'&&(hasManualHeldFields||!berryRule))))
       fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Questo effetto richiede ancora la definizione autorevole del Master.');
-    const isFree=['pass','evade','react','help','cover','mega','held'].includes(kind);
-    const used=state.roundActions[key]??0;
-    if(!isFree&&used>=state.combatRules.actionLimit)fail(409,'ACTION_LIMIT_REACHED','Azioni del round esaurite.');
+    const requestedModule=cleanText(body.module,32).toUpperCase();
+    const isFree=['pass','evade','react','help','cover','mega','held','noDefense'].includes(kind)||
+      (kind==='module'&&state.moduleRules[requestedModule]!=='action');
+    assertActionCapacity(state,key,isFree?0:1);
 
     const targets=Array.isArray(body.targets)?body.targets.filter((t):t is string=>typeof t==='string'&&!!state.participants[t]):[];
     let inventoryId:number|undefined;
@@ -1516,6 +1535,7 @@ export async function mutateBattle(
       }
       pending.roll=roll;
     }
+    assertActionCapacity(state,pending.actionKey??pending.key,actionCost(pending),id);
     pending.accuracyLocked=true;
     newEvents.push({kind:'roll_accuracy',label:`Precisione: ${pending.label}`,key:pending.key,public:false,roll});
     responsePayload={pendingId:id,...(targetKey?{targetKey}:{}),roll};
@@ -1619,10 +1639,12 @@ export async function mutateBattle(
     if(decision!=='cancel'&&!pending.masterDefinedEffects&&
       (pending.hooks?.length||(pending.kind==='held'&&!pending.serverDerivedBerry)||pending.kind==='mega'))
       fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Annulla la richiesta precedente e ridefinisci l’effetto come Master.');
-    const counts=decision!=='cancel'&&pending.countsAction;
+    const cost=actionCost(pending);
+    const counts=decision!=='cancel'&&cost>0;
     if(counts){
       const payer=pending.actionKey??pending.key;
-      state.roundActions[payer]=(state.roundActions[payer]??0)+(pending.actionCost??1);
+      assertActionCapacity(state,payer,cost,id);
+      state.roundActions[payer]=(state.roundActions[payer]??0)+cost;
     }
     if(pending.kind==='module'&&pending.module==='DEX'&&['apply','hit','confirm'].includes(decision)){
       const dexTarget=state.participants[pending.targets[0]];
@@ -1934,7 +1956,7 @@ export async function mutateBattle(
     }
 
     delete state.pending[id];
-    newEvents.push({kind:'resolve',label:`Risolta: ${pending.label}`,key:pending.key,decision,countsAction:counts,actionCost:pending.actionCost??0,details:appliedByTarget});
+    newEvents.push({kind:'resolve',label:`Risolta: ${pending.label}`,key:pending.key,decision,countsAction:counts,actionKey:pending.actionKey??pending.key,actionCost:cost,details:appliedByTarget});
     responsePayload={applied:appliedByTarget,...responsePayload};
   }else if(action==='obedience'){
     if(!master)fail(403,'MASTER_ONLY');
@@ -1943,8 +1965,13 @@ export async function mutateBattle(
     const decision=cleanText(body.decision,40)||'ok';
     state.obedience[key]=decision;
     if(typeof body.pendingId==='string'&&state.pending[body.pendingId]&&decision==='lose'){
+      const lost=state.pending[body.pendingId];
+      if(lost.key!==key)fail(409,'PENDING_PARTICIPANT_MISMATCH');
+      const payer=lost.actionKey??lost.key;
+      const cost=actionCost(lost);
+      assertActionCapacity(state,payer,cost,lost.id);
       delete state.pending[body.pendingId];
-      state.roundActions[key]=(state.roundActions[key]??0)+1;
+      state.roundActions[payer]=(state.roundActions[payer]??0)+cost;
     }
     newEvents.push({kind:'obedience',label:`Obbedienza (${key}): ${decision}`,key});
   }else if(action==='award'){
