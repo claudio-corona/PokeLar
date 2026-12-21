@@ -1,3 +1,4 @@
+import {battleFormulaPool} from './battle-formulas.ts';
 import {battleAbilityOptions,type BattleAbility} from './battle-ability-selection.ts';
 import {battleItemPayload} from './battle-items.ts';
 import {
@@ -61,7 +62,7 @@ type PendingAction={
   hooks?:MoveHook[];
   masterDefinedEffects?:boolean;
   serverDerivedBerry?:boolean;
-  accuracyLocked?:boolean;
+  accuracyLocked?:boolean;accuracyBase?:number;damageBase?:number;lucky?:{power:number;included:number};
   damageByTarget?:Record<string,{
     damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;
     damageRule?:string;damageRoll?:BattleRoll;
@@ -1250,6 +1251,8 @@ export async function mutateBattle(
       }
       if(typeof r.autoPass==='boolean')state.combatRules.autoPass=r.autoPass;
       if(typeof r.autoRoll==='boolean')state.combatRules.autoRoll=r.autoRoll;
+      if(typeof r.damageMode==='string'&&r.damageMode!==state.combatRules.damageMode&&Object.values(state.pending).some(p=>p.kind==='move'))
+        fail(409,'BATTLE_PENDING_ACTIONS','Risolvi le mosse prima di cambiare la modalità danno.');
       if(r.damageMode==='standard'||r.damageMode==='average'||r.damageMode==='maximum'||r.damageMode==='lucky'){
         state.combatRules.damageMode=r.damageMode;
       }
@@ -1553,6 +1556,7 @@ export async function mutateBattle(
       if(reactRule)checkReactionRule(reactRule,parentRule);
     }
 
+    let accuracyBase:number|undefined,damageBase:number|undefined,lucky:PendingAction['lucky'];
     let move=body.move&&typeof body.move==='object'?body.move as BattleMove:undefined;
     if(kind==='move'&&body.moveId!==undefined){
       if(typeof body.moveId!=='number'||!Number.isSafeInteger(body.moveId)||body.moveId<1||!p.trainerId||!p.pokemonId)
@@ -1567,12 +1571,29 @@ export async function mutateBattle(
         const power=await db.prepare('SELECT power FROM teaching_moves WHERE id=?').bind(move.moveId).first<string>('power');
         if(typeof power==='string'&&/^\d+$/.test(power))move.power=Number(power);
       }
+      if(pokemon){
+        const values=pokemon.values as unknown as Record<string,unknown>;
+        accuracyBase=battleFormulaPool(move.accuracyFormula,values,move.power)??undefined;
+        damageBase=battleFormulaPool(move.damageFormula,values,move.power)??undefined;
+        if(state.combatRules.damageMode==='lucky'&&damageBase!==undefined&&move.power!==undefined){
+          const parts=move.damageFormula?.match(/^(.+?)\s*\+\s*(?:\d+|potenza|power)\s*$/iu);
+          const dice=parts?battleFormulaPool(parts[1],values):null;
+          if(dice!==null){lucky={power:move.power,included:damageBase-dice};damageBase=dice;}
+        }
+      }
       if(loaded)rosterChanges.set(p.trainerId,loaded);
     }
     const useWillFate=body.willFate===true;
     let roll:BattleRoll|undefined;
     if(!(kind==='move'&&body.deferAccuracy===true)&&body.roll&&typeof body.roll==='object'&&!Array.isArray(body.roll)){
-      roll=rollBattlePool(body.roll as Record<string,unknown>,useWillFate);
+      const input=body.roll as Record<string,unknown>;
+      const canonical=body.moveId!==undefined&&kind==='move';
+      if(canonical&&accuracyBase===undefined)fail(501,'ACCURACY_FORMULA_NOT_MIGRATED');
+      if(canonical&&input.mode==='successes'&&typeof input.successes==='number'&&input.successes>accuracyBase!)
+        fail(400,'INVALID_ACCURACY_SUCCESSES');
+      const prepared=canonical?{...input,pool:Math.min(100,accuracyBase!),automatic:0,
+        difficulty:Math.max(Number(input.difficulty??1),reservedActions(state,key)+1),formula:move?.accuracyFormula}:input;
+      roll=rollBattlePool(prepared,useWillFate);
       if(state.conditions[key]?.confusion&&state.conditions[key].confusion.clearRound!==state.round){
         const pen=confusionPenaltyByRank(p.rank);
         roll.conditionPenalty=pen;
@@ -1601,7 +1622,7 @@ export async function mutateBattle(
     const pendingItem:PendingAction={
       id,key,trainerId:p.trainerId??0,kind,label:(body.moveId!==undefined?move?.name:cleanText(body.label,120))||move?.name||kind,note:cleanText(body.note,500),
       targets,roll,module,actionKey:key,actionCost:isFree?0:1,countsAction:!isFree,
-      move,
+      move,accuracyBase,damageBase,lucky,
       hooks:hooks.length?hooks:undefined,
       masterDefinedEffects:master&&(hooks.length>0||(kind==='held'&&!serverDerivedBerry)||kind==='mega'),
       ...(serverDerivedBerry?{serverDerivedBerry:true}:{}),
@@ -1636,7 +1657,11 @@ export async function mutateBattle(
         ?body.roll as Record<string,unknown>
         :{mode:'digital',pool:typeof body.pool==='number'?body.pool:0,difficulty:typeof body.difficulty==='number'?body.difficulty:1};
       if(rollInput.willFate===true)fail(400,'USE_SPEND_WILL','Usa il comando Volontà per spendere la risorsa.');
-      roll=rollBattlePool(rollInput,false);
+      const prepared=pending.accuracyBase===undefined?rollInput:{...rollInput,pool:Math.min(100,pending.accuracyBase),automatic:0,
+        difficulty:Math.max(Number(rollInput.difficulty??1),reservedActions(state,pending.actionKey??pending.key,id)+1),formula:pending.move?.accuracyFormula};
+      if(pending.accuracyBase!==undefined&&prepared.mode==='successes'&&typeof prepared.successes==='number'&&prepared.successes>pending.accuracyBase)
+        fail(400,'INVALID_ACCURACY_SUCCESSES');
+      roll=rollBattlePool(prepared,false);
       if(source&&state.conditions[source.key]?.confusion&&state.conditions[source.key].confusion.clearRound!==state.round){
         const pen=confusionPenaltyByRank(source.rank);
         roll.conditionPenalty=pen;
@@ -1676,9 +1701,9 @@ export async function mutateBattle(
       responsePayload={pendingId:id,targetKey,...staged};
     }else{
       const rollObj=(body.roll&&typeof body.roll==='object'&&!Array.isArray(body.roll))?body.roll as Record<string,unknown>:{};
-      const basePool=body.beforeDefense??rollObj.beforeDefense;
+      const basePool=body.beforeDefense??rollObj.beforeDefense??pending.damageBase;
       if(typeof basePool!=='number'||!Number.isInteger(basePool))fail(400,'DAMAGE_BASE_REQUIRED','Indica il pool base del danno prima della difesa.');
-      const luckyPower=damageMode==='lucky'?(body.luckyPower??pending.move?.power):0;
+      const luckyPower=damageMode==='lucky'?(body.luckyPower??pending.lucky?.power??(!pending.move?.id?pending.move?.power:undefined)):0;
       if(typeof luckyPower!=='number'||!Number.isInteger(luckyPower)||luckyPower<0||luckyPower>100)
         fail(501,'LUCKY_POWER_REQUIRED','Indica la potenza fissa della mossa Lucky.');
       if(basePool<0||basePool>100)fail(400,'INVALID_ROLL_VALUE','Valore numerico fuori intervallo.');

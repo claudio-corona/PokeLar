@@ -1,3 +1,4 @@
+import {battleFormulaPool} from './battle-formulas.ts';
 import {escalateCondition} from './battle-rules.ts';
 import {craftingOutcome} from './crafting-outcome.ts';
 import {computeDamageWithWeather,conditionBlockedByField,damageAfterType,typeModifier} from './battle-rules.ts';
@@ -7,6 +8,11 @@ import assert from 'node:assert/strict';
 import worker from './worker.ts';
 import {hash} from './auth.ts';
 import {createPuzzle,checkPuzzle,puzzleChallenge,puzzleSequence,puzzleNow} from './entity-puzzles.ts';
+
+assert.equal(battleFormulaPool('(Destrezza o Forza) + Rissa',{stats:{dex:3,str:5},skills:{brawl:2}}),7);
+assert.equal(battleFormulaPool('Speciale + Potenza',{stats:{spe:4}},2),6);
+assert.equal(battleFormulaPool('formula sconosciuta',{stats:{spe:4}}),null);
+assert.equal(battleFormulaPool('('.repeat(30)+'1'+')'.repeat(30),{}),null);
 
 const sql=new DatabaseSync(':memory:');
 migrate(sql);
@@ -1894,9 +1900,9 @@ metadataRoster.pokemon.push({mega:false,values:{dbId:80,hpCurrent:7,hpMax:8,will
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(metadataRoster));
 sql.prepare("INSERT INTO holders(campaign,trainer,pokemon,name,blocked) VALUES ('master',2,80,'ProfileMon',NULL)").run();
 sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,master_notes) VALUES ('master',80,0,0,?,'Secret Master profile note')")
-  .run(JSON.stringify({dbId:80,name:'ProfileMon',species:'Squirtle',types:'Acqua',derived:{defense:3,specialDefense:2},
+  .run(JSON.stringify({dbId:80,name:'ProfileMon',species:'Squirtle',types:'Acqua',stats:{dex:3,spe:4},skills:{channel:1},derived:{defense:3,specialDefense:2},
     abilities:[{id:8001,name:'Acquaiuto',slug:'torrent',isActive:false}],
-    moves:[{id:8002,moveId:880,name:'Pistolacqua',type:'Acqua',category:'Speciale',isLearned:true,isPrepared:true}]}));
+    moves:[{id:8002,moveId:880,name:'Pistolacqua',type:'Acqua',category:'Speciale',accuracyFormula:'Destrezza + Canalizzazione',damageFormula:'Speciale + Potenza',isLearned:true,isPrepared:true}]}));
 sql.prepare("INSERT INTO teaching_moves(id,category,power) VALUES (880,'Speciale','2')").run();
 const profileBattle=(await (await call('1','battle','POST',{name:'Canonical profile'})).json()).id;
 assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
@@ -1909,12 +1915,21 @@ assert.equal(profileView.state.abilitySelection.find(r=>r.pokemonId===80).option
 assert.equal((await call('2',`battle/${profileBattle}`,'POST',{action:'select_ability',pokemonId:80,abilityId:8001})).status,200);
 assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'start'})).status,200);
 assert.equal((await call('2',`battle/${profileBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:999999})).status,409);
-const canonicalMove=(await (await call('2',`battle/${profileBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002,
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'settings',combatRules:{damageMode:'maximum'}})).status,200);
+const canonicalMove=(await (await call('2',`battle/${profileBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002,targets:['p:80'],roll:{mode:'successes',pool:100,successes:1,automatic:99,difficulty:1},
   move:{name:'Forged',category:'support',power:100}})).json()).pendingId;
 const canonicalPending=(await (await call('1',`battle/${profileBattle}`)).json()).battle.state.pending.find(p=>p.id===canonicalMove);
 assert.equal(canonicalPending.move.name,'Pistolacqua');
 assert.equal(canonicalPending.move.category,'Speciale');
 assert.equal(canonicalPending.move.power,2);
+assert.equal(canonicalPending.roll.pool,4);
+assert.equal(canonicalPending.roll.successes,1);
+assert.equal(canonicalPending.accuracyBase,4);
+assert.equal(canonicalPending.damageBase,6);
+const canonicalDamage=await (await call('1',`battle/${profileBattle}`,'POST',{action:'roll_damage',pendingId:canonicalMove,targetKey:'p:80'})).json();
+assert.equal(canonicalDamage.damageBreakdown.basePool,6);
+assert.equal(canonicalDamage.damageBreakdown.fullPool,5); // Special defense 2, STAB +1
+
 assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(p=>p.values.dbId===80).values.name,undefined);
 assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${profileBattle}`,'DELETE')).status,200);
