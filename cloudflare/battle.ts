@@ -1,3 +1,4 @@
+import {battleDefenseSnapshotSQL,readBattleDefense} from './battle-defense.ts';
 import {battleFormulaPool} from './battle-formulas.ts';
 import {battleAbilityOptions,type BattleAbility} from './battle-ability-selection.ts';
 import {battleItemPayload} from './battle-items.ts';
@@ -66,7 +67,7 @@ type PendingAction={
   damageByTarget?:Record<string,{
     damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;
     damageRule?:string;damageRoll?:BattleRoll;
-    details?:Record<string,unknown>;
+    details?:Record<string,unknown>;defenseVersion?:string;
     damageBreakdown?:{basePool:number;stab:number;critical:number;statStageMod:number;extraMods:number;defense:number;fullPool:number};
   }>;
   responsesByTarget?:Record<string,{kind:string;passed:boolean;successes:number;roll?:BattleRoll}>;
@@ -461,6 +462,13 @@ async function loadBattleRoster(db:D1Database,campaign:string,trainer:number){
   return {...loaded,battlePokemon:loaded.state.pokemon.map(p=>({...p,values:battlePokemonValues(p.values,profiles.get(p.values.dbId))}))};
 }
 
+async function currentBattleDefense(db:D1Database,campaign:string,pokemon:number|null){
+  if(!pokemon)return null;
+  const read=await readBattleDefense(db,campaign,pokemon);
+  mutationStates.get(db)?.defenseReads.push({pokemon,snapshot:read.snapshot});
+  return {...read,version:await hash(read.snapshot)};
+}
+
 async function getCampaignHour(db:D1Database,campaign:string):Promise<number|null>{
   const row=await db.prepare('SELECT hour FROM campaign_clock WHERE campaign=?')
     .bind(campaign).first<{hour:number|null}>();
@@ -511,6 +519,7 @@ type MutationState={
   bags:Map<number,{token:string;items:BagItem[]}>;
   consumed:{trainer:number;inventory:number}[];
   profileReads:Map<number,string>;
+  defenseReads:{pokemon:number;snapshot:string}[];
   writes:{sql:string;args:(string|number|null)[]}[];
 };
 const mutationStates=new WeakMap<D1Database,MutationState>();
@@ -1011,7 +1020,7 @@ export async function mutateBattle(
   notify:(tags:string[])=>void,
   sceneChanged:()=>void
 ){
-  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],profileReads:new Map(),writes:[]};
+  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],profileReads:new Map(),defenseReads:[],writes:[]};
   db=new Proxy(db,{get(target,key){const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
   mutationStates.set(db,tx);
   const campaign=member.campaignId;
@@ -1680,7 +1689,7 @@ export async function mutateBattle(
     const id=cleanText(body.pendingId||body.id,60);
     const pending=state.pending[id];
     if(!pending||pending.kind!=='move')fail(404,'PENDING_NOT_FOUND');
-    if(pending.roll&&!pending.roll.passed)fail(409,'ACCURACY_FAILED');
+    if((pending.move?.id&&!pending.roll)||(pending.roll&&!pending.roll.passed))fail(409,'ACCURACY_FAILED');
     const rawTarget=cleanText(body.targetKey,80);
     const targetKey=rawTarget||(pending.targets.length===1?pending.targets[0]:'');
     if(!targetKey||!pending.targets.includes(targetKey))fail(400,'TARGET_REQUIRED','Specifica un bersaglio valido della mossa.');
@@ -1688,6 +1697,7 @@ export async function mutateBattle(
     if(!target)fail(404,'PARTICIPANT_NOT_FOUND');
     if(pending.damageByTarget?.[targetKey])fail(409,'DAMAGE_ALREADY_ROLLED');
     const source=state.participants[pending.key];
+    const currentDefense=await currentBattleDefense(db,campaign,target.pokemonId);
     const damageMode=state.combatRules.damageMode??'standard';
     const atkType=cleanText(body.attackType||pending.move?.type,40);
     const category=damageCategory(body.category||pending.move?.category);
@@ -1729,7 +1739,7 @@ export async function mutateBattle(
       const defStages=tfx?.statStages??{};
       const defStageMod=statStageBonus(category==='special'?(defStages.spd??0):(defStages.def??0));
       const cov=coverForParticipant(state,targetKey);
-      const baseDef=typeof body.defense==='number'&&Number.isInteger(body.defense)?body.defense:(category==='special'?(target.specialDefense??0):(target.defense??0));
+      const baseDef=typeof body.defense==='number'&&Number.isInteger(body.defense)?body.defense:(category==='special'?(currentDefense?.values.specialDefense??target.specialDefense??0):(currentDefense?.values.defense??target.defense??0));
       const defense=Math.max(0,baseDef+defStageMod+cov.bonus+(weather==='neve'&&(target.types??'').toLowerCase().includes('ice')?1:0));
       const fullPool=damageMode==='lucky'?Math.min(100,Math.max(0,beforeDefense)):Math.min(100,Math.max(1,beforeDefense-defense));
       let damageRoll:BattleRoll;
@@ -1758,7 +1768,7 @@ export async function mutateBattle(
           (calc.typeMod??0)+calc.weatherMod+calc.screenMod);
       }
       const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,defense,fullPool};
-      const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,details:{damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
+      const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
         ...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods}}};
       pending.damageByTarget[targetKey]=staged;
       newEvents.push({kind:'roll_damage',label:`Danno: ${pending.label} → ${target.publicName}`,key:pending.key,targetKey,public:false,damage:calc.damage,damageRule:damageMode,roll:damageRoll});
@@ -1999,6 +2009,7 @@ export async function mutateBattle(
         newEvents.push({kind:'maneuver',label:`Imboscata pronta su ${target.publicName}`,key:source.key});
       }
     }else if(pending.kind==='move'&&['apply','hit','confirm'].includes(decision)){
+      if(pending.move?.id&&!pending.roll?.passed)fail(409,'ACCURACY_FAILED');
       const accuracySuccesses=pending.roll?.effectiveSuccesses??pending.roll?.successes??0;
       const atkType=cleanText(body.attackType||pending.move?.type,40);
       const category=damageCategory(body.category||pending.move?.category);
@@ -2032,12 +2043,15 @@ export async function mutateBattle(
           continue;
         }
         const staged=pending.damageByTarget?.[tkey];
+        const currentDefense=await currentBattleDefense(db,campaign,target.pokemonId);
+        if(staged&&currentDefense&&staged.defenseVersion!==currentDefense.version)
+          fail(409,'BATTLE_DEFENSE_CHANGED','Difesa o effetti di campagna aggiornati. Annulla la richiesta e prepara nuovamente il danno.');
         const calc=staged
           ?{damage:staged.damage,typeMod:staged.typeMod,weatherMod:staged.weatherMod,screenMod:staged.screenMod}
           :(()=>{
             const defStages=tfx?.statStages??{};
             const defStageMod=statStageBonus(category==='special'?(defStages.spd??0):(defStages.def??0));
-            const baseDef=typeof body.defense==='number'?body.defense:(category==='special'?(target.specialDefense??0):(target.defense??0));
+            const baseDef=typeof body.defense==='number'?body.defense:(category==='special'?(currentDefense?.values.specialDefense??target.specialDefense??0):(currentDefense?.values.defense??target.defense??0));
             const defense=Math.max(0,baseDef+defStageMod+cov.bonus+(weather==='neve'&&(target.types??'').toLowerCase().includes('ice')?1:0));
             return computeDamageWithWeather({
               rawSuccesses:Math.max(0,successes+atkStageMod),
@@ -2181,6 +2195,7 @@ export async function mutateBattle(
           SELECT 1 FROM bags WHERE campaign=? AND trainer=j.value->>'$.trainer' AND token=j.value->>'$.token'))
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j JOIN reservations rs
           ON rs.campaign=? AND rs.trainer=j.value->>'$.trainer' AND rs.inventory=j.value->>'$.inventory' WHERE rs.quantity>0)
+        ${tx.defenseReads.map(()=>`AND ? IS (${battleDefenseSnapshotSQL})`).join(' ')}
         ${requestId?'AND NOT EXISTS(SELECT 1 FROM battle_request_receipts WHERE campaign=? AND battle=? AND request_id=?)':''}
         RETURNING id`)
       .bind(name,status,nextRev,nonce,JSON.stringify(state),campaign,battleId,row.revision,
@@ -2188,6 +2203,7 @@ export async function mutateBattle(
         JSON.stringify(Object.fromEntries([...rosterChanges].map(([id,row])=>[id,row.revision]))),campaign,
         JSON.stringify(Object.fromEntries(tx.profileReads)),campaign,
         JSON.stringify([...tx.bags].map(([trainer,row])=>({trainer,token:row.token}))),campaign,JSON.stringify(tx.consumed),campaign,
+        ...tx.defenseReads.flatMap(read=>[read.snapshot,campaign,campaign,campaign,read.pokemon]),
         ...(requestId?[campaign,battleId,requestId]:[])),
     ...newEvents.map(ev=>db.prepare(`INSERT INTO battle_events(campaign,battle,round_number,data_json)
       SELECT ?,?,?,? WHERE ${guardSql}`)

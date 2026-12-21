@@ -1926,13 +1926,35 @@ assert.equal(canonicalPending.roll.pool,4);
 assert.equal(canonicalPending.roll.successes,1);
 assert.equal(canonicalPending.accuracyBase,4);
 assert.equal(canonicalPending.damageBase,6);
+const defenseSettingsBefore=sql.prepare("SELECT settings FROM rules WHERE campaign='master'").get()?.settings??null;
+if(defenseSettingsBefore===null)sql.exec("INSERT INTO rules VALUES ('master','{}')");
+const defenseEffectsBefore=sql.prepare("SELECT effects FROM campaign_clock WHERE campaign='master'").get().effects;
+sql.exec("UPDATE rules SET settings=json_set(settings,'$.defenseMode','separate') WHERE campaign='master'");
+sql.prepare("INSERT INTO defensive_traits VALUES ('master',80,'separate',3,1,10,10),('master',80,'tabletop',4,4,10,10)").run();
+sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(JSON.stringify([...JSON.parse(defenseEffectsBefore),
+  {pokemon_id:80,state:'active',expire_hour:null,effect_json:JSON.stringify({type:'campaignTrait',stat:'specialDefense',amount:1})}]));
 const canonicalDamage=await (await call('1',`battle/${profileBattle}`,'POST',{action:'roll_damage',pendingId:canonicalMove,targetKey:'p:80'})).json();
 assert.equal(canonicalDamage.damageBreakdown.basePool,6);
 assert.equal(canonicalDamage.damageBreakdown.fullPool,5); // Special defense 2, STAB +1
+assert.equal(canonicalDamage.damageBreakdown.defense,2); // baseline 1 + campaign effect 1
+sql.exec("UPDATE rules SET settings=json_set(settings,'$.defenseMode','tabletop') WHERE campaign='master'");
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'resolve',pendingId:canonicalMove,decision:'confirm'})).status,409);
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'resolve',pendingId:canonicalMove,decision:'cancel'})).status,200);
+const tabletopMove=(await (await call('2',`battle/${profileBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002,targets:['p:80'],deferAccuracy:true})).json()).pendingId;
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'roll_damage',pendingId:tabletopMove,targetKey:'p:80'})).status,409);
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'roll_accuracy',pendingId:tabletopMove,roll:{mode:'successes',pool:4,successes:1,difficulty:1}})).status,200);
+const tabletopDamage=await (await call('1',`battle/${profileBattle}`,'POST',{action:'roll_damage',pendingId:tabletopMove,targetKey:'p:80'})).json();
+assert.equal(tabletopDamage.damageBreakdown.defense,5); // tabletop 4 + same effect 1
+assert.equal(tabletopDamage.damageBreakdown.fullPool,2);
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'resolve',pendingId:tabletopMove,decision:'confirm'})).status,200);
+
 
 assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(p=>p.values.dbId===80).values.name,undefined);
 assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${profileBattle}`,'DELETE')).status,200);
+if(defenseSettingsBefore===null)sql.exec("DELETE FROM rules WHERE campaign='master'");
+else sql.prepare("UPDATE rules SET settings=? WHERE campaign='master'").run(defenseSettingsBefore);
+sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(defenseEffectsBefore);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
