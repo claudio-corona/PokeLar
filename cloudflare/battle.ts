@@ -50,7 +50,7 @@ type FieldEffect={
 };
 type BattleConditionRecord={
   id:string;origin:string;appliedRound:number|null;successes:number;iceHp:number|null;expiresRound:number|null;
-  lastTest?:string;elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;sourceKey?:string;
+  lastTest?:string;elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;clearTurn?:number;sourceKey?:string;
 };
 type BattleParticipant={
   key:string;team:string;kind:'trainer'|'pokemon';sourceId:number;isPlayer:boolean;isPokemon:boolean;
@@ -127,6 +127,7 @@ type BattleState={
   conditions:Record<string,Record<string,BattleConditionRecord>>;
   awards:Record<string,number>;
   roundActions:Record<string,number>;
+  finishedActions?:Record<string,boolean>;
   will:Record<string,{painIgnored:number;spentLast:boolean;roundMode:'reroll'|'fate'|null;round:number}>;
   obedience:Record<string,string>;
   combatEffects:Record<string,CombatEffectsEntry>;
@@ -175,7 +176,7 @@ function defaultState():BattleState{
     allowNormal:true,description:'',notes:'',registerDex:true,location:'',outcome:'',
     moduleRules:{DEX:'approval',MED:'approval',SCAN:'approval',TRACE:'approval'},
     combatRules:{actionLimit:5,autoPass:false,autoRoll:false,damageMode:'standard'},
-    participants:{},effects:{},pending:{},conditions:{},awards:{},roundActions:{},will:{},obedience:{},
+    participants:{},effects:{},pending:{},conditions:{},awards:{},roundActions:{},finishedActions:{},will:{},obedience:{},
     combatEffects:{},battleForms:{},megaUsed:{},heldUsed:{},pursuitMarks:{},switcherRound:{},maneuverUses:{},ambush:null
   };
 }
@@ -185,6 +186,7 @@ function hydrateState(raw:string):BattleState{
   return {
     ...defaultState(),
     ...parsed,
+    finishedActions:parsed.finishedActions??{},
     combatEffects:parsed.combatEffects??{},
     battleForms:parsed.battleForms??{},
     megaUsed:parsed.megaUsed??{},
@@ -197,6 +199,38 @@ function hydrateState(raw:string):BattleState{
 }
 
 // Match the existing single-payer ledger while the multi-payer/holding paths migrate.
+function cancelPendingTree(state:BattleState,roots:string[]){
+  const children=new Map<string,string[]>();
+  for(const child of Object.values(state.pending))for(const parent of [child.reactionTo,child.maneuverParent]){
+    if(!parent)continue;
+    const list=children.get(parent)??[];list.push(child.id);children.set(parent,list);
+  }
+  const cancelled=new Set(roots),queue=[...roots];
+  for(let index=0;index<queue.length;index++)for(const child of children.get(queue[index])??[]){
+    if(cancelled.has(child))continue;
+    cancelled.add(child);queue.push(child);
+  }
+  for(const id of cancelled)delete state.pending[id];
+  return cancelled;
+}
+function updateBattleModuleRules(state:BattleState,raw:unknown){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length>32)fail(400,'INVALID_MODULE_RULES');
+  for(const [name,value] of Object.entries(raw)){
+    const module=cleanText(name,24).toUpperCase();
+    if(!module||typeof value!=='string'||!['blocked','approval','free','action','check'].includes(value))fail(400,'INVALID_MODULE_RULES');
+    state.moduleRules[module]=String(value);
+    if(module==='DEX'&&value==='blocked'){
+      delete state.dexGrants;
+      cancelPendingTree(state,Object.values(state.pending).filter(p=>p.module==='DEX').map(p=>p.id));
+    }
+  }
+}
+function battleInfatuated(state:BattleState,sourceKey:string,targetKey:string){
+  const condition=state.conditions[sourceKey]?.attraction;
+  const loved=condition?.sourceKey?state.participants[condition.sourceKey]:undefined;
+  return Boolean(loved?.active&&condition?.clearTurn!==state.turnSequence&&state.participants[targetKey]?.team===loved.team);
+}
+
 function abilitiesReady(state:BattleState):boolean{
   return Object.values(state.participants).every(p=>!p.pokemonId||!!state.abilitySelections?.[String(p.pokemonId)]);
 }
@@ -241,6 +275,8 @@ function reservedActions(state:BattleState,key:string,exclude?:string):number{
       ?sum:sum+actionCost(p),0);
 }
 function assertActionCapacity(state:BattleState,key:string,cost:number,exclude?:string){
+  if(cost>0&&state.finishedActions?.[key])
+    fail(409,'ACTION_LIMIT_REACHED','Azioni del round già terminate per questo partecipante.');
   if(cost>0&&reservedActions(state,key,exclude)+cost>state.combatRules.actionLimit)
     fail(409,'ACTION_LIMIT_REACHED','Azioni del round esaurite o già impegnate.');
 }
@@ -375,7 +411,8 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
         return {
           id:cid,label:spec?.label??cid,category:spec?.category??'volatile',grade:spec?.grade??1,
           damage:spec?.damage??0,growth:spec?.growth??0,recovery:spec?.recovery??0,
-          origin:rec.origin,round:rec.appliedRound,successes:rec.successes,iceHp:rec.iceHp
+          origin:rec.origin,round:rec.appliedRound,successes:rec.successes,iceHp:rec.iceHp,
+          ...(rec.clearTurn!==undefined?{clearTurn:rec.clearTurn}:{})
         };
       });
       const fx=state.combatEffects[p.key];
@@ -393,6 +430,8 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
         ...(master||own?{
           pokemon:p.pokemonId?{...projection.valuesByPokemon.get(p.pokemonId),...(mega?.active?{statusCondition:battleStatusLabel(Object.keys(state.conditions[p.key]??{}),'')}: {})}:undefined,
           name:p.name,hp:{current:p.hpCurrent??0,max:p.hpMax??0},roundActions:reservedActions(state,p.key),
+          finishedRound:Boolean(state.finishedActions?.[p.key]),
+          ...(Object.values(state.effects).some(e=>e.grapple&&e.owner===p.key)?{grappling:true}:{}),
           ...(fx?.stockpile?{stockpile:fx.stockpile}:{}),
           ...(fx?.stabilized?{stabilized:true}:{})
         }:{}),
@@ -1290,7 +1329,7 @@ export async function mutateBattle(
     if(status!=='active'||!p?.active||!p.pokemonId||!p.trainerId||state.activeKey!==key||Object.keys(state.pending).length)
       fail(409,'CONDITION_RECOVERY_UNAVAILABLE','Il recupero richiede il turno del Pokémon e nessuna richiesta pendente.');
     const kind=statusKeyFromLabel(cleanText(body.condition,40));
-    if(!['sleep','burn','majorBurn','severeBurn'].includes(kind))fail(501,'CONDITION_RECOVERY_NOT_MIGRATED');
+    if(!['sleep','burn','majorBurn','severeBurn','attraction'].includes(kind))fail(501,'CONDITION_RECOVERY_NOT_MIGRATED');
     const record=state.conditions[key]?.[kind];
     if(!record)fail(409,'CONDITION_NOT_PRESENT');
     if((p.hpCurrent??0)<=0)fail(409,'POKEMON_UNABLE_TO_RECOVER');
@@ -1308,7 +1347,7 @@ export async function mutateBattle(
       if(p.abilities?.some(a=>['quick-feet','piedisvelti'].includes(a)))fail(501,'CONDITION_RECOVERY_MODIFIERS_NOT_MIGRATED');
       if(typeof stats.dex==='number')stats.dex=Math.max(0,stats.dex-2);
     }
-    const formula=kind==='sleep'?'Percezione':'Destrezza + Atletica';
+    const formula=kind==='sleep'?'Percezione':kind==='attraction'?'Lealtà o Percezione':'Destrezza + Atletica';
     const pool=battleFormulaPool(formula,{...values,stats});
     if(pool===null||pool>100)fail(501,'CONDITION_RECOVERY_FORMULA_NOT_MIGRATED');
     const cost=kind==='sleep'?1:0;
@@ -1335,14 +1374,21 @@ export async function mutateBattle(
       roll.conditionPenalty=confusionPenaltyByRank(p.rank);
     delete roll.effectiveSuccesses;
     roll.effectiveSuccesses=effectiveBattleSuccesses(roll);roll.passed=roll.effectiveSuccesses>=1;
-    const total=(record.successes??0)+roll.effectiveSuccesses;
-    if(total>=target)delete state.conditions[key][kind];
-    else{record.successes=total;record.lastTest=token;}
-    state.roundActions[key]=(state.roundActions[key]??0)+cost;
     rosterChanges.set(p.trainerId,loaded);
-    newEvents.push({kind:'resolve',key,trainerId:p.trainerId,decision:'confirm',public:false,countsAction:cost>0,actionKey:key,actionCost:cost,
-      actionKind:kind==='sleep'?'move':'condition_check',roll,label:`${p.publicName} · Recupero ${Math.min(total,target)}/${target}`});
-    responsePayload={roll,successes:total,target,recovered:total>=target};
+    const total=(kind==='attraction'?0:(record.successes??0))+roll.effectiveSuccesses;
+    if(kind==='attraction'&&total>=target){
+      record.clearTurn=state.turnSequence;
+      record.lastTest=token;
+      newEvents.push({kind:'condition_check',key,trainerId:p.trainerId,public:false,roll,label:`${p.publicName} · Innamoramento superato per il turno`});
+      responsePayload={roll,successes:total,target,recovered:false,clearedTurn:true};
+    }else{
+      if(total>=target)delete state.conditions[key][kind];
+      else{record.successes=total;record.lastTest=token;}
+      state.roundActions[key]=(state.roundActions[key]??0)+cost;
+      newEvents.push({kind:'resolve',key,trainerId:p.trainerId,decision:'confirm',public:false,countsAction:cost>0,actionKey:key,actionCost:cost,
+        actionKind:kind==='sleep'?'move':'condition_check',roll,label:`${p.publicName} · Recupero ${Math.min(total,target)}/${target}`});
+      responsePayload={roll,successes:total,target,recovered:total>=target};
+    }
   }else if(action==='condition_edit'){
     if(!master)fail(403,'MASTER_ONLY');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
@@ -1421,9 +1467,7 @@ export async function mutateBattle(
     if(typeof body.allowNormal==='boolean')state.allowNormal=body.allowNormal;
     if(typeof body.official==='boolean')state.official=body.official;
     if(typeof body.registerDex==='boolean')state.registerDex=body.registerDex;
-    if(body.moduleRules&&typeof body.moduleRules==='object'&&!Array.isArray(body.moduleRules)){
-      state.moduleRules={...state.moduleRules,...(body.moduleRules as Record<string,string>)};
-    }
+    if(body.moduleRules!==undefined)updateBattleModuleRules(state,body.moduleRules);
     if(body.combatRules&&typeof body.combatRules==='object'&&!Array.isArray(body.combatRules)){
       const r=body.combatRules as Record<string,unknown>;
       if(typeof r.actionLimit==='number'&&Number.isInteger(r.actionLimit)&&r.actionLimit>=1&&r.actionLimit<=5){
@@ -1615,6 +1659,7 @@ export async function mutateBattle(
         }
         state.round+=1;
         state.roundActions={};
+        state.finishedActions={};
         state.activeKey=order[0];
         for(const [ek,eff] of Object.entries(state.effects)){
           if(eff.rounds!==null){
@@ -1652,8 +1697,9 @@ export async function mutateBattle(
     const berryRule=kind==='held'?canonicalBerryRule(p.heldItem):null;
     if(!master&&(hooks.length>0||kind==='mega'||(kind==='held'&&(hasManualHeldFields||!berryRule))))
       fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Questo effetto richiede ancora la definizione autorevole del Master.');
+    if(state.finishedActions?.[key]&&kind==='react')fail(501,'BATTLE_REACTION_COST_NOT_MIGRATED');
     const requestedModule=cleanText(body.module,32).toUpperCase();
-    const isFree=['pass','evade','react','help','cover','mega','held','noDefense'].includes(kind)||
+    const isFree=['pass','react','help','cover','mega','held','noDefense'].includes(kind)||
       (kind==='module'&&state.moduleRules[requestedModule]!=='action');
     assertActionCapacity(state,key,isFree?0:1);
 
@@ -1941,7 +1987,8 @@ export async function mutateBattle(
           declineCritical:body.declineCritical===true,
           attackerAbilities:source?.abilities,
           defenderAbilities:target.abilities,
-          luckyChantActive:state.combatEffects[targetKey]?.luckyChantRound===state.round
+          luckyChantActive:state.combatEffects[targetKey]?.luckyChantRound===state.round,
+          infatuated:!!source&&battleInfatuated(state,source.key,targetKey)
         });
       if(damageMode==='lucky')bonuses.critical=bonuses.critical>0?1:0;
       const beforeDefense=Math.max(0,basePool+bonuses.stab+bonuses.critical+extraMods+atkStageMod);
@@ -1994,19 +2041,7 @@ export async function mutateBattle(
     const linked=Object.values(state.pending).filter(p=>p.reactionTo===id||p.maneuverParent===id);
     if(decision!=='cancel'&&linked.length)fail(409,'BATTLE_PENDING_REACTIONS','Risolvi prima le reazioni e le richieste collegate.');
     if(decision==='cancel'){
-      const children=new Map<string,string[]>();
-      for(const child of Object.values(state.pending))for(const parent of [child.reactionTo,child.maneuverParent]){
-        if(!parent)continue;
-        const list=children.get(parent)??[];
-        list.push(child.id);children.set(parent,list);
-      }
-      const cancelled=new Set([id]);
-      const queue=[id];
-      for(let index=0;index<queue.length;index++)for(const child of children.get(queue[index])??[]){
-        if(cancelled.has(child))continue;
-        cancelled.add(child);queue.push(child);
-      }
-      for(const child of cancelled)if(child!==id)delete state.pending[child];
+      const cancelled=cancelPendingTree(state,[id]);
       if(cancelled.size>1)newEvents.push({kind:'cancel_dependants',key:pending.key,label:'Richieste collegate annullate',public:false,count:cancelled.size-1});
     }
     if(decision!=='cancel'&&source?.pokemonId&&!state.abilitySelections?.[String(source.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
@@ -2291,7 +2326,9 @@ export async function mutateBattle(
               hasLightScreen:hasScreen(state,target.team,'light-screen')
             });
           })();
-        let remainingDmg=calc.damage;
+        const infatuated=!!source&&battleInfatuated(state,source.key,tkey);
+        if(infatuated&&pending.hooks?.length)fail(501,'INFATUATION_EFFECTS_NOT_MIGRATED');
+        let remainingDmg=infatuated?Math.floor(calc.damage/2):calc.damage;
         if(remainingDmg>0&&tfx?.decoyHp&&tfx.decoyHp>0){
           const absorbed=Math.min(remainingDmg,tfx.decoyHp);
           tfx.decoyHp-=absorbed;
@@ -2327,7 +2364,7 @@ export async function mutateBattle(
           fail(409,'CONDITION_BLOCKED','Condizione impedita dal meteo o terreno attivo.');
         }
         for(const tkey of pending.targets){
-          if(!state.participants[tkey])continue;
+          if(!state.participants[tkey]||source&&battleInfatuated(state,source.key,tkey))continue;
           await addConditionWithEscalation(db,campaign,state,tkey,cid,pending.label);
         }
       }
@@ -2361,15 +2398,23 @@ export async function mutateBattle(
     if(body.awards&&typeof body.awards==='object'&&!Array.isArray(body.awards)){
       state.awards={...state.awards,...(body.awards as Record<string,number>)};
     }
+  }else if(action==='finish_actions'){
+    const key=cleanText(body.key,80);
+    const p=Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
+    if(!state.combatRules.autoPass||status!=='active'||!p?.active||
+      (master?p.isPlayer:p.trainerId!==Number(member.trainerId??0))||
+      state.finishedActions?.[key]||body.round!==state.round)
+      fail(403,'FINISH_ACTIONS_UNAVAILABLE','Rinuncia non disponibile.');
+    if(Object.values(state.pending).some(x=>(x.actionKey??x.key)===key&&actionCost(x)>0))
+      fail(409,'PENDING_ACTION_EXISTS','Risolvi prima l’azione in attesa.');
+    state.finishedActions??={};
+    state.finishedActions[key]=true;
+    newEvents.push({kind:'finish_actions',key,trainerId:p.trainerId,public:false,label:`${p.publicName} · azioni terminate`});
+    responsePayload={finished:true,round:state.round};
   }else if(action==='module_rules'){
     if(!master)fail(403,'MASTER_ONLY');
     const moduleRules=typeof body.module==='string'?{[body.module]:body.rule}:body.moduleRules;
-    if(moduleRules&&typeof moduleRules==='object'&&!Array.isArray(moduleRules)){
-      for(const [k,v] of Object.entries(moduleRules as Record<string,unknown>)){
-        const mod=cleanText(k,24).toUpperCase();
-        if(['blocked','approval','free','action','check'].includes(String(v))&&mod)state.moduleRules[mod]=String(v);
-      }
-    }
+    updateBattleModuleRules(state,moduleRules);
     responsePayload={moduleRules:state.moduleRules};
   }else if(action==='dex_revoke'){
     if(!master)fail(403,'MASTER_ONLY');
@@ -2378,18 +2423,27 @@ export async function mutateBattle(
     if(state.dexGrants?.[trainerKey]){
       if(targetKey)delete state.dexGrants[trainerKey][targetKey];
       else delete state.dexGrants[trainerKey];
+      if(state.dexGrants[trainerKey]&&!Object.keys(state.dexGrants[trainerKey]).length)delete state.dexGrants[trainerKey];
     }
+    cancelPendingTree(state,Object.values(state.pending).filter(p=>p.module==='DEX'&&String(p.trainerId)===trainerKey&&(!targetKey||p.targets[0]===targetKey)).map(p=>p.id));
     newEvents.push({kind:'dex',label:`Autorizzazione DEX revocata (${trainerKey}${targetKey?' · '+targetKey:''})`,public:false});
   }else if(action==='release_grapple'){
-    if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80);
+    const p=key&&Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
+    if(!master&&(!p||p.trainerId!==Number(member.trainerId??0)))
+      fail(403,'FORBIDDEN_PARTICIPANT','Non puoi liberare questa presa.');
+    if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE','Il combattimento non è in corso.');
     let removed=0;
     for(const [ek,eff] of Object.entries(state.effects)){
-      if(eff.grapple&&(!key||eff.owner===key||eff.protectedKey===key||eff.linkedTarget===key||ek===key)){
+      const matches=master
+        ?(!key||eff.owner===key||eff.protectedKey===key||eff.linkedTarget===key||ek===key||ek===`grapple:${key}`)
+        :(eff.owner===key||ek===`grapple:${key}`);
+      if(eff.grapple&&matches){
         delete state.effects[ek];
         removed+=1;
       }
     }
+    if(!removed&&!master)fail(409,'NO_GRAPPLE_TO_RELEASE','Nessuna presa da liberare.');
     if(removed>0)newEvents.push({kind:'maneuver',label:'Presa rilasciata',public:true});
     responsePayload={released:removed};
   }else if(action==='invalidate_cover'){

@@ -2083,6 +2083,116 @@ for(const id of [counterA,counterB]){
   assert.equal((await call('1',`battle/${id}`,'DELETE')).status,200);
 }
 
+// Modulo 7I: attraction recovery, finish_actions, release_grapple ownership, DEX blocked & revoke cleanup.
+const m7iRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+Object.assign(m7iRoster.pokemon.find(p=>p.values.dbId===80).values,{hpCurrent:8,statusCondition:'Sano',loyalty:4});
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(m7iRoster));
+const m7iBattle=(await (await call('1','battle','POST',{name:'Modulo 7I'})).json()).id;
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'NPC Foil',types:'normal',hpMax:8,team:'rosso'})).status,200);
+await selectOwnedBattleAbilities(m7iBattle);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'start'})).status,200);
+
+// Attraction recovery uses Lealta o Percezione (pool 4), cost 0, non-accumulating, sets clearTurn without removing.
+const m7iRow=sql.prepare("SELECT state_json FROM battle_encounters WHERE id=?").get(m7iBattle);
+const m7iState=JSON.parse(m7iRow.state_json);
+m7iState.activeKey='p:80';
+const m7iNpcKey=Object.keys(m7iState.participants).find(k=>k!=='p:80');
+m7iState.conditions['p:80']={attraction:{id:'attraction',origin:'Attrazione',appliedRound:1,successes:0,iceHp:null,expiresRound:null,sourceKey:m7iNpcKey}};
+m7iState.effects['grapple:p:80']={key:'grapple:p:80',kind:'blocco',name:'Lotta in presa',team:'rosso',rounds:null,secret:false,protectedKey:m7iNpcKey,linkedTarget:'p:80',owner:'p:80',grapple:true};
+
+sql.prepare("UPDATE battle_encounters SET state_json=? WHERE id=?").run(JSON.stringify(m7iState),m7iBattle);
+
+const attractCheck={action:'condition_check',key:'p:80',condition:'attraction',roll:{mode:'successes',successes:2}};
+const attr1=await (await call('1',`battle/${m7iBattle}`,'POST',attractCheck)).json();
+assert.equal(attr1.roll.pool,4);
+assert.equal(attr1.successes,2);
+assert.equal(attr1.recovered,false);
+// Duplicate test same turn rejected.
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',attractCheck)).status,409);
+// The source engine halves damage and suppresses crits/additional effects while infatuated.
+const infatuatedMove={action:'submit',kind:'move',key:'p:80',targets:[m7iNpcKey],move:{name:'Infatuation proof',type:'normal',category:'physical'},roll:{mode:'physical',pool:4,difficulty:1,faces:[6,6,6,6]}};
+const infatuatedPending=(await (await call('1',`battle/${m7iBattle}`,'POST',infatuatedMove)).json()).pendingId;
+const infatuatedDamage=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'roll_damage',pendingId:infatuatedPending,targetKey:m7iNpcKey,beforeDefense:4,defense:0,roll:{mode:'successes',successes:4}})).json();
+assert.equal(infatuatedDamage.damageBreakdown.critical,0);
+const infatuatedResolution=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:infatuatedPending,decision:'confirm',applyCondition:true,condition:'paralysis'})).json();
+assert.equal(infatuatedResolution.applied[m7iNpcKey].delta,-2);
+assert.equal((await (await call('1',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key===m7iNpcKey).conditions.some(c=>c.id==='paralysis'),false);
+// Advance two turns to return to p:80 turn; successes must NOT accumulate (2 + 1 = 1 < 3).
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
+const attr2=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'condition_check',key:'p:80',condition:'attraction',roll:{mode:'successes',successes:1}})).json();
+assert.equal(attr2.successes,1);
+assert.equal(attr2.recovered,false);
+// Next full round: 3 successes clears only for this turn without removing attraction, cost 0.
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
+const attr3=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'condition_check',key:'p:80',condition:'attraction',roll:{mode:'successes',successes:3}})).json();
+assert.equal(attr3.recovered,false);
+assert.equal(attr3.clearedTurn,true);
+const attrView=(await (await call('1',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80');
+assert.equal(attrView.conditions.some(c=>c.id==='attraction'&&c.clearTurn!==undefined),true);
+assert.equal(attrView.roundActions,0);
+const clearedPending=(await (await call('1',`battle/${m7iBattle}`,'POST',infatuatedMove)).json()).pendingId;
+const clearedDamage=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'roll_damage',pendingId:clearedPending,targetKey:m7iNpcKey,beforeDefense:4,defense:0,roll:{mode:'successes',successes:4}})).json();
+assert.equal(clearedDamage.damageBreakdown.critical,2);
+assert.equal((await (await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:clearedPending,decision:'confirm'})).json()).applied[m7iNpcKey].delta,-4);
+
+
+// release_grapple: owner can release own grapple, non-owner gets 403, second attempt gets 409.
+assert.equal(attrView.grappling,true);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'release_grapple',key:m7iNpcKey})).status,403);
+const rel=await call('2',`battle/${m7iBattle}`,'POST',{action:'release_grapple',key:'p:80'});
+assert.equal(rel.status,200);
+assert.equal((await rel.json()).released,1);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'release_grapple',key:'p:80'})).status,409);
+
+const m7iDexState=JSON.parse(sql.prepare("SELECT state_json FROM battle_encounters WHERE id=?").get(m7iBattle).state_json);
+m7iDexState.dexGrants={'2':{[m7iNpcKey]:999},'3':{[m7iNpcKey]:999}};
+m7iDexState.pending={'dex_p2':{id:'dex_p2',key:'p:80',trainerId:2,kind:'module',label:'DEX',note:'',targets:[m7iNpcKey],module:'DEX',countsAction:false},
+  'dex_child':{id:'dex_child',key:'p:80',trainerId:2,kind:'help',label:'DEX help',note:'',targets:[],maneuverParent:'dex_p2',countsAction:false},
+  'dex_p3':{id:'dex_p3',key:'p:80',trainerId:3,kind:'module',label:'DEX',note:'',targets:[m7iNpcKey],module:'DEX',countsAction:false}};
+sql.prepare("UPDATE battle_encounters SET state_json=? WHERE id=?").run(JSON.stringify(m7iDexState),m7iBattle);
+// dex_revoke removes grant and matching pending DEX request; module_rules DEX->blocked clears all remaining.
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'dex_revoke',trainerId:2,targetKey:m7iNpcKey})).status,200);
+let m7iAfterDex=(await (await call('1',`battle/${m7iBattle}`)).json()).battle.state;
+assert.equal(m7iAfterDex.dexGrants['2'],undefined);
+assert.equal(m7iAfterDex.pending.some(p=>p.id==='dex_p2'||p.id==='dex_child'),false);
+assert.equal(m7iAfterDex.pending.some(p=>p.id==='dex_p3'),true);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'settings',moduleRules:{DEX:'blocked'}})).status,200);
+m7iAfterDex=(await (await call('1',`battle/${m7iBattle}`)).json()).battle.state;
+assert.deepEqual(m7iAfterDex.dexGrants,{});
+assert.equal(m7iAfterDex.pending.some(p=>p.module==='DEX'),false);
+
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'settings',moduleRules:{DEX:['blocked']}})).status,400);
+
+// finish_actions: requires autoPass, exact round, ownership (Master only NPC, Player only own), blocks pending charged action & resets on round wrap.
+const curRound=m7iAfterDex.round;
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,403);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'settings',combatRules:{autoPass:true}})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,403);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound+1})).status,403);
+const chargedMoveId=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002})).json()).pendingId;
+assert.ok(chargedMoveId);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,409);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:chargedMoveId,decision:'cancel'})).status,200);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,200);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,403);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002})).status,409);
+assert.equal((await (await call('2',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').finishedRound,true);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'evade',key:'p:80'})).status,409);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'react',key:'p:80'})).status,501);
+const freePass=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'pass',key:'p:80'})).json()).pendingId;
+assert.ok(freePass);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:freePass,decision:'cancel'})).status,200);
+
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await (await call('2',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').finishedRound,false);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'DELETE')).status,200);
+
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
