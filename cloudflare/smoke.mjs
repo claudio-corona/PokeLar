@@ -1888,6 +1888,37 @@ assert.equal((await queue()).status,200);
 assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${ledger}`,'DELETE')).status,200);
 
+// Production snapshots keep immutable profiles separate from mutable roster vitals.
+const metadataRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+metadataRoster.pokemon.push({mega:false,values:{dbId:80,hpCurrent:7,hpMax:8,willCurrent:3,willMax:4,isReserve:false}});
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(metadataRoster));
+sql.prepare("INSERT INTO holders(campaign,trainer,pokemon,name,blocked) VALUES ('master',2,80,'ProfileMon',NULL)").run();
+sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,master_notes) VALUES ('master',80,0,0,?,'Secret Master profile note')")
+  .run(JSON.stringify({dbId:80,name:'ProfileMon',species:'Squirtle',types:'Acqua',derived:{defense:3,specialDefense:2},
+    abilities:[{id:8001,name:'Acquaiuto',slug:'torrent',isActive:false}],
+    moves:[{id:8002,moveId:880,name:'Pistolacqua',type:'Acqua',category:'Speciale',isLearned:true,isPrepared:true}]}));
+sql.prepare("INSERT INTO teaching_moves(id,category,power) VALUES (880,'Speciale','2')").run();
+const profileBattle=(await (await call('1','battle','POST',{name:'Canonical profile'})).json()).id;
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
+const profileView=(await (await call('2',`battle/${profileBattle}`)).json()).battle;
+assert.equal(profileView.state.participants[0].publicName,'ProfileMon');
+assert.equal(profileView.state.participants[0].pokemon.derived.defense,3);
+assert.equal(profileView.state.participants[0].pokemon.hpCurrent,7);
+assert.equal(profileView.state.participants[0].pokemon.masterNotes,undefined);
+assert.equal(profileView.state.abilitySelection.find(r=>r.pokemonId===80).options[0].id,8001);
+assert.equal((await call('2',`battle/${profileBattle}`,'POST',{action:'select_ability',pokemonId:80,abilityId:8001})).status,200);
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'start'})).status,200);
+assert.equal((await call('2',`battle/${profileBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:999999})).status,409);
+const canonicalMove=(await (await call('2',`battle/${profileBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002,
+  move:{name:'Forged',category:'support',power:100}})).json()).pendingId;
+const canonicalPending=(await (await call('1',`battle/${profileBattle}`)).json()).battle.state.pending.find(p=>p.id===canonicalMove);
+assert.equal(canonicalPending.move.name,'Pistolacqua');
+assert.equal(canonicalPending.move.category,'Speciale');
+assert.equal(canonicalPending.move.power,2);
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(p=>p.values.dbId===80).values.name,undefined);
+assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${profileBattle}`,'DELETE')).status,200);
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
