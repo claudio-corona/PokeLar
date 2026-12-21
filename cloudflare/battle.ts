@@ -1,3 +1,4 @@
+import {battleCatalogueMetadata} from './battle-catalogue.ts';
 import {battleDefenseSnapshotSQL,readBattleDefense} from './battle-defense.ts';
 import {battleFormulaPool} from './battle-formulas.ts';
 import {battleAbilityOptions,type BattleAbility} from './battle-ability-selection.ts';
@@ -141,7 +142,7 @@ type BagItem={
   equippedTo?:{pokemonId:number;name:string}[];units?:{unitIndex:number;usedCount:number;maxUses:number}[];
   useProfile?:{effects?:{kind?:string;value?:number}[]};medicine?:{kind?:string;amount?:number};
 };
-type BattleMove={id?:number;moveId?:number|null;name?:string;type?:string;category?:string;power?:number;contact?:boolean;accuracyFormula?:string|null;damageFormula?:string|null;isLearned?:boolean;isPrepared?:boolean;effects?:string|null};
+type BattleMove={id?:number;moveId?:number|null;name?:string;type?:string;category?:string;power?:number;contact?:boolean;reaction?:string;properties?:string;accuracyFormula?:string|null;damageFormula?:string|null;isLearned?:boolean;isPrepared?:boolean;effects?:string|null};
 type RosterPokemon={
   mega?:boolean;
   values:{
@@ -518,6 +519,7 @@ type MutationState={
   rosters:Map<number,NonNullable<Awaited<ReturnType<typeof loadRoster>>>>;
   bags:Map<number,{token:string;items:BagItem[]}>;
   consumed:{trainer:number;inventory:number}[];
+  catalogueReads:Map<number,string>;
   profileReads:Map<number,string>;
   defenseReads:{pokemon:number;snapshot:string}[];
   writes:{sql:string;args:(string|number|null)[]}[];
@@ -1020,7 +1022,7 @@ export async function mutateBattle(
   notify:(tags:string[])=>void,
   sceneChanged:()=>void
 ){
-  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],profileReads:new Map(),defenseReads:[],writes:[]};
+  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),profileReads:new Map(),defenseReads:[],writes:[]};
   db=new Proxy(db,{get(target,key){const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
   mutationStates.set(db,tx);
   const campaign=member.campaignId;
@@ -1579,6 +1581,19 @@ export async function mutateBattle(
       if(move.moveId){
         const power=await db.prepare('SELECT power FROM teaching_moves WHERE id=?').bind(move.moveId).first<string>('power');
         if(typeof power==='string'&&/^\d+$/.test(power))move.power=Number(power);
+        const book=await db.prepare('SELECT record FROM battle_move_catalog WHERE id=?').bind(move.moveId).first<string>('record');
+        if(book){
+          tx.catalogueReads.set(move.moveId,book);
+          move={...move,...battleCatalogueMetadata(JSON.parse(book))};
+        }
+        if(typeof body.reactionTo==='string'){
+          const parent=state.pending[body.reactionTo];
+          if(!parent)fail(404,'PENDING_NOT_FOUND');
+          const rule=parseReactionRule(move.reaction);
+          if(!rule)fail(409,'MOVE_NOT_REACTION');
+          checkReactionRule(rule,parseReactionRule(parent.move?.reaction??parent.label));
+        }
+
       }
       if(pokemon){
         const values=pokemon.values as unknown as Record<string,unknown>;
@@ -2190,6 +2205,8 @@ export async function mutateBattle(
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
           SELECT 1 FROM roster WHERE campaign=? AND trainer=CAST(j.key AS INTEGER) AND revision=j.value))
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
+          SELECT 1 FROM battle_move_catalog WHERE id=CAST(j.key AS INTEGER) AND record=j.value))
+        AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
           SELECT 1 FROM profiles WHERE campaign=? AND pokemon=CAST(j.key AS INTEGER) AND profile=j.value))
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
           SELECT 1 FROM bags WHERE campaign=? AND trainer=j.value->>'$.trainer' AND token=j.value->>'$.token'))
@@ -2201,6 +2218,7 @@ export async function mutateBattle(
       .bind(name,status,nextRev,nonce,JSON.stringify(state),campaign,battleId,row.revision,
         campaign,accountId,member.role,member.trainerId,member.revision,
         JSON.stringify(Object.fromEntries([...rosterChanges].map(([id,row])=>[id,row.revision]))),campaign,
+        JSON.stringify(Object.fromEntries(tx.catalogueReads)),
         JSON.stringify(Object.fromEntries(tx.profileReads)),campaign,
         JSON.stringify([...tx.bags].map(([trainer,row])=>({trainer,token:row.token}))),campaign,JSON.stringify(tx.consumed),campaign,
         ...tx.defenseReads.flatMap(read=>[read.snapshot,campaign,campaign,campaign,read.pokemon]),

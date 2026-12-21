@@ -1,3 +1,4 @@
+import {battleCatalogueMetadata} from './battle-catalogue.ts';
 import {battleFormulaPool} from './battle-formulas.ts';
 import {escalateCondition} from './battle-rules.ts';
 import {craftingOutcome} from './crafting-outcome.ts';
@@ -13,6 +14,9 @@ assert.equal(battleFormulaPool('(Destrezza o Forza) + Rissa',{stats:{dex:3,str:5
 assert.equal(battleFormulaPool('Speciale + Potenza',{stats:{spe:4}},2),6);
 assert.equal(battleFormulaPool('formula sconosciuta',{stats:{spe:4}}),null);
 assert.equal(battleFormulaPool('('.repeat(30)+'1'+')'.repeat(30),{}),null);
+
+assert.throws(()=>battleCatalogueMetadata({mechanics_json:JSON.stringify({version:1,mechanics:[{kind:'unknown'}]})}));
+assert.deepEqual(battleCatalogueMetadata({power:'3',reaction:'Reazione 2'}),{power:3,reaction:'Reazione 2',properties:undefined});
 
 const sql=new DatabaseSync(':memory:');
 migrate(sql);
@@ -1904,6 +1908,7 @@ sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,ma
     abilities:[{id:8001,name:'Acquaiuto',slug:'torrent',isActive:false}],
     moves:[{id:8002,moveId:880,name:'Pistolacqua',type:'Acqua',category:'Speciale',accuracyFormula:'Destrezza + Canalizzazione',damageFormula:'Speciale + Potenza',isLearned:true,isPrepared:true}]}));
 sql.prepare("INSERT INTO teaching_moves(id,category,power) VALUES (880,'Speciale','2')").run();
+sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringify({id:880,power:'2',reaction:null,properties_text:null}));
 const profileBattle=(await (await call('1','battle','POST',{name:'Canonical profile'})).json()).id;
 assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
 const profileView=(await (await call('2',`battle/${profileBattle}`)).json()).battle;
