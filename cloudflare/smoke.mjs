@@ -1965,11 +1965,23 @@ else sql.prepare("UPDATE rules SET settings=? WHERE campaign='master'").run(defe
 sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(defenseEffectsBefore);
 
 // Explicit targets cannot reveal hidden subjects or apply a hit more than once.
+const statusRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+statusRoster.pokemon.find(p=>p.values.dbId===80).values.statusCondition='Paralisi, Confusione, Nota narrativa';
+sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(statusRoster));
 const targetingBattle=(await (await call('1','battle','POST',{name:'Target authorizations'})).json()).id;
 assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
 assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Hidden target',visible:false,hpMax:5,team:'rossa'})).status,200);
 await selectOwnedBattleAbilities(targetingBattle);
 assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'start'})).status,200);
+const initialConditions=(await (await call('1',`battle/${targetingBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').conditions;
+assert.equal(initialConditions.some(c=>c.id==='paralysis'),true);
+assert.equal(initialConditions.some(c=>c.id==='confusion'),true);
+assert.equal((await call('2',`battle/${targetingBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'paralysis',remove:true})).status,403);
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'paralysis',remove:true})).status,200);
+assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'participant',key:'p:80',addCondition:'poison'})).status,200);
+const savedStatus=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(p=>p.values.dbId===80).values.statusCondition;
+assert.equal(savedStatus.includes('Paralisi'),false);
+assert.equal(savedStatus.includes('Avvelenamento'),true);
 const hiddenKey=(await (await call('1',`battle/${targetingBattle}`)).json()).battle.state.participants.find(p=>p.publicName==='Hidden target').key;
 const targetRequest={action:'submit',kind:'move',key:'p:80',move:{category:'support'}};
 assert.equal((await call('2',`battle/${targetingBattle}`,'POST',{...targetRequest,targets:[hiddenKey]})).status,404);
@@ -1982,6 +1994,11 @@ assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'resolve
 assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'resolve',pendingId:parentAction,decision:'cancel'})).status,200);
 assert.equal((await (await call('1',`battle/${targetingBattle}`)).json()).battle.state.pending.length,0);
 assert.equal((await call('1',`battle/${targetingBattle}`,'POST',{action:'end'})).status,200);
+const afterBattleStatus=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(p=>p.values.dbId===80).values.statusCondition;
+assert.equal(afterBattleStatus.includes('Confusione'),false);
+assert.equal(afterBattleStatus.includes('Avvelenamento'),true);
+assert.equal(afterBattleStatus.includes('Nota narrativa'),true);
+
 assert.equal((await call('1',`battle/${targetingBattle}`,'DELETE')).status,200);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");

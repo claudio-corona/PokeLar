@@ -1,3 +1,4 @@
+import {battleStatusParts,battleStatusLabel,conditionKeys} from './battle-status.ts';
 import {battleCatalogueMetadata} from './battle-catalogue.ts';
 import {battleDefenseSnapshotSQL,readBattleDefense} from './battle-defense.ts';
 import {battleFormulaPool} from './battle-formulas.ts';
@@ -55,7 +56,7 @@ type BattleParticipant={
   turnOrder?:number;inArena?:boolean;pendingArena?:boolean;coverTurnDeferred?:boolean;
   manualOutOfRange?:boolean;outOfRange?:string[];types?:string;rank?:string;species?:string;speciesId?:number|null;
   hpCurrent?:number;hpMax?:number;willCurrent?:number;willMax?:number;defense?:number;specialDefense?:number;
-  abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
+  statusCondition?:string|null;abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
 };
 type PendingAction={
   id:string;key:string;trainerId:number;kind:string;label:string;note:string;targets:string[];module?:string;
@@ -146,7 +147,7 @@ type BattleMove={id?:number;moveId?:number|null;name?:string;type?:string;catego
 type RosterPokemon={
   mega?:boolean;
   values:{
-    moves?:BattleMove[];dbId:number;name?:string;species?:string;speciesId?:number;rank?:string;
+    statusCondition?:string|null;moves?:BattleMove[];dbId:number;name?:string;species?:string;speciesId?:number;rank?:string;
     hpCurrent:number;hpMax:number;willCurrent:number;willMax:number;
     types?:string;derived?:Record<string,number>;type1?:string;type2?:string;def?:number;spd?:number;
     heldInventoryId?:number|null;heldItemId?:number|null;heldEquipment?:unknown;heldItemName?:string|null;abilities?:(string|{slug?:string;name?:string;nameEn?:string;isActive?:boolean})[];isReserve?:number|boolean;pokeballId?:number;happiness?:number;loyalty?:number;
@@ -468,6 +469,30 @@ async function currentBattleDefense(db:D1Database,campaign:string,pokemon:number
   const read=await readBattleDefense(db,campaign,pokemon);
   mutationStates.get(db)?.defenseReads.push({pokemon,snapshot:read.snapshot});
   return {...read,version:await hash(read.snapshot)};
+}
+
+function initialBattleConditions(state:BattleState,p:BattleParticipant){
+  if(!p.pokemonId)return;
+  const kinds=battleStatusParts(p.statusCondition).known;
+  for(const id of kinds){
+    state.conditions[p.key]??={};
+    state.conditions[p.key][id]??={id,origin:'Scheda Pokémon',appliedRound:null,successes:0,iceHp:null,expiresRound:null};
+  }
+}
+async function persistBattleConditions(db:D1Database,campaign:string,state:BattleState,before:BattleState['conditions'],registeredBefore:Set<string>){
+  const tx=mutationStates.get(db)!;
+  for(const p of Object.values(state.participants)){
+    if(!registeredBefore.has(p.key)||!p.pokemonId||!p.trainerId||conditionKeys(before[p.key])===conditionKeys(state.conditions[p.key]))continue;
+    const loaded=tx.rosters.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
+    const mon=loaded?.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId);
+    if(!loaded||!mon)fail(409,'BATTLE_CONDITIONS_STALE');
+    const existing=battleStatusParts(mon.values.statusCondition);
+    // Never resurrect or overwrite a condition cured outside the encounter.
+    if([...existing.known].sort().join('|')!==conditionKeys(before[p.key]))fail(409,'BATTLE_CONDITIONS_STALE','Condizioni della scheda aggiornate fuori dalla lotta.');
+    mon.values.statusCondition=battleStatusLabel(Object.keys(state.conditions[p.key]??{}),mon.values.statusCondition);
+    p.statusCondition=mon.values.statusCondition;
+    tx.rosters.set(p.trainerId,loaded);
+  }
 }
 
 async function getCampaignHour(db:D1Database,campaign:string):Promise<number|null>{
@@ -1056,6 +1081,8 @@ export async function mutateBattle(
   }
 
   const state=hydrateState(row.state_json);
+  const conditionsBefore=JSON.parse(JSON.stringify(state.conditions)) as BattleState['conditions'];
+  const registeredBefore=new Set(Object.keys(state.participants));
   let status:BattleStatus=row.status;
   let name=row.name;
   const newEvents:Record<string,unknown>[]=[];
@@ -1072,6 +1099,7 @@ export async function mutateBattle(
       state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state))[0]??null;
     }
     if(status==='ended'){
+      const restoredMega=new Set<string>();
       state.sceneEnded=true;
       // Cleanly revert Mega evolutions and restore pre-Mega state on encounter close
       for(const [pidStr,form] of Object.entries(state.battleForms)){
@@ -1083,13 +1111,17 @@ export async function mutateBattle(
             part.specialDefense=form.mega.baseSpecialDefense;
             if(form.mega.baseTypes!==undefined)part.types=form.mega.baseTypes;
           }
-          if(form.mega.originalConditions)state.conditions[pkey]=form.mega.originalConditions;
+          if(form.mega.originalConditions){state.conditions[pkey]=form.mega.originalConditions;restoredMega.add(pkey);}
           if(form.mega.originalWill)state.will[pkey]=form.mega.originalWill;
           if(form.mega.originalStabilized){
             ensureCombatEffect(state,pkey).stabilized=form.mega.originalStabilized;
           }
           delete state.battleForms[pidStr];
         }
+      }
+      for(const [key,conditions] of Object.entries(state.conditions)){
+        if(restoredMega.has(key))continue;
+        for(const kind of Object.keys(conditions))if(BATTLE_CONDITIONS[kind]?.category==='volatile')delete conditions[kind];
       }
       delete state.megaUsed;
       if(typeof body.outcome==='string')state.outcome=cleanText(body.outcome,500);
@@ -1158,6 +1190,7 @@ export async function mutateBattle(
           key,team,kind:'pokemon',sourceId:rawId,isPlayer:tr?.trainerType==='PG',isPokemon:true,
           trainerId:ownerId,pokemonId:rawId,active:body.active!==false,visible:body.visible!==false,
           publicName:cleanText(body.publicName,120)||monName,name:monName,owner:tr?.name,
+          statusCondition:mon.values.statusCondition,
           species:mon.values.species,speciesId:mon.values.speciesId??null,rank:mon.values.rank,
           heldItem:mon.values.heldItemName??undefined,
           abilityOptions:battleAbilityOptions(mon.values.abilities),
@@ -1192,8 +1225,21 @@ export async function mutateBattle(
       };
     }
     state.participants[participant.key]=participant;
+    initialBattleConditions(state,participant);
     newEvents.push({kind:'add',label:`Ingresso: ${participant.publicName}`,key:participant.key,public:participant.visible});
     syncScene=true;
+  }else if(action==='condition_edit'){
+    if(!master)fail(403,'MASTER_ONLY');
+    if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
+    if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi le richieste in attesa prima di modificare le condizioni.');
+    const key=cleanText(body.key,80);
+    const p=Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
+    if(!p?.active||!p.isPokemon)fail(404,'PARTICIPANT_NOT_FOUND');
+    const kind=statusKeyFromLabel(cleanText(body.condition,40));
+    if(!kind)fail(400,'INVALID_CONDITION');
+    if(body.remove!==true)fail(501,'CONDITION_IMMUNITY_RULES_NOT_MIGRATED','Applicazione con immunità e riflessi da migrare.');
+    if(state.conditions[key])delete state.conditions[key][kind];
+    newEvents.push({kind:'condition_edit',key,label:`Rimossa · ${BATTLE_CONDITIONS[kind].label}`});
   }else if(action==='participant'){
     if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80);
@@ -1950,6 +1996,7 @@ export async function mutateBattle(
         trainerId:source.trainerId,pokemonId:nextMon.values.dbId,active:true,visible:true,
         publicName:monName,name:monName,owner:source.owner,species:nextMon.values.species,
         speciesId:nextMon.values.speciesId??null,rank:nextMon.values.rank,
+        statusCondition:nextMon.values.statusCondition,
         heldItem:nextMon.values.heldItemName??undefined,
         abilityOptions:battleAbilityOptions(nextMon.values.abilities),
         abilities:abilitySlugs([state.abilitySelections![String(nextMon.values.dbId)].ability]),
@@ -1959,6 +2006,7 @@ export async function mutateBattle(
         willCurrent:nextMon.values.willCurrent,willMax:nextMon.values.willMax,
         defense:nextMon.values.def??1,specialDefense:nextMon.values.spd??1
       };
+      initialBattleConditions(state,state.participants[nextKey]);
       if(state.activeKey===source.key)state.activeKey=nextKey;
       state.switcherRound[`trainer:${source.trainerId}`]=state.round;
       syncScene=true;
@@ -2228,6 +2276,7 @@ export async function mutateBattle(
     fail(501,'BATTLE_ACTION_NOT_MIGRATED',`Azione '${action}' non ancora migrata.`);
   }
 
+  await persistBattleConditions(db,campaign,state,conditionsBefore,registeredBefore);
   const nextRev=row.revision+1;
   const nonce=crypto.randomUUID();
   const guardSql='EXISTS(SELECT 1 FROM battle_encounters WHERE campaign=? AND id=? AND last_nonce=?)';
