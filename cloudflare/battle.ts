@@ -2,7 +2,7 @@ import {conditionRecord,persistentConditionRecords} from './battle-condition-sta
 import {battleConditionImmune,battleStatusDamageSuppressed,battlePoisonHeal} from './battle-condition-immunity.ts';
 import {battleStatusParts,battleStatusLabel,conditionKeys} from './battle-status.ts';
 import {battleCatalogueMetadata} from './battle-catalogue.ts';
-import {battleDefenseSnapshotSQL,readBattleDefense} from './battle-defense.ts';
+import {battleDefenseGuardSQL,readBattleDefense} from './battle-defense.ts';
 import {battleFormulaPool} from './battle-formulas.ts';
 import {battleAbilityOptions,type BattleAbility} from './battle-ability-selection.ts';
 import {battleItemPayload} from './battle-items.ts';
@@ -637,9 +637,13 @@ async function loadBattleRoster(db:D1Database,campaign:string,trainer:number){
 
 async function currentBattleDefense(db:D1Database,campaign:string,pokemon:number|null){
   if(!pokemon)return null;
+  const tx=mutationStates.get(db)!;
+  const cached=tx.defenseReads.get(pokemon);
+  if(cached)return cached;
   const read=await readBattleDefense(db,campaign,pokemon);
-  mutationStates.get(db)?.defenseReads.push({pokemon,snapshot:read.snapshot});
-  return {...read,version:await hash(read.snapshot)};
+  const projection={...read,version:await hash(read.snapshot)};
+  tx.defenseReads.set(pokemon,projection);
+  return projection;
 }
 
 async function readConditionState(db:D1Database,campaign:string,pokemon:number){
@@ -761,7 +765,7 @@ type MutationState={
   conditionRows:Map<number,{revision:number;record:Record<string,unknown>}>;
   conditionWrites:Map<number,string>;
   profileReads:Map<number,string>;
-  defenseReads:{pokemon:number;snapshot:string}[];
+  defenseReads:Map<number,Awaited<ReturnType<typeof readBattleDefense>>&{version:string}>;
   clockRead?:BattleClockRead;
   woundReads:Map<number,string>;
   writes:{sql:string;args:(string|number|null)[]}[];
@@ -1320,7 +1324,7 @@ export async function mutateBattle(
   notify:(tags:string[])=>void,
   sceneChanged:()=>void
 ){
-  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),defenseReads:[],woundReads:new Map(),writes:[]};
+  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),defenseReads:new Map(),woundReads:new Map(),writes:[]};
   db=new Proxy(db,{get(target,key){const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
   mutationStates.set(db,tx);
   const campaign=member.campaignId;
@@ -2741,7 +2745,7 @@ export async function mutateBattle(
           SELECT 1 FROM bags WHERE campaign=? AND trainer=j.value->>'$.trainer' AND token=j.value->>'$.token'))
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j JOIN reservations rs
           ON rs.campaign=? AND rs.trainer=j.value->>'$.trainer' AND rs.inventory=j.value->>'$.inventory' WHERE rs.quantity>0)
-        ${tx.defenseReads.map(()=>`AND ? IS (${battleDefenseSnapshotSQL})`).join(' ')}
+        ${tx.defenseReads.size?`AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE j.value IS NOT (${battleDefenseGuardSQL}))`:''}
         ${tx.clockRead?`AND ? IS (${battleClockSnapshotSQL})`:''}
         ${tx.woundReads.size?`AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE j.value IS NOT (${battleWoundsGuardSQL}))`:''}
         ${requestId?'AND NOT EXISTS(SELECT 1 FROM battle_request_receipts WHERE campaign=? AND battle=? AND request_id=?)':''}
@@ -2753,7 +2757,7 @@ export async function mutateBattle(
         JSON.stringify(Object.fromEntries(tx.catalogueReads)),
         JSON.stringify(Object.fromEntries(tx.profileReads)),campaign,
         JSON.stringify([...tx.bags].map(([trainer,row])=>({trainer,token:row.token}))),campaign,JSON.stringify(tx.consumed),campaign,
-        ...tx.defenseReads.flatMap(read=>[read.snapshot,campaign,campaign,campaign,read.pokemon]),
+        ...(tx.defenseReads.size?[JSON.stringify(Object.fromEntries([...tx.defenseReads].map(([pokemon,read])=>[pokemon,read.snapshot]))),campaign,campaign,campaign]:[]),
         ...(tx.clockRead?[tx.clockRead.snapshot,campaign]:[]),
         ...(tx.woundReads.size?[JSON.stringify(Object.fromEntries(tx.woundReads)),campaign]:[]),
         ...(requestId?[campaign,battleId,requestId]:[])),

@@ -1,3 +1,4 @@
+import {battleDefenseGuardSQL,readBattleDefense} from './battle-defense.ts';
 import {battleConditionImmune,battleStatusDamageSuppressed} from './battle-condition-immunity.ts';
 import {battleCatalogueMetadata} from './battle-catalogue.ts';
 import {battleFormulaPool} from './battle-formulas.ts';
@@ -2578,6 +2579,22 @@ assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='mas
 assert.equal((await call('1',`battle/${healRaceBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${healRaceBattle}`,'DELETE')).status,200);
 sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(healRaceClock);
+
+// The defense CAS uses four parameters for 64 targets, while checking every target's bases and context.
+const defenseGuardSnapshot=(await readBattleDefense(DB,'master',99001)).snapshot;
+const defenseGuardMap=JSON.stringify(Object.fromEntries(Array.from({length:64},(_,i)=>[99001+i,defenseGuardSnapshot])));
+const defenseGuardQuery=sql.prepare(`SELECT NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE j.value IS NOT (${battleDefenseGuardSQL})) valid`);
+const defenseGuardValid=()=>defenseGuardQuery.get(defenseGuardMap,'master','master','master').valid;
+assert.equal(defenseGuardValid(),1);
+sql.prepare("INSERT INTO defensive_traits(campaign,pokemon,mode,defense,special_defense) VALUES ('master',99017,'separate',3,2)").run();
+assert.equal(defenseGuardValid(),0);
+sql.prepare("DELETE FROM defensive_traits WHERE campaign='master' AND pokemon=99017").run();
+assert.equal(defenseGuardValid(),1);
+const defenseGuardClock=sql.prepare("SELECT effects FROM campaign_clock WHERE campaign='master'").get().effects;
+sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(JSON.stringify([...JSON.parse(defenseGuardClock),{state:'inactive',pokemon_id:99001,effect_json:'{}'}]));
+assert.equal(defenseGuardValid(),0);
+sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(defenseGuardClock);
+assert.equal(defenseGuardValid(),1);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);

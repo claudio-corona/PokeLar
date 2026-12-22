@@ -9,6 +9,8 @@ export const battleDefenseSnapshotSQL=`SELECT json_object(
    FROM (SELECT * FROM defensive_traits WHERE campaign=? AND pokemon=? ORDER BY mode)))
 ) snapshot`;
 
+export const battleDefenseGuardSQL=battleDefenseSnapshotSQL.replace('pokemon=?','pokemon=CAST(j.key AS INTEGER)');
+
 export async function readBattleDefense(db:D1Database,campaign:string,pokemon:number){
   const snapshot=(await db.prepare(battleDefenseSnapshotSQL).bind(campaign,campaign,campaign,pokemon).first<string>('snapshot'))!;
   const data=JSON.parse(snapshot) as {settings:string|null;clock:string|{hour:number|null;effects:string}|null;bases:(DefensiveTraits&{mode:string})[]};
