@@ -351,6 +351,26 @@ async function refreshActionVitals(db:D1Database,campaign:string,state:BattleSta
   changes.set(p.trainerId,loaded);
 }
 
+function simpleCriticalFateOutcome(state:BattleState,pending:PendingAction,boosted:BattleRoll){
+  const move=pending.move,source=state.participants[pending.key];
+  if(pending.kind!=='move'||!pending.roll?.passed||!move?.id||pending.damageBase===undefined||pending.hooks?.length||
+    pending.targets.length!==1||move.properties||damageCategory(move.category)==='support')return null;
+  const target=state.participants[pending.targets[0]];
+  if(!target?.active||(target.hpCurrent??0)<1||source?.heldItem||target.heldItem||!typeKey(move.type??'')||!target.types)return null;
+  const supported=new Set(['torrent','acquaiuto','blaze','aiutofuoco','overgrow','erbaiuto','swarm','aiutinsetto',
+    'super-luck','supersorte','sniper','cecchino','battle-armor','lottascudo','shell-armor','guscioscudo']);
+  if([...source?.abilities??[],...target.abilities??[]].some(ability=>!supported.has(ability)))return null;
+  const preview=computeDamageWithWeather({rawSuccesses:1,defense:0,attackType:move.type??'',defenderTypes:target.types,
+    damaging:true,weather:activeWeather(state),terrain:activeTerrain(state),category:damageCategory(move.category)});
+  if(preview.typeMod===null||preview.damage===0)return null;
+  const options={attackType:move.type??'',attackerTypes:source?.types??'',damaging:true,
+    attackerAbilities:source?.abilities,defenderAbilities:target.abilities,
+    luckyChantActive:(state.combatEffects[target.key]?.luckyChantRound??-1)>=state.round,
+    infatuated:battleInfatuated(state,pending.key,target.key)};
+  return !computeDamageBonuses({...options,accuracy:pending.roll}).critical&&computeDamageBonuses({...options,accuracy:boosted}).critical
+    ?'Colpo critico':null;
+}
+
 async function updateFateDecisions(db:D1Database,campaign:string,state:BattleState,status:string){
   for(const pending of Object.values(state.pending)){delete pending.askFate;delete pending.fateOutcome;}
   if(status!=='active'||!state.combatRules.autoRoll)return;
@@ -363,12 +383,13 @@ async function updateFateDecisions(db:D1Database,campaign:string,state:BattleSta
     if(pending.kind==='move'&&(!pending.targets.length||pending.targets.some(key=>!state.participants[key]?.active)))continue;
     const boosted={...roll,automatic:roll.automatic+1,willFate:true};
     delete boosted.effectiveSuccesses;
-    // Critical/effect previews depend on the advanced target resolver and remain manual.
-    if(roll.passed||effectiveBattleSuccesses(boosted)<roll.difficulty)continue;
+    const outcome=!roll.passed&&effectiveBattleSuccesses(boosted)>=roll.difficulty
+      ?(pending.kind==='move'?'Precisione riuscita':'Reazione riuscita'):simpleCriticalFateOutcome(state,pending,boosted);
+    if(!outcome)continue;
     await refreshActionVitals(db,campaign,state,p);
     if((p.hpCurrent??0)<1||(p.willCurrent??0)<1)continue;
     pending.askFate=true;
-    pending.fateOutcome=pending.kind==='move'?'Precisione riuscita':'Reazione riuscita';
+    pending.fateOutcome=outcome;
     return;
   }
 }
@@ -2099,7 +2120,7 @@ export async function mutateBattle(
           declineCritical:body.declineCritical===true,
           attackerAbilities:source?.abilities,
           defenderAbilities:target.abilities,
-          luckyChantActive:state.combatEffects[targetKey]?.luckyChantRound===state.round,
+          luckyChantActive:(state.combatEffects[targetKey]?.luckyChantRound??-1)>=state.round,
           infatuated:!!source&&battleInfatuated(state,source.key,targetKey)
         });
       if(damageMode==='lucky')bonuses.critical=bonuses.critical>0?1:0;

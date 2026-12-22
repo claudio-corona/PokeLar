@@ -314,3 +314,10 @@ TypeScript e controllo Worker/SQLite passati con beneficio determinante, assenza
 L’invio di una risposta blocca la precisione dell’azione originaria, come nel sorgente, e il blocco resta anche se la risposta viene annullata. Non si può inviare una risposta prima che sia risolto l’invito Volontà aperto. Tutte le transizioni restano nello stesso batch revisionato e usano i controlli di proprietà già presenti.
 
 TypeScript e controllo Worker/SQLite passati con precisione differita, accettazione/rinuncia, blocco delle risposte premature, associazione del bersaglio e annullamento della risposta senza riaprire il tiro. Nessuna nuova migrazione o modifica grafica. Rimangono aperti critici determinanti, effetti e reazioni avanzati e prosecuzione automatica completa.
+
+
+**Combattimenti · Anteprima dei critici semplici** · L’invito determinante può indicare «Colpo critico» quando il successo aggiuntivo attraversa la soglia del critico di una mossa canonica semplice. Riutilizza `computeDamageBonuses`, le abilità selezionate e i controlli di Innamoramento. Il percorso è limitato a un bersaglio, pool base noto, assenza di hook/proprietà avanzate e strumenti, e abilità di cui sono noti i comportamenti rilevanti. Immunità di tipo, annullamenti del meteo/terreno, Lottascudo/Guscioscudo e Fortuncanto escludono l’invito. Gli altri casi restano manuali anziché offrire un beneficio non verificato.
+
+Il controllo di Fortuncanto nel danno preparato considera ora anche i round precedenti alla sua scadenza registrata, condividendo la condizione usata dall’anteprima. La sola anteprima non cambia dadi, Volontà o difese: accettazione e rinuncia mantengono il percorso autorevole già migrato.
+
+TypeScript e controllo Worker/SQLite passati con soglia del critico, rinuncia, Lottascudo e Fortuncanto prima della scadenza, compresa l’assenza del bonus critico nel danno. Nessuna nuova migrazione o modifica grafica. Restano aperti bersagli multipli progressivi, critici forzati/effetti avanzati, tutte le abilità e gli strumenti non ancora supportati e la prosecuzione automatica completa.

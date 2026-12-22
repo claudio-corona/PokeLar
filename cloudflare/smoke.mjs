@@ -2268,7 +2268,7 @@ const normalModifierProfile=structuredClone(modifierProfile);normalModifierProfi
 sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(JSON.stringify(normalModifierProfile));
 const modifierBattle=(await (await call('1','battle','POST',{name:'Will modifiers'})).json()).id;
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
-assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Modifier foil',hpMax:20,team:'rosso'})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Modifier foil',types:'normal',hpMax:20,team:'rosso'})).status,200);
 await selectOwnedBattleAbilities(modifierBattle);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'start'})).status,200);
 assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'spend_will',key:'p:80',purpose:'reroll'})).status,200);
@@ -2377,6 +2377,24 @@ assert.equal((await fatePending(answeredAttack)).accuracyLocked,true);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:lockedResponse,decision:'cancel'})).status,200);
 assert.equal((await fatePending(answeredAttack)).accuracyLocked,true);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:answeredAttack,decision:'cancel'})).status,200);
+// A single extra success may unlock a critical on the simple canonical path.
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'participant',key:'p:80',willDelta:1})).status,200);
+const criticalDecisionMove={...fateDecisionMove,roll:{mode:'successes',successes:3}};
+const criticalDecision=(await (await call('2',`battle/${modifierBattle}`,'POST',criticalDecisionMove)).json()).pendingId;
+assert.equal((await fatePending(criticalDecision)).fateOutcome,'Colpo critico');
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'decline_fate',pendingId:criticalDecision})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:criticalDecision,decision:'cancel'})).status,200);
+for(const armor of [true,false]){
+  const criticalFixture=JSON.parse(sql.prepare('SELECT state_json FROM battle_encounters WHERE id=?').get(modifierBattle).state_json);
+  criticalFixture.participants[modifierTarget].abilities=armor?['battle-armor']:[];
+  criticalFixture.combatEffects[modifierTarget]={luckyChantRound:armor?0:criticalFixture.round+2};
+  sql.prepare('UPDATE battle_encounters SET state_json=? WHERE id=?').run(JSON.stringify(criticalFixture),modifierBattle);
+  const protectedCritical=(await (await call('2',`battle/${modifierBattle}`,'POST',criticalDecisionMove)).json()).pendingId;
+  assert.equal((await fatePending(protectedCritical)).askFate,undefined);
+  const protectedDamage=await (await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_damage',pendingId:protectedCritical,targetKey:modifierTarget,beforeDefense:4,defense:0,roll:{mode:'successes',successes:0}})).json();
+  assert.equal(protectedDamage.damageBreakdown.critical,0);
+  assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:protectedCritical,decision:'cancel'})).status,200);
+}
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'DELETE')).status,200);
 
