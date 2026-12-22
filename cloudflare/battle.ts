@@ -307,6 +307,43 @@ function assertActionCapacity(state:BattleState,key:string,cost:number,exclude?:
     fail(409,'ACTION_LIMIT_REACHED','Azioni del round esaurite o già impegnate.');
 }
 
+function applyBattleActionModifiers(state:BattleState,p:BattleParticipant,input:Record<string,unknown>,roll:BattleRoll,master:boolean){
+  if(roll.mode==='successes'&&roll.chanceDie)return roll;
+  const uses=state.will[p.key];
+  if(roll.mode!=='successes'){
+    const failed=roll.faces.findIndex(face=>face<4);
+    if(uses?.round===state.round&&uses.roundMode==='reroll'&&failed>=0){
+      let face:number;
+      if(roll.mode==='physical'){
+        if(typeof input.willRerollFace!=='number'||!Number.isInteger(input.willRerollFace)||input.willRerollFace<1||input.willRerollFace>6)
+          fail(400,'WILL_REROLL_FACE_REQUIRED');
+        face=input.willRerollFace;
+      }else face=rollBattlePool({mode:'digital',pool:1}).faces[0];
+      roll.willReroll={from:roll.faces[failed],to:face};roll.faces[failed]=face;
+      if(face>=4)roll.successes+=1;
+    }
+    const formula=roll.formula.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
+    const exempt=/(?:^|-)(?:vit|vitalita|vitality|vol|will|willpower|volonta)(?:-|$)/.test(formula);
+    if(!exempt&&!(master&&input.ignorePain===true))roll.painPenalty=Math.max(0,battlePainPenalty(p.hpCurrent??0,p.hpMax??0)-(uses?.painIgnored??0));
+  }
+  if(state.conditions[p.key]?.confusion&&state.conditions[p.key].confusion.clearRound!==state.round&&!battleConditionImmune(p,'confusion',null,false))
+    roll.conditionPenalty=confusionPenaltyByRank(p.rank);
+  delete roll.effectiveSuccesses;
+  roll.effectiveSuccesses=effectiveBattleSuccesses(roll);
+  roll.passed=roll.effectiveSuccesses>=roll.difficulty;
+  return roll;
+}
+
+async function refreshActionVitals(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant){
+  if(!p.trainerId||p.pokemonId&&state.battleForms[String(p.pokemonId)]?.mega?.active)return;
+  const changes=mutationStates.get(db)!.rosters;
+  const loaded=changes.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
+  const vitals=p.pokemonId?loaded?.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId)?.values:loaded?.state.trainer;
+  if(!loaded||!vitals)fail(409,'BATTLE_PARTICIPANT_STALE');
+  p.hpCurrent=vitals.hpCurrent;p.hpMax=vitals.hpMax;p.willCurrent=vitals.willCurrent;p.willMax=vitals.willMax;
+  changes.set(p.trainerId,loaded);
+}
+
 function damageCategory(raw:unknown):'physical'|'special'|'support'{
   const value=typeof raw==='string'?raw.toLowerCase():'';
   if(['support','supporto','status','stato'].includes(value))return 'support';
@@ -1415,25 +1452,11 @@ export async function mutateBattle(
     const input=body.roll&&typeof body.roll==='object'&&!Array.isArray(body.roll)?body.roll as Record<string,unknown>:{mode:'digital'};
     if(input.mode==='successes'&&typeof input.successes==='number'&&input.successes>pool)fail(400,'INVALID_RECOVERY_SUCCESSES');
     const roll=rollBattlePool({...input,pool,difficulty:1,automatic:0,formula});
-    const will=state.will[key]?.round===state.round?state.will[key]:undefined;
-    const failed=roll.faces.findIndex(face=>face<4);
-    if(will?.roundMode==='reroll'&&failed>=0){
-      let face:number;
-      if(roll.mode==='physical'){
-        if(typeof input.willRerollFace!=='number'||!Number.isInteger(input.willRerollFace)||input.willRerollFace<1||input.willRerollFace>6)
-          fail(400,'WILL_REROLL_FACE_REQUIRED');
-        face=input.willRerollFace;
-      }else face=rollBattlePool({mode:'digital',pool:1}).faces[0];
-      roll.willReroll={from:roll.faces[failed],to:face};roll.faces[failed]=face;
-      if(face>=4)roll.successes++;
-    }
-    if(roll.mode!=='successes')roll.painPenalty=Math.max(0,battlePainPenalty(p.hpCurrent??0,p.hpMax??0)-(will?.painIgnored??0));
-    if(state.conditions[key]?.confusion&&state.conditions[key].confusion.clearRound!==state.round&&!battleConditionImmune(p,'confusion',null,false))
-      roll.conditionPenalty=confusionPenaltyByRank(p.rank);
-    delete roll.effectiveSuccesses;
-    roll.effectiveSuccesses=effectiveBattleSuccesses(roll);roll.passed=roll.effectiveSuccesses>=1;
+    p.hpCurrent=pokemon.values.hpCurrent;p.hpMax=pokemon.values.hpMax;
+    if((p.hpCurrent??0)<=0)fail(409,'POKEMON_UNABLE_TO_RECOVER');
+    applyBattleActionModifiers(state,p,input,roll,master);
     rosterChanges.set(p.trainerId,loaded);
-    const total=(kind==='attraction'?0:(record.successes??0))+roll.effectiveSuccesses;
+    const total=(kind==='attraction'?0:(record.successes??0))+effectiveBattleSuccesses(roll);
     if(kind==='attraction'&&total>=target){
       record.clearTurn=state.turnSequence;
       record.lastTest=token;
@@ -1909,13 +1932,8 @@ export async function mutateBattle(
         fail(400,'INVALID_ACCURACY_SUCCESSES');
       const prepared=canonical?{...input,pool:Math.min(100,accuracyBase!),automatic:0,
         difficulty:Math.max(Number(input.difficulty??1),reservedActions(state,key)+1),formula:move?.accuracyFormula}:input;
-      roll=rollBattlePool(prepared,useWillFate);
-      if(state.conditions[key]?.confusion&&state.conditions[key].confusion.clearRound!==state.round){
-        const pen=confusionPenaltyByRank(p.rank);
-        roll.conditionPenalty=pen;
-        roll.effectiveSuccesses=Math.max(0,(roll.effectiveSuccesses??roll.successes)-(useWillFate?1:0)-pen)+(useWillFate?1:0);
-        roll.passed=roll.effectiveSuccesses>=roll.difficulty;
-      }
+      await refreshActionVitals(db,campaign,state,p);
+      roll=applyBattleActionModifiers(state,p,prepared,rollBattlePool(prepared,useWillFate),master);
     }
     if(useWillFate){
       if(!roll||roll.chanceDie)fail(409,'FATE_UNAVAILABLE','Forza il destino richiede un tiro modificabile.');
@@ -1977,11 +1995,9 @@ export async function mutateBattle(
       if(pending.accuracyBase!==undefined&&prepared.mode==='successes'&&typeof prepared.successes==='number'&&prepared.successes>pending.accuracyBase)
         fail(400,'INVALID_ACCURACY_SUCCESSES');
       roll=rollBattlePool(prepared,false);
-      if(source&&state.conditions[source.key]?.confusion&&state.conditions[source.key].confusion.clearRound!==state.round){
-        const pen=confusionPenaltyByRank(source.rank);
-        roll.conditionPenalty=pen;
-        roll.effectiveSuccesses=Math.max(0,(roll.effectiveSuccesses??roll.successes)-(rollInput.willFate===true?1:0)-pen)+(rollInput.willFate===true?1:0);
-        roll.passed=roll.effectiveSuccesses>=roll.difficulty;
+      if(source){
+        await refreshActionVitals(db,campaign,state,source);
+        applyBattleActionModifiers(state,source,prepared,roll,master);
       }
       pending.roll=roll;
     }

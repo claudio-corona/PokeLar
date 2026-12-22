@@ -2259,6 +2259,40 @@ assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'end'})).statu
 assert.equal((await call('1',`battle/${m7iBattle}`,'DELETE')).status,200);
 
 
+// Action Will modifiers: physical reroll, scene pain relief and expiration at a round boundary.
+const modifierRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+Object.assign(modifierRoster.pokemon.find(p=>p.values.dbId===80).values,{hpCurrent:1,willCurrent:4,statusCondition:'Sano'});
+sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='master' AND trainer=2").run(JSON.stringify(modifierRoster));
+const modifierBattle=(await (await call('1','battle','POST',{name:'Will modifiers'})).json()).id;
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Modifier foil',hpMax:20,team:'rosso'})).status,200);
+await selectOwnedBattleAbilities(modifierBattle);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'start'})).status,200);
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'spend_will',key:'p:80',purpose:'reroll'})).status,200);
+const modifierMove={action:'submit',kind:'move',key:'p:80',moveId:8002,roll:{mode:'physical',faces:[1,6,6,6]}};
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',modifierMove)).status,400);
+const rerolled=await (await call('2',`battle/${modifierBattle}`,'POST',{...modifierMove,roll:{...modifierMove.roll,willRerollFace:6}})).json();
+assert.deepEqual(rerolled.roll.willReroll,{from:1,to:6});
+assert.equal(rerolled.roll.painPenalty,3);
+assert.equal(rerolled.roll.effectiveSuccesses,1);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:rerolled.pendingId,decision:'cancel'})).status,200);
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'spend_will',key:'p:80',purpose:'pain'})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
+const expiredReroll=await (await call('2',`battle/${modifierBattle}`,'POST',modifierMove)).json();
+assert.ok(expiredReroll.pendingId);
+assert.equal(expiredReroll.roll.willReroll,undefined);
+assert.equal(expiredReroll.roll.painPenalty,2);
+assert.equal(expiredReroll.roll.effectiveSuccesses,1);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:expiredReroll.pendingId,decision:'cancel'})).status,200);
+const deferredModifier=(await (await call('2',`battle/${modifierBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002,deferAccuracy:true})).json()).pendingId;
+const deferredRoll=await (await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_accuracy',pendingId:deferredModifier,roll:modifierMove.roll})).json();
+assert.equal(deferredRoll.roll.painPenalty,2);
+assert.equal(deferredRoll.roll.effectiveSuccesses,1);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:deferredModifier,decision:'cancel'})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'DELETE')).status,200);
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');
