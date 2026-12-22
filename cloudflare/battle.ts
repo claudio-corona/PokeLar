@@ -68,7 +68,7 @@ type PendingAction={
   hooks?:MoveHook[];
   masterDefinedEffects?:boolean;
   serverDerivedBerry?:boolean;
-  accuracyLocked?:boolean;accuracyBase?:number;damageBase?:number;lucky?:{power:number;included:number};
+  counted?:boolean;accuracyLocked?:boolean;accuracyBase?:number;damageBase?:number;lucky?:{power:number;included:number};
   damageByTarget?:Record<string,{
     damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;
     damageRule?:string;damageRoll?:BattleRoll;
@@ -690,6 +690,38 @@ async function applyRosterVitalDelta(
   }
   changes.set(p.trainerId,loaded);
   return {before,after,delta:after-before,willBefore,willAfter};
+}
+
+async function spendBattleWill(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,purpose:'pain'|'reroll'|'fate'){
+  if(p.pokemonId&&state.battleForms[String(p.pokemonId)]?.mega?.active)fail(501,'MEGA_WILL_NOT_MIGRATED');
+  if(p.trainerId){
+    const changes=mutationStates.get(db)!.rosters;
+    const loaded=changes.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
+    const vitals=p.pokemonId?loaded?.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId)?.values:loaded?.state.trainer;
+    if(!loaded||!vitals)fail(409,'BATTLE_PARTICIPANT_STALE');
+    p.hpCurrent=vitals.hpCurrent;p.hpMax=vitals.hpMax;p.willCurrent=vitals.willCurrent;p.willMax=vitals.willMax;
+    changes.set(p.trainerId,loaded);
+  }else if(p.pokemonId)fail(501,'WILD_POKEMON_WILL_NOT_MIGRATED');
+  if((p.hpCurrent??0)<1||(p.willCurrent??0)<1)fail(409,'WILL_UNAVAILABLE','Il partecipante non può spendere Volontà.');
+  const old=state.will[p.key];
+  const uses={painIgnored:old?.painIgnored??0,spentLast:old?.spentLast??false,
+    roundMode:old?.round===state.round?old.roundMode:null,round:state.round};
+  if(purpose==='pain'){
+    if(uses.painIgnored>=battlePainPenalty(p.hpCurrent??0,p.hpMax??0))fail(409,'NO_PAIN_PENALTY');
+    uses.painIgnored+=1;
+  }else if(purpose==='reroll'){
+    if(uses.roundMode!==null)fail(409,'WILL_MODE_LOCKED');
+    uses.roundMode='reroll';
+  }else{
+    if(uses.roundMode==='reroll')fail(409,'WILL_MODE_LOCKED');
+    uses.roundMode='fate';
+  }
+  const before=p.willCurrent!;
+  const applied=await applyRosterVitalDelta(db,campaign,p,0,-1,1);
+  if(!applied)p.willCurrent=before-1;
+  uses.spentLast=p.willCurrent===0;
+  state.will[p.key]=uses;
+  return {purpose,before,after:p.willCurrent};
 }
 
 async function applyParticipantHpDelta(
@@ -1575,40 +1607,32 @@ export async function mutateBattle(
     if(nextHp===0)delete state.conditions[key].freeze;
     newEvents.push({kind:'condition',label:nextHp===0?`${p.publicName}: blocco di ghiaccio spezzato`:`${p.publicName}: blocco di ghiaccio · ${nextHp} PS`,key});
     responsePayload={iceHp:nextHp,thawed:nextHp===0};
-  }else if(action==='will'){
-    const key=cleanText(body.key,80);
-    const p=state.participants[key];
-    if(!p||!p.active)fail(404,'PARTICIPANT_NOT_FOUND');
-    if(!master&&p.trainerId!==Number(member.trainerId??0))fail(403,'FORBIDDEN_PARTICIPANT');
+  }else if(action==='will'||action==='push_fate'){
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
-    const purpose=cleanText(body.purpose,20);
+    const purpose=action==='push_fate'?'fate':cleanText(body.purpose,20);
     if(!['pain','reroll','fate'].includes(purpose))fail(400,'INVALID_WILL_PURPOSE');
-    if((p.hpCurrent??0)<1||(p.willCurrent??0)<1)fail(409,'WILL_UNAVAILABLE','Volontà insufficiente.');
-    const prev=state.will[key]?.round===state.round?state.will[key]:{painIgnored:0,spentLast:false,roundMode:null as 'reroll'|'fate'|null,round:state.round};
-    if(purpose==='pain'){
-      if(prev.painIgnored>=battlePainPenalty(p.hpCurrent??0,p.hpMax??0))fail(409,'NO_PAIN_PENALTY','Nessuna penalità da dolore da ignorare.');
-      prev.painIgnored+=1;
-    }else if(purpose==='reroll'){
-      if(prev.roundMode!==null)fail(409,'WILL_MODE_LOCKED','Volontà già usata per i tiri in questo round.');
-      prev.roundMode='reroll';
-    }else{
-      if(prev.roundMode==='reroll')fail(409,'WILL_MODE_LOCKED','Ritiro dadi già attivo in questo round.');
-      prev.roundMode='fate';
-      if(typeof body.pendingId==='string'&&state.pending[body.pendingId]?.roll){
-        const r=state.pending[body.pendingId].roll!;
-        if(r.willFate)fail(409,'FATE_ALREADY_APPLIED');
-        r.automatic+=1;
-        r.willFate=true;
-        r.effectiveSuccesses=(r.effectiveSuccesses??r.successes)+1;
-        r.passed=r.effectiveSuccesses>=r.difficulty;
-      }
+    const pendingId=cleanText(body.pendingId,60);
+    const pending=Object.hasOwn(state.pending,pendingId)?state.pending[pendingId]:undefined;
+    const key=action==='push_fate'?pending?.key:cleanText(body.key,80);
+    const p=key&&Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
+    if(!p?.active)fail(404,'PARTICIPANT_NOT_FOUND');
+    if(!master&&p.trainerId!==Number(member.trainerId??0))fail(403,'FORBIDDEN_PARTICIPANT');
+    if(purpose==='fate'){
+      if(!pending||pending.key!==p.key)fail(403,'FORBIDDEN_PENDING_ROLL');
+      if(!pending.roll||pending.roll.willFate||pending.roll.chanceDie||pending.accuracyLocked||pending.counted||Object.keys(pending.damageByTarget??{}).length)
+        fail(409,'FATE_UNAVAILABLE','Questo tiro non può più essere modificato con la Volontà.');
     }
-    const applied=await applyRosterVitalDelta(db,campaign,p,0,-1,1);
-    if(!applied&&p.willCurrent!==undefined)p.willCurrent-=1;
-    prev.spentLast=(p.willCurrent??0)===0;
-    state.will[key]={...prev,round:state.round};
-    newEvents.push({kind:'will',label:`${p.publicName}: Volontà (${purpose})`,key,public:false});
-    responsePayload={purpose,willCurrent:p.willCurrent};
+    const spend=await spendBattleWill(db,campaign,state,p,purpose as 'pain'|'reroll'|'fate');
+    if(purpose==='fate'){
+      const roll=pending!.roll!;
+      roll.automatic+=1;roll.willFate=true;
+      delete roll.effectiveSuccesses;
+      roll.effectiveSuccesses=effectiveBattleSuccesses(roll);
+      roll.passed=roll.effectiveSuccesses>=roll.difficulty;
+    }
+    newEvents.push({kind:'will',label:`${p.publicName}: Volontà (${purpose})`,key:p.key,trainerId:p.trainerId,public:false,will:spend,
+      ...(purpose==='fate'?{roll:pending!.roll,details:{pendingId}}:{})});
+    responsePayload={...spend,willCurrent:p.willCurrent,...(purpose==='fate'?{roll:pending!.roll}:{})};
   }else if(action==='captureDirect'){
     if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80);
@@ -1894,10 +1918,9 @@ export async function mutateBattle(
       }
     }
     if(useWillFate){
-      if(p.willCurrent!==undefined&&p.willCurrent<1)fail(409,'WILL_UNAVAILABLE','Volontà insufficiente.');
-      const applied=await applyRosterVitalDelta(db,campaign,p,0,-1,1);
-      if(!applied&&p.willCurrent!==undefined)p.willCurrent-=1;
-      state.will[key]={painIgnored:state.will[key]?.painIgnored??0,spentLast:true,roundMode:'fate',round:state.round};
+      if(!roll||roll.chanceDie)fail(409,'FATE_UNAVAILABLE','Forza il destino richiede un tiro modificabile.');
+      const spend=await spendBattleWill(db,campaign,state,p,'fate');
+      newEvents.push({kind:'will',key:p.key,trainerId:p.trainerId,public:false,label:`${p.publicName}: Volontà (fate)`,will:spend});
     }
 
     let module: string|undefined;

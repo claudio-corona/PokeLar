@@ -138,7 +138,7 @@ export type BattleRoll={
   mode:'digital'|'physical'|'successes';
   pool:number;difficulty:number;automatic:number;faces:number[];
   successes:number;passed:boolean;formula:string;
-  willReroll?:{from:number;to:number};willFate?:boolean;painPenalty?:number;conditionPenalty?:number;accuracyPenalty?:number;
+  willReroll?:{from:number;to:number};willFate?:boolean;chanceDie?:boolean;painPenalty?:number;conditionPenalty?:number;accuracyPenalty?:number;
   accuracyModifier?:number;effectiveSuccesses?:number;
 };
 
@@ -177,7 +177,8 @@ export function rollBattlePool(raw:Record<string,unknown>,useWillFate=false):Bat
     effectiveSuccesses:effective,
     passed:effective>=difficulty,
     formula,
-    ...(useWillFate?{willFate:true}:{})
+    ...(useWillFate?{willFate:true}:{}),
+    ...(raw.chanceDie===true?{chanceDie:true}:{})
   };
 }
 

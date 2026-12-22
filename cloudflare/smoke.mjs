@@ -1596,10 +1596,10 @@ const subMega=await (await call('1',`battle/${bid}`,'POST',{action:'submit',key:
 assert.equal((await (await call('1',`battle/${bid}`,'POST',{action:'resolve',id:subMega.pendingId,decision:'apply'})).json()).mega,true);
 assert.equal((await (await call('1',`battle/${bid}`)).json()).battle.state.participants.find(p=>p.key==='p:70').mega,true);
 
-// 7D: Disobbedienza + Will pain (409 sopra metà PS, 200 sotto metà PS)
-assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',purpose:'pain'})).status,409);
+// 7D: Disobbedienza; Mega Will requires its separate vital pool before migration.
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',purpose:'pain'})).status,501);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'participant',key:'p:70',hpDelta:-2})).status,200);
-assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',purpose:'pain'})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',purpose:'pain'})).status,501);
 const subDisob=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'move',targets:[npcKey]})).json();
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'obedience',key:'p:70',decision:'lose',pendingId:subDisob.pendingId})).status,200);
 
@@ -2217,6 +2217,44 @@ assert.equal(sleepTurn.activeKey,'p:80');
 assert.equal(sleepTurn.roundComplete,false);
 // Remove the fixture condition before leaving the encounter.
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'sleep',remove:true})).status,200);
+// Will endpoints use the pending owner, prevent cross-participant boosts and charge once.
+const willFixture=JSON.parse(sql.prepare('SELECT state_json FROM battle_encounters WHERE id=?').get(m7iBattle).state_json);
+willFixture.roundActions={};willFixture.finishedActions={};
+sql.prepare('UPDATE battle_encounters SET state_json=? WHERE id=?').run(JSON.stringify(willFixture),m7iBattle);
+
+const otherWillPending=(await (await call('1',`battle/${m7iBattle}`,'POST',{action:'submit',key:m7iNpcKey,kind:'move',targets:['p:80'],roll:{mode:'physical',pool:1,faces:[1]}})).json()).pendingId;
+assert.ok(otherWillPending);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'push_fate',pendingId:otherWillPending})).status,403);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'will',key:'p:80',purpose:'fate',pendingId:otherWillPending})).status,403);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:otherWillPending,decision:'cancel'})).status,200);
+const ownWillPending=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',moveId:8002,targets:[m7iNpcKey],roll:{mode:'physical',faces:[1,1,1,1]}})).json()).pendingId;
+assert.ok(ownWillPending);
+const willBeforeFate=monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent;
+const pushFate={action:'push_fate',pendingId:ownWillPending,requestId:'will-fate-once-0001'};
+const fateApplied=await (await call('2',`battle/${m7iBattle}`,'POST',pushFate)).json();
+assert.equal(fateApplied.roll.willFate,true);
+assert.equal(fateApplied.roll.effectiveSuccesses,1);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',pushFate)).status,200);
+assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent,willBeforeFate-1);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'push_fate',pendingId:ownWillPending})).status,409);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'spend_will',key:'p:80',purpose:'reroll'})).status,409);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:ownWillPending,decision:'cancel'})).status,200);
+for(const chanceDie of [true,false]){
+  const blockedRoll=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',moveId:8002,targets:[m7iNpcKey],roll:{mode:'successes',successes:0,chanceDie}})).json()).pendingId;
+  assert.ok(blockedRoll);
+  if(!chanceDie)assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'roll_accuracy',pendingId:blockedRoll,targetKey:m7iNpcKey})).status,200);
+  assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'push_fate',pendingId:blockedRoll})).status,409);
+  assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:blockedRoll,decision:'cancel'})).status,200);
+}
+// Changes outside the encounter cannot leave spendable stale Will in its cached participant.
+const drainedWill=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+drainedWill.pokemon.find(p=>p.values.dbId===80).values.willCurrent=0;
+sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='master' AND trainer=2").run(JSON.stringify(drainedWill));
+const noWill=await call('2',`battle/${m7iBattle}`,'POST',{action:'spend_will',key:'p:80',purpose:'reroll'});
+assert.equal(noWill.status,409);
+assert.equal((await noWill.json()).code,'WILL_UNAVAILABLE');
+// An unrolled action cannot consume a prepaid success.
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',moveId:8002,deferAccuracy:true,willFate:true})).status,409);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${m7iBattle}`,'DELETE')).status,200);
 
