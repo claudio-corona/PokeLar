@@ -1827,6 +1827,7 @@ export async function mutateBattle(
     }
     if(body.reactionTo!==undefined){
       if(typeof body.reactionTo!=='string'||!Object.hasOwn(state.pending,body.reactionTo))fail(404,'PENDING_NOT_FOUND');
+      if(state.pending[body.reactionTo].askFate)fail(409,'FATE_DECISION_PENDING','Attendi la scelta sulla Volontà.');
       if(kind==='evade'&&!state.pending[body.reactionTo].targets.includes(key))fail(409,'INVALID_REACTION_TARGET');
     }
 
@@ -2006,6 +2007,7 @@ export async function mutateBattle(
       inventoryId,captureBall,capturePool,switchToPokemonId,itemPayload,heldPayload,megaBonus,
       createdAt:new Date().toISOString()
     };
+    if(pendingItem.reactionTo)state.pending[pendingItem.reactionTo].accuracyLocked=true;
     state.pending[id]=pendingItem;
     newEvents.push({kind:'submit',label:`${p.publicName}: ${pendingItem.label}`,key,roll});
     responsePayload={pendingId:id,roll};
@@ -2020,6 +2022,7 @@ export async function mutateBattle(
     const targetKey=cleanText(body.targetKey,80);
     if(targetKey&&!pending.targets.includes(targetKey))fail(404,'TARGET_NOT_FOUND');
     const source=state.participants[pending.key];
+    const hadRoll=!!pending.roll;
     let roll:BattleRoll;
     if(pending.roll&&!(body.roll&&typeof body.roll==='object'&&!Array.isArray(body.roll))){
       // Matches BattleControl.tsx "Associa bersaglio" when player already submitted roll
@@ -2043,7 +2046,7 @@ export async function mutateBattle(
       pending.roll=roll;
     }
     assertActionCapacity(state,pending.actionKey??pending.key,actionCost(pending),id);
-    pending.accuracyLocked=true;
+    if(hadRoll)pending.accuracyLocked=true;
     newEvents.push({kind:'roll_accuracy',label:`Precisione: ${pending.label}`,key:pending.key,public:false,roll});
     responsePayload={pendingId:id,...(targetKey?{targetKey}:{}),roll};
   }else if(action==='roll_damage'){

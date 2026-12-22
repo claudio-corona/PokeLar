@@ -2353,6 +2353,30 @@ assert.equal((await fatePending(acceptedFate)).askFate,undefined);
 assert.equal((await fatePending(acceptedFate)).roll.passed,true);
 assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent,decisionWillBefore-1);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:acceptedFate,decision:'cancel'})).status,200);
+// Deferred accuracy opens the decision after the first roll, before target association locks it.
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'participant',key:'p:80',willDelta:1})).status,200);
+const deferredFate=(await (await call('2',`battle/${modifierBattle}`,'POST',{...fateDecisionMove,roll:undefined,deferAccuracy:true})).json()).pendingId;
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_accuracy',pendingId:deferredFate,roll:fateDecisionMove.roll})).status,200);
+assert.equal((await fatePending(deferredFate)).askFate,true);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'submit',kind:'noDefense',key:modifierTarget,reactionTo:deferredFate})).status,409);
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'decline_fate',pendingId:deferredFate})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_accuracy',pendingId:deferredFate,targetKey:modifierTarget})).status,200);
+assert.equal((await fatePending(deferredFate)).accuracyLocked,true);
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'push_fate',pendingId:deferredFate})).status,409);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:deferredFate,decision:'cancel'})).status,200);
+const deferredAccept=(await (await call('2',`battle/${modifierBattle}`,'POST',{...fateDecisionMove,roll:undefined,deferAccuracy:true})).json()).pendingId;
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_accuracy',pendingId:deferredAccept,roll:fateDecisionMove.roll})).status,200);
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'push_fate',pendingId:deferredAccept})).status,200);
+assert.equal((await fatePending(deferredAccept)).roll.passed,true);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:deferredAccept,decision:'cancel'})).status,200);
+// Committing a response locks the attack even if the response is later cancelled.
+const answeredAttack=(await (await call('2',`battle/${modifierBattle}`,'POST',{...fateDecisionMove,roll:{mode:'successes',successes:1}})).json()).pendingId;
+const lockedResponse=(await (await call('1',`battle/${modifierBattle}`,'POST',{action:'submit',kind:'noDefense',key:modifierTarget,reactionTo:answeredAttack})).json()).pendingId;
+assert.ok(lockedResponse);
+assert.equal((await fatePending(answeredAttack)).accuracyLocked,true);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:lockedResponse,decision:'cancel'})).status,200);
+assert.equal((await fatePending(answeredAttack)).accuracyLocked,true);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:answeredAttack,decision:'cancel'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'DELETE')).status,200);
 
