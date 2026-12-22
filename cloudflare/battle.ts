@@ -126,6 +126,7 @@ type BattleState={
   effects:Record<string,FieldEffect>;
   pending:Record<string,PendingAction>;
   conditions:Record<string,Record<string,BattleConditionRecord>>;
+  healing?:Record<string,number>;
   awards:Record<string,number>;
   roundActions:Record<string,number>;
   finishedActions?:Record<string,boolean>;
@@ -399,7 +400,7 @@ async function updateFateDecisions(db:D1Database,campaign:string,state:BattleSta
 function damageAbilityContext(state:BattleState,source:BattleParticipant|undefined,target:BattleParticipant){
   if(target.abilities?.some(a=>['levitate','levitazione'].includes(a))&&Object.values(state.effects).some(e=>e.presetId==='gravity'||e.key==='gravity'||e.kind==='gravity'))
     fail(501,'GROUNDED_ABILITY_IMMUNITY_NOT_MIGRATED');
-  if(target.abilities?.some(a=>['levitate','levitazione','wonder-guard','magidifesa','telepathy','telepatia'].includes(a))&&
+  if(target.abilities?.some(a=>['levitate','levitazione','wonder-guard','magidifesa','telepathy','telepatia','water-absorb','assorbacqua','volt-absorb','assorbivolt','dry-skin','pellearsa','earth-eater','mangiaterra'].includes(a))&&
     Object.values(state.participants).some(p=>p.active&&(p.hpCurrent??0)>0&&p.abilities?.some(a=>['neutralizing-gas','reagente'].includes(a))))
     fail(501,'ATTACK_ABILITY_SUPPRESSION_NOT_MIGRATED');
   return {attackerAbilities:source?.abilities,defenderAbilities:target.abilities,
@@ -1845,6 +1846,7 @@ export async function mutateBattle(
       }
       state.round+=1;
       state.roundActions={};
+      state.healing={};
       state.finishedActions={};
 
       for(const [ek,eff] of Object.entries(state.effects)){
@@ -2212,7 +2214,7 @@ export async function mutateBattle(
       }
       const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,abilityDice,defense,fullPool};
       const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
-        ...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(abilityDice?{[ability!]:abilityDice}:{})}}};
+        ...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(abilityDice?{[ability!]:abilityDice}:{})}}};
       pending.damageByTarget[targetKey]=staged;
       newEvents.push({kind:'roll_damage',label:`Danno: ${pending.label} → ${target.publicName}`,key:pending.key,targetKey,public:false,damage:calc.damage,damageRule:damageMode,roll:damageRoll});
       responsePayload={pendingId:id,targetKey,...staged};
@@ -2499,7 +2501,21 @@ export async function mutateBattle(
           damaging,weather,terrain,category,...damageAbilityContext(state,source,target)});
         if(damaging&&immunity.typeMod===null){
           immuneTargets.add(tkey);
-          appliedByTarget[tkey]={delta:0,blocked:'immunity'};
+          let healed=0;
+          if(immunity.abilityImmunity&&(body.absorbHealing==null||body.absorbHealing===true)){
+            await refreshActionVitals(db,campaign,state,target);
+            if((target.hpCurrent??0)>0){
+              const room=Math.max(0,3-(state.healing?.[tkey]??0));
+              const amount=await allowedHealAmount(db,campaign,target,state,Math.min(1,room));
+              if(amount>0){
+                const applied=await applyParticipantHpDelta(db,campaign,target,amount);
+                healed=applied.delta;
+                state.healing??={};state.healing[tkey]=(state.healing[tkey]??0)+healed;
+                newEvents.push({kind:'ability',key:tkey,label:`${target.publicName} · Assorbimento · +${healed} PS`});
+              }
+            }
+          }
+          appliedByTarget[tkey]={delta:healed,...(immunity.abilityImmunity?{healed,blocked:'absorption'}:{blocked:'immunity'})};
           continue;
         }
         const staged=pending.damageByTarget?.[tkey];

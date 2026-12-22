@@ -1446,6 +1446,11 @@ assert.ok(computeDamageWithWeather({...abilityDamage,defenderAbilities:['levitat
 assert.equal(computeDamageWithWeather({...abilityDamage,defenderAbilities:['wonder-guard']}).damage,0);
 assert.ok(computeDamageWithWeather({...abilityDamage,defenderTypes:'electric',defenderAbilities:['wonder-guard']}).damage>0);
 assert.equal(computeDamageWithWeather({...abilityDamage,hostile:false,allied:true,defenderAbilities:['telepathy'],attackerAbilities:['mold-breaker']}).damage,0);
+for(const [attackType,ability,label] of [['water','water-absorb','Assorbacqua'],['water','dry-skin','Pellearsa'],['electric','volt-absorb','Assorbivolt'],['ground','earth-eater','Mangiaterra']]){
+  const absorbed=computeDamageWithWeather({...abilityDamage,attackType,defenderAbilities:[ability]});
+  assert.equal(absorbed.damage,0);assert.equal(absorbed.abilityImmunity,label);
+  assert.equal(computeDamageWithWeather({...abilityDamage,attackType,defenderAbilities:[ability],attackerAbilities:['mold-breaker']}).abilityImmunity,undefined);
+}
 assert.equal(conditionBlockedByField('freeze','sole-cocente',null),true);
 assert.equal(conditionBlockedByField('burn','sole-cocente',null),false);
 assert.equal(conditionBlockedByField('paralysis',null,'terrain-fairy'),true);
@@ -2464,6 +2469,33 @@ const breakerKey=(await turnView()).participants.find(p=>p.name==='Breaker').key
 const breakerMove=(await (await call('1',`battle/${turnBattle}`,'POST',{action:'submit',key:breakerKey,kind:'move',targets:[immuneTarget],move:{name:'Ground fixture',type:'ground',category:'physical'},roll:{mode:'successes',successes:4}})).json()).pendingId;
 const brokenImmunity=await (await call('1',`battle/${turnBattle}`,'POST',{action:'resolve',pendingId:breakerMove,decision:'confirm',attackType:'ground',successes:3,defense:0})).json();
 assert.equal(brokenImmunity.applied[immuneTarget].delta,-3);
+// Absorption is preview-only until confirmation and heals at most three PS per round.
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Absorber',types:'normal',abilities:['water-absorb'],hpMax:8,team:'rosso'})).status,200);
+const absorberKey=(await turnView()).participants.find(p=>p.name==='Absorber').key;
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'participant',key:absorberKey,hpDelta:-4})).status,200);
+const absorbHp=async()=>(await turnView()).participants.find(p=>p.key===absorberKey).hp.current;
+const absorbShot=async(damageMode,absorbHealing,requestId)=>{
+  assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'settings',combatRules:{damageMode}})).status,200);
+  const pid=(await (await call('1',`battle/${turnBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',targets:[absorberKey],move:{name:'Absorb fixture',type:'water',category:'special',power:2},roll:{mode:'successes',successes:4}})).json()).pendingId;
+  const priorHp=await absorbHp();
+  const stage=await (await call('1',`battle/${turnBattle}`,'POST',{action:'roll_damage',pendingId:pid,targetKey:absorberKey,beforeDefense:4,luckyPower:2,defense:0,autoBonuses:false,roll:{mode:'successes',successes:3}})).json();
+  assert.equal(stage.damage,0);assert.equal(stage.details.abilityImmunity,'Assorbacqua');
+  assert.equal(await absorbHp(),priorHp);
+  const command={action:'resolve',pendingId:pid,decision:'confirm',absorbHealing,requestId};
+  const resolved=await (await call('1',`battle/${turnBattle}`,'POST',command)).json();
+  assert.deepEqual(await (await call('1',`battle/${turnBattle}`,'POST',command)).json(),resolved);
+};
+await absorbShot('standard',false,'absorb-declined-0001');
+assert.equal(await absorbHp(),4);
+for(const [i,mode] of ['standard','average','maximum','lucky'].entries()){
+  await absorbShot(mode,true,`absorb-healing-${i}-once`);
+  assert.equal(await absorbHp(),[5,6,7,7][i]);
+}
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'next'})).status,200);
+await absorbShot('standard',true,'absorb-new-round-once');
+assert.equal(await absorbHp(),8);
+await absorbShot('standard',true,'absorb-at-full-hp-once');
+assert.equal(await absorbHp(),8);
 assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${turnBattle}`,'DELETE')).status,200);
 

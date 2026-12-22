@@ -206,6 +206,16 @@ export function conditionBlockedByField(
   return false;
 }
 
+export function damageAbsorption(opts:{attackType:string;defenderAbilities?:string[];attackerAbilities?:string[];hostile?:boolean}){
+  if(opts.hostile&&opts.attackerAbilities?.some(a=>['mold-breaker','rompiforma','teravolt','turboblaze','piroturbina'].includes(a)))return undefined;
+  const rules:Record<string,[string[],string][]>= {
+    electric:[[['volt-absorb','assorbivolt'],'Assorbivolt']],
+    water:[[['water-absorb','assorbacqua'],'Assorbacqua'],[['dry-skin','pellearsa'],'Pellearsa']],
+    ground:[[['earth-eater','mangiaterra'],'Mangiaterra']]
+  };
+  return rules[typeKey(opts.attackType)??'']?.find(([aliases])=>opts.defenderAbilities?.some(a=>aliases.includes(a)))?.[1];
+}
+
 export function computeDamageWithWeather(opts:{
   rawSuccesses:number;
   attackType:string;
@@ -219,14 +229,17 @@ export function computeDamageWithWeather(opts:{
   hasLightScreen?:boolean;
   ignoreChartImmunities?:boolean;
   attackerAbilities?:string[];defenderAbilities?:string[];hostile?:boolean;allied?:boolean;
-}):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number}{
+}):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;abilityImmunity?:string}{
   const atk=typeKey(opts.attackType);
   const attacker=opts.attackerAbilities??[],defender=opts.defenderAbilities??[];
   const bypass=opts.hostile===true&&attacker.some(a=>['mold-breaker','rompiforma','teravolt','turboblaze','piroturbina'].includes(a));
+  if(!bypass&&atk==='fire'&&defender.some(a=>['dry-skin','pellearsa'].includes(a)))fail(501,'DRY_SKIN_FIRE_DAMAGE_NOT_MIGRATED');
   const rawMod=opts.damaging?typeModifier(opts.attackType,opts.defenderTypes,{},true,opts.ignoreChartImmunities||bypass):0;
   // Vento misterioso removes extra super-effective damage against Flying targets
   const defTypes=opts.defenderTypes.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);
   const typeMod=opts.weather==='vento-misterioso'&&defTypes.includes('flying')&&rawMod!==null&&rawMod>0?0:rawMod;
+  const absorption=opts.damaging?damageAbsorption(opts):undefined;
+  if(absorption)return {damage:0,typeMod:null,beforeDefense:0,weatherMod:0,screenMod:0,abilityImmunity:absorption};
   const immune=opts.damaging&&(!bypass&&(
     atk==='ground'&&defender.some(a=>['levitate','levitazione'].includes(a))||
     typeMod!==null&&typeMod<=0&&defender.some(a=>['wonder-guard','magidifesa'].includes(a)))||
