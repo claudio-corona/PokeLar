@@ -242,6 +242,18 @@ export function adjustAbilityDamage(damage:number,opts:{attackType:string;catego
   return {damage:result,changes};
 }
 
+export function damageEnvironment(opts:{attackWeather:string|null;defenseWeather:string|null;attackType:string;defenderTypes:string;
+  category:'physical'|'special'|'support';terrain:string|null}){
+  const type=typeKey(opts.attackType),types=opts.defenderTypes.split(/[\s/,;|]+/).map(typeKey);
+  const extreme:Record<string,string>={temporale:'water',desertico:'fire','vento-misterioso':'flying'};
+  const weatherDice=extreme[opts.attackWeather??'']===type?2:
+    (opts.attackWeather==='pioggia'&&type==='water'||opts.attackWeather==='sole-cocente'&&type==='fire'||opts.attackWeather==='neve'&&type==='ice'?1:0);
+  const terrainDice=type&&type!=='fairy'&&opts.terrain===`terrain-${type}`?1:0;
+  const defense=opts.category==='physical'&&opts.defenseWeather==='neve'&&types.includes('ice')||
+    opts.category==='special'&&opts.defenseWeather==='tempesta-di-sabbia'&&types.includes('rock')?1:0;
+  return {weatherDice,terrainDice,defense};
+}
+
 export function computeDamageWithWeather(opts:{
   rawSuccesses:number;
   attackType:string;
@@ -253,7 +265,7 @@ export function computeDamageWithWeather(opts:{
   category?:'physical'|'special'|'support';
   hasReflect?:boolean;
   hasLightScreen?:boolean;
-  ignoreChartImmunities?:boolean;
+  ignoreChartImmunities?:boolean;minimumOnHit?:boolean;poolAdjustedEnvironment?:boolean;
   attackerAbilities?:string[];defenderAbilities?:string[];hostile?:boolean;allied?:boolean;defenderHpCurrent?:number;defenderHpMax?:number;
 }):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;abilityImmunity?:string;abilityDamageAdjustments?:Record<string,number>}{
   const atk=typeKey(opts.attackType);
@@ -299,8 +311,11 @@ export function computeDamageWithWeather(opts:{
   let screenMod=0;
   if(opts.category==='physical'&&opts.hasReflect)screenMod=-1;
   if(opts.category==='special'&&opts.hasLightScreen)screenMod=-1;
-  const typed=damageAfterType(afterDef,typeMod);
-  const unadjusted=afterDef<=0?0:Math.max(0,typed+weatherMod+terrainMod+screenMod);
+  const typed=opts.minimumOnHit&&afterDef===0?Math.max(0,1+Math.min(0,typeMod)):damageAfterType(afterDef,typeMod);
+  if(opts.poolAdjustedEnvironment){weatherMod=Math.min(0,weatherMod);terrainMod=0;}
+  const unadjusted=opts.minimumOnHit||opts.poolAdjustedEnvironment
+    ?Math.max(0,(typed>0?Math.max(1,typed+weatherMod+terrainMod):0)+screenMod)
+    :afterDef<=0?0:Math.max(0,typed+weatherMod+terrainMod+screenMod);
   const adjusted=adjustAbilityDamage(unadjusted,{...opts,typeMod});
   return {damage:adjusted.damage,typeMod,beforeDefense,weatherMod:weatherMod+terrainMod,screenMod,
     ...(Object.keys(adjusted.changes).length?{abilityDamageAdjustments:adjusted.changes}:{})};

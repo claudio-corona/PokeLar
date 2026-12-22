@@ -4,7 +4,7 @@ import {battleCatalogueMetadata} from './battle-catalogue.ts';
 import {battleFormulaPool} from './battle-formulas.ts';
 import {escalateCondition} from './battle-rules.ts';
 import {craftingOutcome} from './crafting-outcome.ts';
-import {computeDamageWithWeather,conditionBlockedByField,damageAfterType,typeModifier} from './battle-rules.ts';
+import {damageEnvironment,computeDamageWithWeather,conditionBlockedByField,damageAfterType,typeModifier} from './battle-rules.ts';
 import {DatabaseSync} from 'node:sqlite';
 import {migrate} from './schema.mjs';
 import assert from 'node:assert/strict';
@@ -1459,6 +1459,18 @@ assert.equal(computeDamageWithWeather({...flatAbilityBase,rawSuccesses:2,defende
 assert.equal(computeDamageWithWeather({...flatAbilityBase,defenderAbilities:['multiscale'],defenderHpCurrent:8,defenderHpMax:8}).damage,3);
 assert.equal(computeDamageWithWeather({...flatAbilityBase,defenderAbilities:['multiscale'],defenderHpCurrent:7,defenderHpMax:8}).damage,4);
 assert.equal(computeDamageWithWeather({...flatAbilityBase,attackType:'fire',weather:'temporale',defenderAbilities:['dry-skin']}).damage,0);
+const minimumBase={...flatAbilityBase,rawSuccesses:0,minimumOnHit:true,poolAdjustedEnvironment:true};
+assert.equal(computeDamageWithWeather(minimumBase).damage,1);
+assert.equal(computeDamageWithWeather({...minimumBase,attackType:'fire',defenderTypes:'grass'}).damage,1);
+assert.equal(computeDamageWithWeather({...minimumBase,attackType:'fire',defenderTypes:'water'}).damage,0);
+assert.equal(computeDamageWithWeather({...minimumBase,defenderTypes:'ghost'}).damage,0);
+assert.equal(computeDamageWithWeather({...minimumBase,hasReflect:true}).damage,0);
+assert.equal(computeDamageWithWeather({...minimumBase,attackType:'fire',weather:'temporale'}).damage,0);
+assert.equal(computeDamageWithWeather({...minimumBase,damaging:false}).damage,0);
+assert.equal(computeDamageWithWeather({...minimumBase,minimumOnHit:false}).damage,0);
+assert.equal(damageEnvironment({attackWeather:'neve',defenseWeather:'neve',attackType:'normal',defenderTypes:'Ghiaccio',category:'physical',terrain:null}).defense,1);
+assert.equal(damageEnvironment({attackWeather:'neve',defenseWeather:'neve',attackType:'normal',defenderTypes:'Ghiaccio',category:'special',terrain:null}).defense,0);
+assert.equal(damageEnvironment({attackWeather:null,defenseWeather:'tempesta-di-sabbia',attackType:'normal',defenderTypes:'Roccia',category:'special',terrain:null}).defense,1);
 assert.equal(conditionBlockedByField('freeze','sole-cocente',null),true);
 assert.equal(conditionBlockedByField('burn','sole-cocente',null),false);
 assert.equal(conditionBlockedByField('paralysis',null,'terrain-fairy'),true);
@@ -2627,6 +2639,43 @@ const dryResolution=await (await call('1',`battle/${flatBattle}`,'POST',{action:
 assert.equal(dryResolution.applied[flatKeys['Dry target']].delta,-4);
 assert.equal((await call('1',`battle/${flatBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${flatBattle}`,'DELETE')).status,200);
+
+// A landed move's minimum precedes resistance; Lucky keeps its explicit zero floor.
+const minBattle=(await (await call('1','battle','POST',{name:'Minimum damage and environment'})).json()).id;
+for(const name of ['Minimum source','Minimum target'])assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name,types:'normal',hpMax:30,team:name==='Minimum source'?'blu':'rosso'})).status,200);
+assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'start'})).status,200);
+const minView=async()=>(await (await call('1',`battle/${minBattle}`)).json()).battle.state;
+const minKeys=Object.fromEntries((await minView()).participants.map(p=>[p.name,p.key]));
+assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'participant',key:minKeys['Minimum source'],hpDelta:-29})).status,200);
+const minShot=async(type,category,roll,beforeDefense,luckyPower=0)=>{
+  const pid=(await (await call('1',`battle/${minBattle}`,'POST',{action:'submit',kind:'move',key:minKeys['Minimum source'],targets:[minKeys['Minimum target']],move:{name:'Minimum fixture',type,category,power:0},roll:{mode:'successes',successes:1}})).json()).pendingId;
+  const stage=await (await call('1',`battle/${minBattle}`,'POST',{action:'roll_damage',pendingId:pid,targetKey:minKeys['Minimum target'],beforeDefense,defense:0,autoBonuses:false,luckyPower,roll})).json();
+  assert.ok(stage.damageRoll);
+  assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'resolve',pendingId:pid,decision:'confirm'})).status,200);
+  return stage;
+};
+for(const mode of ['standard','average','maximum','lucky']){
+  assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'settings',combatRules:{damageMode:mode}})).status,200);
+  const stage=await minShot('normal','physical',{mode:'successes',successes:0},1);
+  assert.equal(stage.damage,mode==='lucky'?0:1);
+}
+assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'settings',combatRules:{damageMode:'standard'}})).status,200);
+assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'field',key:'climate',presetId:'sole-cocente'})).status,200);
+const sunnyDamage=await minShot('fire','special',{mode:'physical',faces:[6,6,6,6,6]},4);
+assert.equal(sunnyDamage.damageRoll.pool,5);
+assert.equal(sunnyDamage.damageBreakdown.weatherDice,1);
+assert.equal(sunnyDamage.damage,2);
+assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'field',key:'climate',presetId:'pioggia'})).status,200);
+const rainyDamage=await minShot('fire','special',{mode:'successes',successes:0},1);
+assert.equal(rainyDamage.damage,1);
+assert.equal(rainyDamage.details.weatherReduction,1);
+assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'field',key:'terrain',presetId:'terrain-electric'})).status,200);
+const terrainDamage=await minShot('electric','special',{mode:'successes',successes:2},1);
+assert.equal(terrainDamage.damageRoll.pool,2);
+assert.equal(terrainDamage.damage,2);
+assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);

@@ -27,6 +27,7 @@ import {
   capturePreview,
   captureSealPool,
   checkReactionRule,
+  damageEnvironment,
   computeDamageBonuses,
   computeDamageWithWeather,
   conditionBlockedByField,
@@ -2192,7 +2193,9 @@ export async function mutateBattle(
     const atkType=cleanText(body.attackType||pending.move?.type,40);
     const category=damageCategory(body.category||pending.move?.category);
     const damaging=category!=='support'&&body.damaging!==false;
-    const weather=activeWeather(state),terrain=activeTerrain(state);
+    const weather=conditionWeather(state,target),terrain=activeTerrain(state);
+    const environment=damageEnvironment({attackWeather:source?conditionWeather(state,source):activeWeather(state),defenseWeather:weather,
+      attackType:atkType,defenderTypes:target.types??'',category,terrain});
     pending.damageByTarget??={};
     if(!damaging){
       const staged={damage:0,typeMod:0,beforeDefense:0,weatherMod:0,screenMod:0,damageRule:damageMode,details:{effect:0,fixedDamage:0,damageRule:damageMode}};
@@ -2227,13 +2230,13 @@ export async function mutateBattle(
       if(damageMode==='lucky')bonuses.critical=bonuses.critical>0?1:0;
       const ability=lowHpMoveAbility(source,atkType);
       const abilityDice=ability&&(source?.hpCurrent??0)*2<=(source?.hpMax??0)?2:0;
-      const beforeDefense=Math.max(0,basePool+bonuses.stab+bonuses.critical+extraMods+atkStageMod+abilityDice);
+      const beforeDefense=Math.max(0,basePool+bonuses.stab+bonuses.critical+extraMods+atkStageMod+abilityDice+environment.weatherDice+environment.terrainDice);
       const tfx=state.combatEffects[targetKey];
       const defStages=tfx?.statStages??{};
       const defStageMod=statStageBonus(category==='special'?(defStages.spd??0):(defStages.def??0));
       const cov=coverForParticipant(state,targetKey);
       const baseDef=typeof body.defense==='number'&&Number.isInteger(body.defense)?body.defense:(category==='special'?(currentDefense?.values.specialDefense??target.specialDefense??0):(currentDefense?.values.defense??target.defense??0));
-      const defense=Math.max(0,baseDef+defStageMod+cov.bonus+(weather==='neve'&&(target.types??'').toLowerCase().includes('ice')?1:0));
+      const defense=Math.max(0,baseDef+defStageMod+cov.bonus+environment.defense);
       const fullPool=damageMode==='lucky'?Math.min(100,Math.max(0,beforeDefense)):Math.min(100,Math.max(1,beforeDefense-defense));
       let damageRoll:BattleRoll;
       if(damageMode==='average'){
@@ -2250,7 +2253,7 @@ export async function mutateBattle(
       const calc=computeDamageWithWeather({
         rawSuccesses:(damageRoll.effectiveSuccesses??damageRoll.successes)+luckyPower,
         attackType:atkType,defenderTypes:target.types??'',...damageAbilityContext(state,source,target),
-        damaging:true,defense:damageMode==='lucky'?defense:0,weather,terrain,category,
+        damaging:true,defense:damageMode==='lucky'?defense:0,weather,terrain,category,minimumOnHit:damageMode!=='lucky'&&pending.roll?.passed===true,poolAdjustedEnvironment:true,
         hasReflect:hasScreen(state,target.team,'reflect'),
         hasLightScreen:hasScreen(state,target.team,'light-screen')
       });
@@ -2258,15 +2261,15 @@ export async function mutateBattle(
         const attack=typeKey(atkType);
         const cancelled=calc.typeMod===null||(weather==='desertico'&&attack==='water')||
           (weather==='temporale'&&attack==='fire')||(terrain==='terrain-fairy'&&attack==='dragon');
-        const luckyBase=Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)-defense+
-          (calc.typeMod??0)+calc.weatherMod+calc.screenMod);
+        const luckyRaw=Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)-defense+(calc.typeMod??0));
+        const luckyBase=Math.max(0,(luckyRaw>0?Math.max(1,luckyRaw+calc.weatherMod):0)+calc.screenMod);
         const adjusted=adjustAbilityDamage(luckyBase,{attackType:atkType,category,typeMod:calc.typeMod,...damageAbilityContext(state,source,target)});
         calc.damage=cancelled?0:adjusted.damage;
         if(!cancelled&&Object.keys(adjusted.changes).length)calc.abilityDamageAdjustments=adjusted.changes;
       }
-      const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,abilityDice,defense,fullPool};
+      const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,abilityDice,weatherDice:environment.weatherDice,terrainDice:environment.terrainDice,defense,fullPool};
       const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
-        ...(calc.abilityDamageAdjustments?{abilityDamageAdjustments:calc.abilityDamageAdjustments}:{}),...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(abilityDice?{[ability!]:abilityDice}:{})}}};
+        weatherReduction:Math.max(0,-calc.weatherMod),minimumOnHit:damageMode!=='lucky'&&pending.roll?.passed===true,...(calc.abilityDamageAdjustments?{abilityDamageAdjustments:calc.abilityDamageAdjustments}:{}),...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,meteo:environment.weatherDice,terreno:environment.terrainDice,...(abilityDice?{[ability!]:abilityDice}:{})}}};
       pending.damageByTarget[targetKey]=staged;
       newEvents.push({kind:'roll_damage',label:`Danno: ${pending.label} → ${target.publicName}`,key:pending.key,targetKey,public:false,damage:calc.damage,damageRule:damageMode,roll:damageRoll});
       responsePayload={pendingId:id,targetKey,...staged};
