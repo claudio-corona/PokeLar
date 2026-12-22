@@ -1623,8 +1623,6 @@ assert.equal(ballAfter.quantity,1);
 
 // 7D: Round wrap (fine round, scadenza meteo) + pause/resume/end/delete + ripristino CAMERA
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'next'})).status,200);
-assert.equal((await call('1',`battle/${bid}`,'POST',{action:'next'})).status,200);
-assert.equal((await call('1',`battle/${bid}`,'POST',{action:'next'})).status,200);
 assert.equal((await (await call('1',`battle/${bid}`)).json()).battle.state.round,2);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'pause'})).status,200);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'resume'})).status,200);
@@ -1875,8 +1873,16 @@ while(true){
   assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'resolve',pendingId:pending.id,decision:'cancel'})).status,200);
 }
 
+// An entire initiative tour is not an end round: no healing, damage or round increment.
+const beforeTurnTour=(await (await call('1',`battle/${bid7h}`)).json()).battle.state;
+assert.equal((await call('2',`battle/${bid7h}`,'POST',{action:'advance_turn'})).status,404);
+for(let i=0;i<4;i++)assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'advance_turn'})).status,200);
+const afterTurnTour=(await (await call('1',`battle/${bid7h}`)).json()).battle.state;
+assert.equal(afterTurnTour.round,beforeTurnTour.round);
+assert.deepEqual(afterTurnTour.participants.map(p=>p.hp),beforeTurnTour.participants.map(p=>p.hp));
+assert.deepEqual(afterTurnTour.effects,beforeTurnTour.effects);
 // 7H.4: Fine round: Avanzi (+1 PS su SniperMon: 9->10) e Fangopece (-1 PS su non-Veleno: 6->5)
-for(let i=0;i<4;i++)assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'next'})).status,200);
 const afterRound=(await (await call('1',`battle/${bid7h}`)).json()).battle.state.participants;
 assert.equal(afterRound.find(p=>p.key===sniperKey).hp.current,10);
 assert.equal(afterRound.find(p=>p.key===sludgeKey).hp.current,5);
@@ -2119,20 +2125,21 @@ const infatuatedResolution=await (await call('1',`battle/${m7iBattle}`,'POST',{a
 assert.equal(infatuatedResolution.applied[m7iNpcKey].delta,-2);
 assert.equal((await (await call('1',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key===m7iNpcKey).conditions.some(c=>c.id==='paralysis'),false);
 // Advance two turns to return to p:80 turn; successes must NOT accumulate (2 + 1 = 1 < 3).
-assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
-assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'advance_turn'})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'advance_turn'})).status,200);
 const attr2=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'condition_check',key:'p:80',condition:'attraction',roll:{mode:'successes',successes:1}})).json();
 assert.equal(attr2.successes,1);
 assert.equal(attr2.recovered,false);
-// Next full round: 3 successes clears only for this turn without removing attraction, cost 0.
-assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
-assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await (await call('1',`battle/${m7iBattle}`)).json()).battle.state.round,m7iState.round);
+// Next turn cycle: 3 successes clears only for this turn without removing attraction, cost 0.
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'advance_turn'})).status,200);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'advance_turn'})).status,200);
 const attr3=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'condition_check',key:'p:80',condition:'attraction',roll:{mode:'successes',successes:3}})).json();
 assert.equal(attr3.recovered,false);
 assert.equal(attr3.clearedTurn,true);
 const attrView=(await (await call('1',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80');
 assert.equal(attrView.conditions.some(c=>c.id==='attraction'&&c.clearTurn!==undefined),true);
-assert.equal(attrView.roundActions,0);
+assert.equal(attrView.roundActions,1);
 const clearedPending=(await (await call('1',`battle/${m7iBattle}`,'POST',infatuatedMove)).json()).pendingId;
 const clearedDamage=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'roll_damage',pendingId:clearedPending,targetKey:m7iNpcKey,beforeDefense:4,defense:0,roll:{mode:'successes',successes:4}})).json();
 assert.equal(clearedDamage.damageBreakdown.critical,2);
@@ -2175,6 +2182,8 @@ assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_action
 const chargedMoveId=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002})).json()).pendingId;
 assert.ok(chargedMoveId);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,409);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'advance_turn'})).status,409);
+assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'advance_turn'})).status,403);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,409);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:chargedMoveId,decision:'cancel'})).status,200);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,200);
@@ -2197,7 +2206,6 @@ assert.equal((await call('1',`battle/${m7iBattle}`,'POST',finishNpc)).status,200
 assert.equal((await (await call('1',`battle/${m7iBattle}`)).json()).battle.revision,completedAutoPass.revision);
 
 
-assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
 assert.equal((await (await call('2',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').finishedRound,false);
 // Exhaustion is server-side; a sleeping participant keeps its recovery decision.
@@ -2281,7 +2289,6 @@ assert.equal(rerolled.roll.effectiveSuccesses,1);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:rerolled.pendingId,decision:'cancel'})).status,200);
 assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'spend_will',key:'p:80',purpose:'pain'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
-assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
 const expiredReroll=await (await call('2',`battle/${modifierBattle}`,'POST',modifierMove)).json();
 assert.ok(expiredReroll.pendingId);
 assert.equal(expiredReroll.roll.willReroll,undefined);
@@ -2320,7 +2327,6 @@ assert.equal(torrentDamage.damageRoll.willReroll,undefined);
 assert.equal(torrentDamage.damageRoll.effectiveSuccesses,3);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:torrentMove.pendingId,decision:'cancel'})).status,200);
 // Only a decisive +1 success offers the existing Fate decision, without charging for the preview.
-assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'settings',combatRules:{autoRoll:true}})).status,200);
 const fateDecisionMove={action:'submit',kind:'move',key:'p:80',moveId:8002,targets:[modifierTarget],roll:{mode:'physical',faces:[1,1,1,1]}};

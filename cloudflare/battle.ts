@@ -1295,7 +1295,7 @@ export async function mutateBattle(
   const rosterChanges=tx.rosters;
   const fingerprint=await hash(JSON.stringify(Object.entries(body).sort(([a],[b])=>a.localeCompare(b))));
   const rawAction=typeof body.action==='string'?body.action:'';
-  const action=rawAction==='advance_turn'?'next':rawAction==='ice_break'?'iceBreak':rawAction==='spend_will'?'will':rawAction;
+  const action=rawAction==='ice_break'?'iceBreak':rawAction==='spend_will'?'will':rawAction;
   const requestId=typeof body.requestId==='string'&&/^[A-Za-z0-9_-]{8,80}$/.test(body.requestId)?body.requestId:null;
 
   if(requestId){
@@ -1729,86 +1729,92 @@ export async function mutateBattle(
     newEvents.push({kind:'capture',label:`${target.publicName} catturato!`,key,public:true});
     syncScene=true;
     responsePayload={captured:true,pokemonDbId:caughtId};
-  }else if(action==='next'){
+  }else if(action==='advance_turn'||action==='next'){
     if(!master)fail(403,'MASTER_ONLY');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
-    if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi o annulla le richieste prima di avanzare il turno.');
-    const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
-    if(!order.length){
-      state.activeKey=null;
-    }else{
-      const idx=state.activeKey?order.indexOf(state.activeKey):-1;
-      if(state.roundComplete||idx===-1||idx>=order.length-1){
-        if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi o annulla le richieste prima di chiudere il round.');
-        const weather=activeWeather(state),terrain=activeTerrain(state);
-        // End-of-round condition ticks, field hazards, aqua-ring/ingrain, wish heals
-        for(const p of Object.values(state.participants)){
-          if(!p.active||(p.hpCurrent??0)<=0)continue;
-          const conds=state.conditions[p.key]??{};
-          let roundDmg=0,poisonHealing=0;
-          for(const [cid,rec] of Object.entries(conds)){
-            const spec=BATTLE_CONDITIONS[cid];
-            if(['poison','toxic'].includes(cid)&&battlePoisonHeal(p)){
-              poisonHealing=1;rec.poisonHealRounds=(rec.poisonHealRounds??0)+1;
-              if(rec.poisonHealRounds>=3)delete conds[cid];
-              continue;
-            }
-            if(spec&&spec.damage>0&&!battleConditionImmune(p,cid,weather,false)&&!battleStatusDamageSuppressed(p,cid)){
-              roundDmg+=spec.damage+spec.growth*(rec.elapsed??0);rec.elapsed=(rec.elapsed??0)+1;
-            }
-          }
-          roundDmg+=roundEndHazardDamage(weather,p.types??'');
-          if(roundDmg>0){
-            await applyParticipantHpDelta(db,campaign,p,-roundDmg);
-            newEvents.push({kind:'tick',label:`${p.publicName}: ${roundDmg} danni fine round`,key:p.key});
-          }
-          const fx=state.combatEffects[p.key];
-          let roundHeal=poisonHealing;
-          if(terrain==='terrain-grass'&&p.isPokemon)roundHeal+=1;
-          if(fx?.aquaRing||fx?.ingrain)roundHeal+=1;
-          if(fx?.wish&&fx.wish.round<=state.round+1){
-            roundHeal+=fx.wish.amount;
-            delete fx.wish;
-          }
-          if(!isHeldBlockedByAbility(p.abilities)){
-            const passive=canonicalPassiveHeldRule(p.heldItem);
-            if(passive==='leftovers'){
-              roundHeal+=1;
-            }else if(passive==='black-sludge'){
-              const isPoison=(p.types??'').split(/[\s/,;|]+/).map(typeKey).includes('poison');
-              if(isPoison)roundHeal+=1;
-              else if((p.hpCurrent??0)>0){
-                await applyParticipantHpDelta(db,campaign,p,-1);
-                newEvents.push({kind:'held',label:`${p.publicName}: Fangopece infligge 1 danno`,key:p.key});
-              }
-            }
-          }
-          if(roundHeal>0&&(p.hpCurrent??0)>0){
-            const actual=await allowedHealAmount(db,campaign,p,state,roundHeal);
-            if(actual>0){
-              await applyParticipantHpDelta(db,campaign,p,actual);
-              newEvents.push({kind:'tick',label:`${p.publicName}: +${actual} PS rigenerazione`,key:p.key});
-            }
-          }
-        }
-        state.round+=1;
-        state.roundActions={};
-        state.finishedActions={};
-        state.activeKey=order[0];
-        for(const [ek,eff] of Object.entries(state.effects)){
-          if(eff.rounds!==null){
-            eff.rounds-=1;
-            if(eff.rounds<=0){
-              delete state.effects[ek];
-              newEvents.push({kind:'field',label:`Effetto terminato: ${eff.name}`,public:!eff.secret});
-            }
-          }
-        }
-        newEvents.push({kind:'round',label:`Round ${state.round}`});
-      }else{
-        state.activeKey=order[idx+1];
-      }
+    if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi o annulla le richieste prima di avanzare.');
+    if(state.ambush)fail(501,'AMBUSH_ADVANCE_NOT_MIGRATED');
+    for(const effects of Object.values(state.combatEffects)){
+      const decisions=effects as CombatEffectsEntry&{escapeOptions?:unknown;dance?:unknown};
+      if(decisions.escapeOptions||decisions.dance)fail(501,'BATTLE_TURN_DECISION_NOT_MIGRATED');
+    }
+    if(action==='advance_turn'){
+      const leaving=state.activeKey?state.participants[state.activeKey]:undefined;
+      if(leaving&&(state.conditions[leaving.key]?.flinch||state.conditions[leaving.key]?.sleep&&'earlyBirdTurns' in state.conditions[leaving.key].sleep))
+        fail(501,'BATTLE_TURN_EFFECT_NOT_MIGRATED');
+      const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
+      const index=state.activeKey?order.indexOf(state.activeKey):-1;
+      state.activeKey=order.length?order[(index+1)%order.length]:null;
       state.turnSequence+=1;
+      newEvents.push({kind:'turn',key:state.activeKey,label:'Turno successivo',public:false});
+    }else{
+      const weather=activeWeather(state),terrain=activeTerrain(state);
+      // End-of-round condition ticks, field hazards, aqua-ring/ingrain, wish heals
+      for(const p of Object.values(state.participants)){
+        if(!p.active||(p.hpCurrent??0)<=0)continue;
+        const conds=state.conditions[p.key]??{};
+        let roundDmg=0,poisonHealing=0;
+        for(const [cid,rec] of Object.entries(conds)){
+          const spec=BATTLE_CONDITIONS[cid];
+          if(['poison','toxic'].includes(cid)&&battlePoisonHeal(p)){
+            poisonHealing=1;rec.poisonHealRounds=(rec.poisonHealRounds??0)+1;
+            if(rec.poisonHealRounds>=3)delete conds[cid];
+            continue;
+          }
+          if(spec&&spec.damage>0&&!battleConditionImmune(p,cid,weather,false)&&!battleStatusDamageSuppressed(p,cid)){
+            roundDmg+=spec.damage+spec.growth*(rec.elapsed??0);rec.elapsed=(rec.elapsed??0)+1;
+          }
+        }
+        roundDmg+=roundEndHazardDamage(weather,p.types??'');
+        if(roundDmg>0){
+          await applyParticipantHpDelta(db,campaign,p,-roundDmg);
+          newEvents.push({kind:'tick',label:`${p.publicName}: ${roundDmg} danni fine round`,key:p.key});
+        }
+        const fx=state.combatEffects[p.key];
+        let roundHeal=poisonHealing;
+        if(terrain==='terrain-grass'&&p.isPokemon)roundHeal+=1;
+        if(fx?.aquaRing||fx?.ingrain)roundHeal+=1;
+        if(fx?.wish&&fx.wish.round<=state.round+1){
+          roundHeal+=fx.wish.amount;
+          delete fx.wish;
+        }
+        if(!isHeldBlockedByAbility(p.abilities)){
+          const passive=canonicalPassiveHeldRule(p.heldItem);
+          if(passive==='leftovers'){
+            roundHeal+=1;
+          }else if(passive==='black-sludge'){
+            const isPoison=(p.types??'').split(/[\s/,;|]+/).map(typeKey).includes('poison');
+            if(isPoison)roundHeal+=1;
+            else if((p.hpCurrent??0)>0){
+              await applyParticipantHpDelta(db,campaign,p,-1);
+              newEvents.push({kind:'held',label:`${p.publicName}: Fangopece infligge 1 danno`,key:p.key});
+            }
+          }
+        }
+        if(roundHeal>0&&(p.hpCurrent??0)>0){
+          const actual=await allowedHealAmount(db,campaign,p,state,roundHeal);
+          if(actual>0){
+            await applyParticipantHpDelta(db,campaign,p,actual);
+            newEvents.push({kind:'tick',label:`${p.publicName}: +${actual} PS rigenerazione`,key:p.key});
+          }
+        }
+      }
+      state.round+=1;
+      state.roundActions={};
+      state.finishedActions={};
+
+      for(const [ek,eff] of Object.entries(state.effects)){
+        if(eff.rounds!==null){
+          eff.rounds-=1;
+          if(eff.rounds<=0){
+            delete state.effects[ek];
+            newEvents.push({kind:'field',label:`Effetto terminato: ${eff.name}`,public:!eff.secret});
+          }
+        }
+      }
+      newEvents.push({kind:'round',label:`Round ${state.round}`});
+      state.turnSequence=0;
+      state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state))[0]??null;
     }
   }else if(action==='submit'){
     const kind=cleanText(body.kind,40)||'move';

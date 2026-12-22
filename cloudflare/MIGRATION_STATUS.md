@@ -321,3 +321,12 @@ TypeScript e controllo Worker/SQLite passati con precisione differita, accettazi
 Il controllo di Fortuncanto nel danno preparato considera ora anche i round precedenti alla sua scadenza registrata, condividendo la condizione usata dall’anteprima. La sola anteprima non cambia dadi, Volontà o difese: accettazione e rinuncia mantengono il percorso autorevole già migrato.
 
 TypeScript e controllo Worker/SQLite passati con soglia del critico, rinuncia, Lottascudo e Fortuncanto prima della scadenza, compresa l’assenza del bonus critico nel danno. Nessuna nuova migrazione o modifica grafica. Restano aperti bersagli multipli progressivi, critici forzati/effetti avanzati, tutte le abilità e gli strumenti non ancora supportati e la prosecuzione automatica completa.
+
+
+**Combattimenti · Separazione turno e round** · Rimosso l’alias che trasformava `advance_turn` in `next`. Il comando «Turno successivo» dell’interfaccia originale percorre ora l’iniziativa in modo circolare senza aumentare il round, applicare tick, scadere gli effetti o ripristinare azioni e modalità Volontà. La sequenza del turno cambia e i recuperi unici per turno rimangono disponibili nel nuovo passaggio.
+
+`next`, inviato dal pulsante originale «Conferma nuovo round», esegue invece una sola chiusura del round indipendentemente dal partecipante selezionato. Applica gli effetti già migrati, incrementa il round una volta, ripristina le azioni e azzera la sequenza; ricalcola l’iniziativa dopo le scadenze dei campi, compresa Distortozona. Entrambi i comandi restano riservati al Master e bloccati da richieste pendenti. Il passaggio automatico già migrato mantiene separata la scelta del prossimo partecipante dalla risoluzione di fine round.
+
+Le decisioni speciali e le transizioni d’uscita turno non ancora migrate (Imboscata, scelte di abilità, Tentennamento e contatori speciali di Sveglialampo quando presenti) restituiscono 501 anziché omettere il relativo effetto. La risoluzione completa di questi casi rimane nella roadmap.
+
+TypeScript e controllo Worker/SQLite passati. Verificato un giro completo di quattro partecipanti senza danni, cure, scadenze o cambio round, seguito dalla singola chiusura esplicita con Avanzi/Fangopece. Aggiornati i controlli dei recuperi per usare veri passaggi di turno, mantenendo azioni già spese; verificati anche autorizzazioni e blocco delle richieste pendenti. Nessuna nuova migrazione o modifica grafica.
