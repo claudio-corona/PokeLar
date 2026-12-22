@@ -934,6 +934,13 @@ function conditionWeather(state:BattleState,target:BattleParticipant){
   return active.some(p=>p.abilities?.some(a=>['air-lock','riparo'].includes(a)))||
     target.abilities?.some(a=>['cloud-nine','antimeteo'].includes(a))?null:activeWeather(state);
 }
+function weatherDamageBlocked(p:BattleParticipant,weather:string|null){
+  const abilities=p.abilities??[];
+  if(abilities.some(a=>['overcoat','copricapo','magic-guard','magicscudo','wonder-guard','magidifesa'].includes(a)))return true;
+  if(weather==='tempesta-di-sabbia'&&abilities.some(a=>['sand-rush','remasabbia','sand-force','silicoforza','sand-veil','sabbiavelo'].includes(a)))return true;
+  return ['bufera','grandine'].includes(weather??'')&&abilities.some(a=>['slush-rush','spalaneve','ice-body','corpogelo','snow-cloak','mantelneve'].includes(a));
+}
+
 function newBattleConditionBlocked(state:BattleState,target:BattleParticipant,kind:string){
   const weather=conditionWeather(state,target);
   if((target.hpCurrent??0)<=0||battleConditionImmune(target,kind,weather)||conditionBlockedByField(kind,weather,activeTerrain(state)))return true;
@@ -1793,11 +1800,13 @@ export async function mutateBattle(
       state.turnSequence+=1;
       newEvents.push({kind:'turn',key:state.activeKey,label:'Turno successivo',public:false});
     }else{
-      const weather=activeWeather(state),terrain=activeTerrain(state);
+      const terrain=activeTerrain(state);
       // End-of-round condition ticks, field hazards, aqua-ring/ingrain, wish heals
+      for(const p of Object.values(state.participants))if(p.active)await refreshActionVitals(db,campaign,state,p);
       for(const p of Object.values(state.participants)){
         if(!p.active||(p.hpCurrent??0)<=0)continue;
         const conds=state.conditions[p.key]??{};
+        const localWeather=conditionWeather(state,p),abilities=p.abilities??[];
         let roundDmg=0,poisonHealing=0;
         for(const [cid,rec] of Object.entries(conds)){
           const spec=BATTLE_CONDITIONS[cid];
@@ -1806,41 +1815,64 @@ export async function mutateBattle(
             if(rec.poisonHealRounds>=3)delete conds[cid];
             continue;
           }
-          if(spec&&spec.damage>0&&!battleConditionImmune(p,cid,weather,false)&&!battleStatusDamageSuppressed(p,cid)){
+          if(spec&&spec.damage>0&&!battleConditionImmune(p,cid,localWeather,false)&&!battleStatusDamageSuppressed(p,cid)){
             roundDmg+=spec.damage+spec.growth*(rec.elapsed??0);rec.elapsed=(rec.elapsed??0)+1;
           }
         }
-        roundDmg+=roundEndHazardDamage(weather,p.types??'');
-        if(roundDmg>0){
-          await applyParticipantHpDelta(db,campaign,p,-roundDmg);
-          newEvents.push({kind:'tick',label:`${p.publicName}: ${roundDmg} danni fine round`,key:p.key});
+        if(!weatherDamageBlocked(p,localWeather)){
+          if(!coverForParticipant(state,p.key).fullBlock)roundDmg+=roundEndHazardDamage(localWeather,p.types??'');
+          if(localWeather==='sole-cocente'){
+            if(abilities.some(a=>['dry-skin','pellearsa'].includes(a)))roundDmg+=1;
+            if(abilities.some(a=>['solar-power','solarpotere'].includes(a)))roundDmg+=1;
+          }
+        }
+        let baseHeal=poisonHealing+(terrain==='terrain-grass'&&p.isPokemon?1:0);
+        if(localWeather==='pioggia'){
+          if(abilities.some(a=>['rain-dish','copripioggia'].includes(a)))baseHeal+=1;
+          if(abilities.some(a=>['hydration','idratazione'].includes(a))){
+            const cures=Object.keys(conds).filter(cid=>BATTLE_CONDITIONS[cid]);
+            for(const cid of cures)delete conds[cid];
+            if(cures.length)newEvents.push({kind:'condition',key:p.key,label:`${p.publicName} · Idratazione`,cures});
+          }
+        }
+        if(['neve','grandine','bufera'].includes(localWeather??'')&&abilities.some(a=>['ice-body','corpogelo'].includes(a)))baseHeal+=1;
+        const actualHeal=await allowedHealAmount(db,campaign,{...p,hpCurrent:(p.hpCurrent??0)-roundDmg},state,baseHeal);
+        if(roundDmg||actualHeal){
+          const applied=await applyParticipantHpDelta(db,campaign,p,actualHeal-roundDmg);
+          newEvents.push({kind:'tick',key:p.key,label:`${p.publicName} · fine round · -${roundDmg} / +${actualHeal} PS`,damage:roundDmg,healing:actualHeal,applied});
         }
         const fx=state.combatEffects[p.key];
-        let roundHeal=poisonHealing;
-        if(terrain==='terrain-grass'&&p.isPokemon)roundHeal+=1;
+        let roundHeal=0;
         if(fx?.aquaRing||fx?.ingrain)roundHeal+=1;
         if(fx?.wish&&fx.wish.round<=state.round+1){
           roundHeal+=fx.wish.amount;
           delete fx.wish;
-        }
-        if(!isHeldBlockedByAbility(p.abilities)){
-          const passive=canonicalPassiveHeldRule(p.heldItem);
-          if(passive==='leftovers'){
-            roundHeal+=1;
-          }else if(passive==='black-sludge'){
-            const isPoison=(p.types??'').split(/[\s/,;|]+/).map(typeKey).includes('poison');
-            if(isPoison)roundHeal+=1;
-            else if((p.hpCurrent??0)>0){
-              await applyParticipantHpDelta(db,campaign,p,-1);
-              newEvents.push({kind:'held',label:`${p.publicName}: Fangopece infligge 1 danno`,key:p.key});
-            }
-          }
         }
         if(roundHeal>0&&(p.hpCurrent??0)>0){
           const actual=await allowedHealAmount(db,campaign,p,state,roundHeal);
           if(actual>0){
             await applyParticipantHpDelta(db,campaign,p,actual);
             newEvents.push({kind:'tick',label:`${p.publicName}: +${actual} PS rigenerazione`,key:p.key});
+          }
+        }
+        if((p.hpCurrent??0)>0){
+          let heldHeal=0;
+          if(!isHeldBlockedByAbility(p.abilities)){
+            const passive=canonicalPassiveHeldRule(p.heldItem);
+            if(passive==='leftovers'){
+              heldHeal=1;
+            }else if(passive==='black-sludge'){
+              const isPoison=(p.types??'').split(/[\s/,;|]+/).map(typeKey).includes('poison');
+              if(isPoison)heldHeal=1;
+              else if((p.hpCurrent??0)>0){
+                await applyParticipantHpDelta(db,campaign,p,-1);
+                newEvents.push({kind:'held',label:`${p.publicName}: Fangopece infligge 1 danno`,key:p.key});
+              }
+            }
+          }
+          if(heldHeal){
+            const amount=await allowedHealAmount(db,campaign,p,state,heldHeal);
+            if(amount>0){await applyParticipantHpDelta(db,campaign,p,amount);newEvents.push({kind:'held',key:p.key,label:`${p.publicName} · +${amount} PS`});}
           }
         }
       }

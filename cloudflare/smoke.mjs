@@ -2499,6 +2499,46 @@ assert.equal(await absorbHp(),8);
 assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${turnBattle}`,'DELETE')).status,200);
 
+// Weather effects use selected abilities and combine base healing/damage before applying HP.
+const weatherProfile=structuredClone(modifierProfile);
+weatherProfile.abilities=[{id:8201,name:'Copripioggia',slug:'rain-dish'}];
+sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(JSON.stringify(weatherProfile));
+const weatherRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+Object.assign(weatherRoster.pokemon.find(p=>p.values.dbId===80).values,{hpCurrent:2,statusCondition:'Sano'});
+sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='master' AND trainer=2").run(JSON.stringify(weatherRoster));
+const weatherBattle=(await (await call('1','battle','POST',{name:'Weather rounds'})).json()).id;
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
+for(const [name,abilities] of [['Dry',['dry-skin']],['Solar',['solar-power']],['Ice',['ice-body']],['Hydration',['hydration']],['Guard',['solar-power','magic-guard']]])
+  assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name,abilities,hpMax:6,types:'normal',team:'rosso'})).status,200);
+await selectOwnedBattleAbilities(weatherBattle);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'start'})).status,200);
+const weatherView=async()=>(await (await call('1',`battle/${weatherBattle}`)).json()).battle.state;
+const weatherKeys=Object.fromEntries((await weatherView()).participants.map(p=>[p.name,p.key]));
+for(const name of ['Dry','Solar','Ice','Guard'])assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'participant',key:weatherKeys[name],hpDelta:-4})).status,200);
+for(const key of ['p:80',weatherKeys.Hydration])assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'condition_edit',key,condition:'burn'})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'field',key:'climate',presetId:'pioggia'})).status,200);
+const rainRound={action:'next',requestId:'weather-rain-round-once'};
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',rainRound)).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',rainRound)).status,200);
+assert.equal((await weatherView()).participants.find(p=>p.key==='p:80').hp.current,1);
+assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).hpCurrent,1);
+assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys.Hydration).conditions.length,0);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'burn',remove:true})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'field',key:'climate',presetId:'sole-cocente'})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'next'})).status,200);
+for(const name of ['Dry','Solar'])assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys[name]).hp.current,1);
+assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys.Guard).hp.current,2);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Airlock',abilities:['air-lock'],hpMax:6,team:'rosso'})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'next'})).status,200);
+for(const name of ['Dry','Solar'])assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys[name]).hp.current,1);
+const airlockKey=(await weatherView()).participants.find(p=>p.name==='Airlock').key;
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'participant',key:airlockKey,active:false})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'field',key:'climate',presetId:'grandine'})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys.Ice).hp.current,3);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'DELETE')).status,200);
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

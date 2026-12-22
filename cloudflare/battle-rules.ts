@@ -361,7 +361,7 @@ export function coverDefenseBonus(presetId?:string):{bonus:number;fullBlock:bool
 
 export function roundEndHazardDamage(weather:string|null,types:string):number{
   const list=types.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);
-  if(weather==='grandine'&&!list.includes('ice'))return 1;
+  if(['grandine','bufera'].includes(weather??'')&&!list.includes('ice'))return 1;
   if(weather==='tempesta-di-sabbia'&&!list.some(t=>t==='rock'||t==='ground'||t==='steel'))return 1;
   return 0;
 }
