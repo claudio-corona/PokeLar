@@ -2319,6 +2319,40 @@ assert.equal(torrentDamage.damageRoll.painPenalty,undefined);
 assert.equal(torrentDamage.damageRoll.willReroll,undefined);
 assert.equal(torrentDamage.damageRoll.effectiveSuccesses,3);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:torrentMove.pendingId,decision:'cancel'})).status,200);
+// Only a decisive +1 success offers the existing Fate decision, without charging for the preview.
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'settings',combatRules:{autoRoll:true}})).status,200);
+const fateDecisionMove={action:'submit',kind:'move',key:'p:80',moveId:8002,targets:[modifierTarget],roll:{mode:'physical',faces:[1,1,1,1]}};
+const fateDecisionId=(await (await call('2',`battle/${modifierBattle}`,'POST',fateDecisionMove)).json()).pendingId;
+const fatePending=async id=>(await (await call('2',`battle/${modifierBattle}`)).json()).battle.state.pending.find(p=>p.id===id);
+assert.equal((await fatePending(fateDecisionId)).askFate,true);
+assert.equal((await fatePending(fateDecisionId)).fateOutcome,'Precisione riuscita');
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_accuracy',pendingId:fateDecisionId})).status,409);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_damage',pendingId:fateDecisionId,targetKey:modifierTarget,beforeDefense:4})).status,409);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:fateDecisionId,decision:'confirm'})).status,409);
+
+const decisionWillBefore=monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent;
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'decline_fate',pendingId:fateDecisionId})).status,403);
+const declineDecision={action:'decline_fate',pendingId:fateDecisionId,requestId:'decline-fate-decision-0001'};
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',declineDecision)).status,200);
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',declineDecision)).status,200);
+assert.equal((await fatePending(fateDecisionId)).askFate,undefined);
+assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent,decisionWillBefore);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:fateDecisionId,decision:'cancel'})).status,200);
+for(const variant of [{fatePrompt:false},{roll:{mode:'physical',faces:[6,1,1,1]}},{roll:{mode:'physical',faces:[1,1,1,1],difficulty:3}}]){
+  const noPromptId=(await (await call('2',`battle/${modifierBattle}`,'POST',{...fateDecisionMove,...variant})).json()).pendingId;
+  assert.ok(noPromptId);
+  assert.equal((await fatePending(noPromptId)).askFate,undefined);
+  assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:noPromptId,decision:'cancel'})).status,200);
+}
+const acceptedFate=(await (await call('2',`battle/${modifierBattle}`,'POST',fateDecisionMove)).json()).pendingId;
+assert.equal((await fatePending(acceptedFate)).askFate,true);
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'push_fate',pendingId:acceptedFate})).status,200);
+assert.equal((await fatePending(acceptedFate)).askFate,undefined);
+assert.equal((await fatePending(acceptedFate)).roll.passed,true);
+assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent,decisionWillBefore-1);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:acceptedFate,decision:'cancel'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'DELETE')).status,200);
 

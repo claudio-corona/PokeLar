@@ -68,6 +68,7 @@ type PendingAction={
   hooks?:MoveHook[];
   masterDefinedEffects?:boolean;
   serverDerivedBerry?:boolean;
+  askFate?:boolean;fateOutcome?:string;declinedFate?:boolean;fatePrompt?:boolean;
   counted?:boolean;accuracyLocked?:boolean;accuracyBase?:number;damageBase?:number;lucky?:{power:number;included:number};
   damageByTarget?:Record<string,{
     damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;
@@ -348,6 +349,28 @@ async function refreshActionVitals(db:D1Database,campaign:string,state:BattleSta
   if(!loaded||!vitals)fail(409,'BATTLE_PARTICIPANT_STALE');
   p.hpCurrent=vitals.hpCurrent;p.hpMax=vitals.hpMax;p.willCurrent=vitals.willCurrent;p.willMax=vitals.willMax;
   changes.set(p.trainerId,loaded);
+}
+
+async function updateFateDecisions(db:D1Database,campaign:string,state:BattleState,status:string){
+  for(const pending of Object.values(state.pending)){delete pending.askFate;delete pending.fateOutcome;}
+  if(status!=='active'||!state.combatRules.autoRoll)return;
+  for(const pending of Object.values(state.pending).reverse()){
+    const roll=pending.roll,p=state.participants[pending.key];
+    if(!roll||!p?.active||!['move','evade'].includes(pending.kind)||pending.declinedFate||pending.fatePrompt===false||
+      roll.willFate||roll.chanceDie||pending.accuracyLocked||pending.counted||Object.keys(pending.damageByTarget??{}).length||
+      Object.keys(pending.responsesByTarget??{}).length||p.pokemonId&&state.battleForms[String(p.pokemonId)]?.mega?.active||
+      p.pokemonId&&!p.trainerId||state.will[p.key]?.round===state.round&&state.will[p.key].roundMode==='reroll')continue;
+    if(pending.kind==='move'&&(!pending.targets.length||pending.targets.some(key=>!state.participants[key]?.active)))continue;
+    const boosted={...roll,automatic:roll.automatic+1,willFate:true};
+    delete boosted.effectiveSuccesses;
+    // Critical/effect previews depend on the advanced target resolver and remain manual.
+    if(roll.passed||effectiveBattleSuccesses(boosted)<roll.difficulty)continue;
+    await refreshActionVitals(db,campaign,state,p);
+    if((p.hpCurrent??0)<1||(p.willCurrent??0)<1)continue;
+    pending.askFate=true;
+    pending.fateOutcome=pending.kind==='move'?'Precisione riuscita':'Reazione riuscita';
+    return;
+  }
 }
 
 function damageCategory(raw:unknown):'physical'|'special'|'support'{
@@ -1636,6 +1659,16 @@ export async function mutateBattle(
     if(nextHp===0)delete state.conditions[key].freeze;
     newEvents.push({kind:'condition',label:nextHp===0?`${p.publicName}: blocco di ghiaccio spezzato`:`${p.publicName}: blocco di ghiaccio · ${nextHp} PS`,key});
     responsePayload={iceHp:nextHp,thawed:nextHp===0};
+  }else if(action==='decline_fate'){
+    if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
+    const id=cleanText(body.pendingId,60);
+    const pending=Object.hasOwn(state.pending,id)?state.pending[id]:undefined;
+    const actor=pending?state.participants[pending.key]:undefined;
+    if(!pending?.askFate||!actor||(master?actor.isPlayer:actor.trainerId!==Number(member.trainerId??0)))
+      fail(403,'FATE_DECISION_UNAVAILABLE');
+    pending.declinedFate=true;delete pending.askFate;delete pending.fateOutcome;
+    newEvents.push({kind:'decline_fate',key:actor.key,trainerId:actor.trainerId,public:false,label:'Prosegue senza Volontà'});
+    responsePayload={declined:true};
   }else if(action==='will'||action==='push_fate'){
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
     const purpose=action==='push_fate'?'fate':cleanText(body.purpose,20);
@@ -1961,6 +1994,7 @@ export async function mutateBattle(
     const pendingItem:PendingAction={
       id,key,trainerId:p.trainerId??0,kind,label:(body.moveId!==undefined?move?.name:cleanText(body.label,120))||move?.name||kind,note:cleanText(body.note,500),
       targets,roll,module,actionKey:key,actionCost:isFree?0:1,countsAction:!isFree,
+      ...(body.fatePrompt===false?{fatePrompt:false}:{}),
       move,accuracyBase,damageBase,lucky,
       hooks:hooks.length?hooks:undefined,
       masterDefinedEffects:master&&(hooks.length>0||(kind==='held'&&!serverDerivedBerry)||kind==='mega'),
@@ -1981,6 +2015,7 @@ export async function mutateBattle(
     const id=cleanText(body.pendingId||body.id,60);
     const pending=Object.hasOwn(state.pending,id)?state.pending[id]:undefined;
     if(!pending||pending.kind!=='move')fail(404,'PENDING_NOT_FOUND');
+    if(pending.askFate)fail(409,'FATE_DECISION_PENDING','Attendi la scelta sulla Volontà.');
     if(pending.accuracyLocked)fail(409,'ACCURACY_ALREADY_ROLLED','Tiro precisione già registrato per questa mossa.');
     const targetKey=cleanText(body.targetKey,80);
     if(targetKey&&!pending.targets.includes(targetKey))fail(404,'TARGET_NOT_FOUND');
@@ -2017,6 +2052,7 @@ export async function mutateBattle(
     const id=cleanText(body.pendingId||body.id,60);
     const pending=Object.hasOwn(state.pending,id)?state.pending[id]:undefined;
     if(!pending||pending.kind!=='move')fail(404,'PENDING_NOT_FOUND');
+    if(pending.askFate)fail(409,'FATE_DECISION_PENDING','Attendi la scelta sulla Volontà.');
     if((pending.move?.id&&!pending.roll)||(pending.roll&&!pending.roll.passed))fail(409,'ACCURACY_FAILED');
     const rawTarget=cleanText(body.targetKey,80);
     const targetKey=rawTarget||(pending.targets.length===1?pending.targets[0]:'');
@@ -2114,6 +2150,7 @@ export async function mutateBattle(
     if(!pending)fail(404,'PENDING_NOT_FOUND');
     const source=state.participants[pending.key];
     const decision=cleanText(body.decision,40)||'apply';
+    if(pending.askFate&&decision!=='cancel')fail(409,'FATE_DECISION_PENDING','Attendi la scelta sulla Volontà.');
     const linked=Object.values(state.pending).filter(p=>p.reactionTo===id||p.maneuverParent===id);
     if(decision!=='cancel'&&linked.length)fail(409,'BATTLE_PENDING_REACTIONS','Risolvi prima le reazioni e le richieste collegate.');
     if(decision==='cancel'){
@@ -2540,6 +2577,7 @@ export async function mutateBattle(
     fail(501,'BATTLE_ACTION_NOT_MIGRATED',`Azione '${action}' non ancora migrata.`);
   }
 
+  await updateFateDecisions(db,campaign,state,status);
   continueAutomaticPass(state,status,newEvents);
   await persistBattleConditions(db,campaign,state,conditionsBefore,registeredBefore);
   const nextRev=row.revision+1;
