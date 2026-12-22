@@ -396,6 +396,16 @@ async function updateFateDecisions(db:D1Database,campaign:string,state:BattleSta
   }
 }
 
+function damageAbilityContext(state:BattleState,source:BattleParticipant|undefined,target:BattleParticipant){
+  if(target.abilities?.some(a=>['levitate','levitazione'].includes(a))&&Object.values(state.effects).some(e=>e.presetId==='gravity'||e.key==='gravity'||e.kind==='gravity'))
+    fail(501,'GROUNDED_ABILITY_IMMUNITY_NOT_MIGRATED');
+  if(target.abilities?.some(a=>['levitate','levitazione','wonder-guard','magidifesa','telepathy','telepatia'].includes(a))&&
+    Object.values(state.participants).some(p=>p.active&&(p.hpCurrent??0)>0&&p.abilities?.some(a=>['neutralizing-gas','reagente'].includes(a))))
+    fail(501,'ATTACK_ABILITY_SUPPRESSION_NOT_MIGRATED');
+  return {attackerAbilities:source?.abilities,defenderAbilities:target.abilities,
+    hostile:!!source&&source.team!==target.team,allied:!!source&&source.key!==target.key&&source.team===target.team};
+}
+
 function damageCategory(raw:unknown):'physical'|'special'|'support'{
   const value=typeof raw==='string'?raw.toLowerCase():'';
   if(['support','supporto','status','stato'].includes(value))return 'support';
@@ -2188,7 +2198,7 @@ export async function mutateBattle(
       if(source)applyBattleActionModifiers(state,source,rollObj,damageRoll,master,{damage:true,ignorePain:!!ability});
       const calc=computeDamageWithWeather({
         rawSuccesses:(damageRoll.effectiveSuccesses??damageRoll.successes)+luckyPower,
-        attackType:atkType,defenderTypes:target.types??'',
+        attackType:atkType,defenderTypes:target.types??'',...damageAbilityContext(state,source,target),
         damaging:true,defense:damageMode==='lucky'?defense:0,weather,terrain,category,
         hasReflect:hasScreen(state,target.team,'reflect'),
         hasLightScreen:hasScreen(state,target.team,'light-screen')
@@ -2241,6 +2251,7 @@ export async function mutateBattle(
     }
     const weather=activeWeather(state),terrain=activeTerrain(state);
     const appliedByTarget:Record<string,unknown>={};
+    const immuneTargets=new Set<string>();
 
     if(decision==='cancel'){
       // No side effects on cancel
@@ -2484,6 +2495,13 @@ export async function mutateBattle(
           appliedByTarget[tkey]={delta:0,blocked:'evade'};
           continue;
         }
+        const immunity=computeDamageWithWeather({rawSuccesses:0,defense:0,attackType:atkType,defenderTypes:target.types??'',
+          damaging,weather,terrain,category,...damageAbilityContext(state,source,target)});
+        if(damaging&&immunity.typeMod===null){
+          immuneTargets.add(tkey);
+          appliedByTarget[tkey]={delta:0,blocked:'immunity'};
+          continue;
+        }
         const staged=pending.damageByTarget?.[tkey];
         const currentDefense=await currentBattleDefense(db,campaign,target.pokemonId);
         if(staged&&currentDefense&&staged.defenseVersion!==currentDefense.version)
@@ -2497,7 +2515,7 @@ export async function mutateBattle(
             const defense=Math.max(0,baseDef+defStageMod+cov.bonus+(weather==='neve'&&(target.types??'').toLowerCase().includes('ice')?1:0));
             return computeDamageWithWeather({
               rawSuccesses:Math.max(0,successes+atkStageMod),
-              attackType:atkType,defenderTypes:target.types??'',
+              attackType:atkType,defenderTypes:target.types??'',...damageAbilityContext(state,source,target),
               damaging,defense,weather,terrain,category,
               hasReflect:hasScreen(state,target.team,'reflect'),
               hasLightScreen:hasScreen(state,target.team,'light-screen')
@@ -2541,12 +2559,13 @@ export async function mutateBattle(
           fail(409,'CONDITION_BLOCKED','Condizione impedita dal meteo o terreno attivo.');
         }
         for(const tkey of pending.targets){
-          if(!state.participants[tkey]||source&&battleInfatuated(state,source.key,tkey))continue;
+          if(!state.participants[tkey]||immuneTargets.has(tkey)||source&&battleInfatuated(state,source.key,tkey))continue;
           await addConditionWithEscalation(db,campaign,state,tkey,cid,pending.label);
         }
       }
       if(pending.hooks?.length){
         const firstTarget=pending.targets.length?state.participants[pending.targets[0]]:undefined;
+        if(immuneTargets.size>0)fail(501,'IMMUNE_TARGET_HOOKS_NOT_MIGRATED');
         await executeMoveHooks(db,campaign,state,source,firstTarget,pending.hooks,totalDamageDealt,newEvents);
       }
     }

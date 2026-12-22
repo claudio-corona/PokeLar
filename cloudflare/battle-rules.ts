@@ -218,12 +218,20 @@ export function computeDamageWithWeather(opts:{
   hasReflect?:boolean;
   hasLightScreen?:boolean;
   ignoreChartImmunities?:boolean;
+  attackerAbilities?:string[];defenderAbilities?:string[];hostile?:boolean;allied?:boolean;
 }):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number}{
   const atk=typeKey(opts.attackType);
-  const rawMod=opts.damaging?typeModifier(opts.attackType,opts.defenderTypes,{},true,opts.ignoreChartImmunities):0;
+  const attacker=opts.attackerAbilities??[],defender=opts.defenderAbilities??[];
+  const bypass=opts.hostile===true&&attacker.some(a=>['mold-breaker','rompiforma','teravolt','turboblaze','piroturbina'].includes(a));
+  const rawMod=opts.damaging?typeModifier(opts.attackType,opts.defenderTypes,{},true,opts.ignoreChartImmunities||bypass):0;
   // Vento misterioso removes extra super-effective damage against Flying targets
   const defTypes=opts.defenderTypes.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);
   const typeMod=opts.weather==='vento-misterioso'&&defTypes.includes('flying')&&rawMod!==null&&rawMod>0?0:rawMod;
+  const immune=opts.damaging&&(!bypass&&(
+    atk==='ground'&&defender.some(a=>['levitate','levitazione'].includes(a))||
+    typeMod!==null&&typeMod<=0&&defender.some(a=>['wonder-guard','magidifesa'].includes(a)))||
+    opts.allied===true&&defender.some(a=>['telepathy','telepatia'].includes(a)));
+  if(immune)return {damage:0,typeMod:null,beforeDefense:0,weatherMod:0,screenMod:0};
   if(!opts.damaging||typeMod===null)return {damage:0,typeMod,beforeDefense:0,weatherMod:0,screenMod:0};
   if(opts.weather==='desertico'&&atk==='water')return {damage:0,typeMod,beforeDefense:0,weatherMod:-opts.rawSuccesses,screenMod:0};
   if(opts.weather==='temporale'&&atk==='fire')return {damage:0,typeMod,beforeDefense:0,weatherMod:-opts.rawSuccesses,screenMod:0};

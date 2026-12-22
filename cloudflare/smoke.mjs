@@ -1440,6 +1440,12 @@ assert.equal(computeDamageWithWeather({
 assert.equal(computeDamageWithWeather({
   rawSuccesses:4,attackType:'dragon',defenderTypes:'normal',damaging:true,defense:1,weather:null,terrain:'terrain-fairy'
 }).damage,0);
+const abilityDamage={rawSuccesses:4,attackType:'ground',defenderTypes:'normal',damaging:true,defense:0,weather:null,terrain:null,hostile:true};
+assert.equal(computeDamageWithWeather({...abilityDamage,defenderAbilities:['levitate']}).damage,0);
+assert.ok(computeDamageWithWeather({...abilityDamage,defenderAbilities:['levitate'],attackerAbilities:['mold-breaker']}).damage>0);
+assert.equal(computeDamageWithWeather({...abilityDamage,defenderAbilities:['wonder-guard']}).damage,0);
+assert.ok(computeDamageWithWeather({...abilityDamage,defenderTypes:'electric',defenderAbilities:['wonder-guard']}).damage>0);
+assert.equal(computeDamageWithWeather({...abilityDamage,hostile:false,allied:true,defenderAbilities:['telepathy'],attackerAbilities:['mold-breaker']}).damage,0);
 assert.equal(conditionBlockedByField('freeze','sole-cocente',null),true);
 assert.equal(conditionBlockedByField('burn','sole-cocente',null),false);
 assert.equal(conditionBlockedByField('paralysis',null,'terrain-fairy'),true);
@@ -2413,7 +2419,7 @@ Object.assign(turnRoster.pokemon.find(p=>p.values.dbId===80).values,{hpCurrent:8
 sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='master' AND trainer=2").run(JSON.stringify(turnRoster));
 const turnBattle=(await (await call('1','battle','POST',{name:'Turn effects'})).json()).id;
 assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
-assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Turn foil',hpMax:8,team:'rosso'})).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Turn foil',types:'normal',abilities:['levitate'],hpMax:8,team:'rosso'})).status,200);
 await selectOwnedBattleAbilities(turnBattle);
 assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'start'})).status,200);
 const turnView=async()=>(await (await call('1',`battle/${turnBattle}`)).json()).battle.state;
@@ -2440,6 +2446,24 @@ assert.equal((await call('1',`battle/${turnBattle}`,'POST',flinchAdvance)).statu
 assert.equal((await turnView()).participants.find(p=>p.key==='p:80').roundActions,1);
 assert.equal((await turnView()).participants.find(p=>p.key==='p:80').conditions.some(c=>c.id==='flinch'),false);
 assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).statusCondition,'Sano');
+const immuneTarget=(await turnView()).participants.find(p=>p.key!=='p:80').key;
+for(const damageMode of ['standard','average','maximum','lucky']){
+  assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'settings',combatRules:{damageMode}})).status,200);
+  const immuneMove=(await (await call('1',`battle/${turnBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',targets:[immuneTarget],move:{name:'Ground fixture',type:'ground',category:'physical',power:2},roll:{mode:'successes',successes:4}})).json()).pendingId;
+  const immuneDamage=await (await call('1',`battle/${turnBattle}`,'POST',{action:'roll_damage',pendingId:immuneMove,targetKey:immuneTarget,beforeDefense:4,luckyPower:2,defense:0,autoBonuses:false,roll:{mode:'successes',successes:3}})).json();
+  assert.equal(immuneDamage.damage,0);
+  const immuneResolution=await (await call('1',`battle/${turnBattle}`,'POST',{action:'resolve',pendingId:immuneMove,decision:'confirm',applyCondition:true,condition:'paralysis'})).json();
+  assert.equal(immuneResolution.applied[immuneTarget].delta,0);
+  assert.equal((await turnView()).participants.find(p=>p.key===immuneTarget).hp.current,8);
+  assert.equal((await turnView()).participants.find(p=>p.key===immuneTarget).conditions.length,0);
+}
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'next'})).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'settings',combatRules:{damageMode:'standard'}})).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Breaker',types:'normal',abilities:['mold-breaker'],hpMax:8,team:'blu'})).status,200);
+const breakerKey=(await turnView()).participants.find(p=>p.name==='Breaker').key;
+const breakerMove=(await (await call('1',`battle/${turnBattle}`,'POST',{action:'submit',key:breakerKey,kind:'move',targets:[immuneTarget],move:{name:'Ground fixture',type:'ground',category:'physical'},roll:{mode:'successes',successes:4}})).json()).pendingId;
+const brokenImmunity=await (await call('1',`battle/${turnBattle}`,'POST',{action:'resolve',pendingId:breakerMove,decision:'confirm',attackType:'ground',successes:3,defense:0})).json();
+assert.equal(brokenImmunity.applied[immuneTarget].delta,-3);
 assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${turnBattle}`,'DELETE')).status,200);
 
