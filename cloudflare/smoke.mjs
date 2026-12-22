@@ -2263,6 +2263,9 @@ assert.equal((await call('1',`battle/${m7iBattle}`,'DELETE')).status,200);
 const modifierRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
 Object.assign(modifierRoster.pokemon.find(p=>p.values.dbId===80).values,{hpCurrent:1,willCurrent:4,statusCondition:'Sano'});
 sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='master' AND trainer=2").run(JSON.stringify(modifierRoster));
+const modifierProfile=JSON.parse(sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile);
+const normalModifierProfile=structuredClone(modifierProfile);normalModifierProfile.moves[0].type='Normale';
+sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(JSON.stringify(normalModifierProfile));
 const modifierBattle=(await (await call('1','battle','POST',{name:'Will modifiers'})).json()).id;
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Modifier foil',hpMax:20,team:'rosso'})).status,200);
@@ -2290,6 +2293,32 @@ const deferredRoll=await (await call('1',`battle/${modifierBattle}`,'POST',{acti
 assert.equal(deferredRoll.roll.painPenalty,2);
 assert.equal(deferredRoll.roll.effectiveSuccesses,1);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:deferredModifier,decision:'cancel'})).status,200);
+const modifierTarget=(await (await call('1',`battle/${modifierBattle}`)).json()).battle.state.participants.find(p=>p.key!=='p:80').key;
+assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'spend_will',key:'p:80',purpose:'reroll'})).status,200);
+for(const [damageMode,successes,effective] of [['standard',3,1],['average',2,0],['maximum',4,2],['lucky',3,1]]){
+  assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'settings',combatRules:{damageMode}})).status,200);
+  const damagePending=(await (await call('2',`battle/${modifierBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002,targets:[modifierTarget],roll:{mode:'successes',successes:4}})).json()).pendingId;
+  const modifiedDamage=await (await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_damage',pendingId:damagePending,targetKey:modifierTarget,beforeDefense:4,luckyPower:2,defense:0,autoBonuses:false,roll:{mode:'physical',faces:[6,6,6,1]}})).json();
+  assert.equal(modifiedDamage.damageRoll.successes,successes);
+  assert.equal(modifiedDamage.damageRoll.painPenalty,2);
+  assert.equal(modifiedDamage.damageRoll.effectiveSuccesses,effective);
+  assert.equal(modifiedDamage.damageRoll.willReroll,undefined);
+  if(damageMode==='lucky')assert.equal(modifiedDamage.damage,3);
+  assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:damagePending,decision:'cancel'})).status,200);
+}
+// Torrent matches the Water move: ignore pain, and add two damage dice at half HP or below.
+sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(JSON.stringify(modifierProfile));
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'settings',combatRules:{damageMode:'standard'}})).status,200);
+const torrentMove=await (await call('2',`battle/${modifierBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002,targets:[modifierTarget],roll:{mode:'physical',faces:[6,6,6,6]}})).json();
+assert.equal(torrentMove.roll.painPenalty,undefined);
+assert.equal(torrentMove.roll.effectiveSuccesses,4);
+const torrentDamage=await (await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_damage',pendingId:torrentMove.pendingId,targetKey:modifierTarget,beforeDefense:4,defense:0,autoBonuses:false,roll:{mode:'physical',faces:[6,6,6,1,1,1]}})).json();
+assert.equal(torrentDamage.damageBreakdown.abilityDice,2);
+assert.equal(torrentDamage.damageRoll.pool,6);
+assert.equal(torrentDamage.damageRoll.painPenalty,undefined);
+assert.equal(torrentDamage.damageRoll.willReroll,undefined);
+assert.equal(torrentDamage.damageRoll.effectiveSuccesses,3);
+assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:torrentMove.pendingId,decision:'cancel'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'DELETE')).status,200);
 

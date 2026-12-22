@@ -307,12 +307,18 @@ function assertActionCapacity(state:BattleState,key:string,cost:number,exclude?:
     fail(409,'ACTION_LIMIT_REACHED','Azioni del round esaurite o già impegnate.');
 }
 
-function applyBattleActionModifiers(state:BattleState,p:BattleParticipant,input:Record<string,unknown>,roll:BattleRoll,master:boolean){
+function lowHpMoveAbility(p:BattleParticipant|undefined,moveType:unknown){
+  const names:Record<string,string[]>={bug:['swarm','aiutinsetto'],fire:['blaze','aiutofuoco'],water:['torrent','acquaiuto'],grass:['overgrow','erbaiuto']};
+  const aliases=names[typeKey(cleanText(moveType,40))??'']??[];
+  return p?.abilities?.find(ability=>aliases.includes(ability));
+}
+
+function applyBattleActionModifiers(state:BattleState,p:BattleParticipant,input:Record<string,unknown>,roll:BattleRoll,master:boolean,options:{damage?:boolean;ignorePain?:boolean}={}){
   if(roll.mode==='successes'&&roll.chanceDie)return roll;
   const uses=state.will[p.key];
-  if(roll.mode!=='successes'){
+  if(roll.mode!=='successes'||options.damage&&['average','maximum'].includes(state.combatRules.damageMode)){
     const failed=roll.faces.findIndex(face=>face<4);
-    if(uses?.round===state.round&&uses.roundMode==='reroll'&&failed>=0){
+    if(!options.damage&&uses?.round===state.round&&uses.roundMode==='reroll'&&failed>=0){
       let face:number;
       if(roll.mode==='physical'){
         if(typeof input.willRerollFace!=='number'||!Number.isInteger(input.willRerollFace)||input.willRerollFace<1||input.willRerollFace>6)
@@ -324,7 +330,7 @@ function applyBattleActionModifiers(state:BattleState,p:BattleParticipant,input:
     }
     const formula=roll.formula.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
     const exempt=/(?:^|-)(?:vit|vitalita|vitality|vol|will|willpower|volonta)(?:-|$)/.test(formula);
-    if(!exempt&&!(master&&input.ignorePain===true))roll.painPenalty=Math.max(0,battlePainPenalty(p.hpCurrent??0,p.hpMax??0)-(uses?.painIgnored??0));
+    if(!exempt&&!options.ignorePain&&!(master&&input.ignorePain===true))roll.painPenalty=Math.max(0,battlePainPenalty(p.hpCurrent??0,p.hpMax??0)-(uses?.painIgnored??0));
   }
   if(state.conditions[p.key]?.confusion&&state.conditions[p.key].confusion.clearRound!==state.round&&!battleConditionImmune(p,'confusion',null,false))
     roll.conditionPenalty=confusionPenaltyByRank(p.rank);
@@ -1933,7 +1939,7 @@ export async function mutateBattle(
       const prepared=canonical?{...input,pool:Math.min(100,accuracyBase!),automatic:0,
         difficulty:Math.max(Number(input.difficulty??1),reservedActions(state,key)+1),formula:move?.accuracyFormula}:input;
       await refreshActionVitals(db,campaign,state,p);
-      roll=applyBattleActionModifiers(state,p,prepared,rollBattlePool(prepared,useWillFate),master);
+      roll=applyBattleActionModifiers(state,p,prepared,rollBattlePool(prepared,useWillFate),master,{ignorePain:!!lowHpMoveAbility(p,move?.type)});
     }
     if(useWillFate){
       if(!roll||roll.chanceDie)fail(409,'FATE_UNAVAILABLE','Forza il destino richiede un tiro modificabile.');
@@ -1997,7 +2003,7 @@ export async function mutateBattle(
       roll=rollBattlePool(prepared,false);
       if(source){
         await refreshActionVitals(db,campaign,state,source);
-        applyBattleActionModifiers(state,source,prepared,roll,master);
+        applyBattleActionModifiers(state,source,prepared,roll,master,{ignorePain:!!lowHpMoveAbility(source,pending.move?.type)});
       }
       pending.roll=roll;
     }
@@ -2021,6 +2027,7 @@ export async function mutateBattle(
     const source=state.participants[pending.key];
     const currentDefense=await currentBattleDefense(db,campaign,target.pokemonId);
     const damageMode=state.combatRules.damageMode??'standard';
+    if(source)await refreshActionVitals(db,campaign,state,source);
     const atkType=cleanText(body.attackType||pending.move?.type,40);
     const category=damageCategory(body.category||pending.move?.category);
     const damaging=category!=='support'&&body.damaging!==false;
@@ -2057,7 +2064,9 @@ export async function mutateBattle(
           infatuated:!!source&&battleInfatuated(state,source.key,targetKey)
         });
       if(damageMode==='lucky')bonuses.critical=bonuses.critical>0?1:0;
-      const beforeDefense=Math.max(0,basePool+bonuses.stab+bonuses.critical+extraMods+atkStageMod);
+      const ability=lowHpMoveAbility(source,atkType);
+      const abilityDice=ability&&(source?.hpCurrent??0)*2<=(source?.hpMax??0)?2:0;
+      const beforeDefense=Math.max(0,basePool+bonuses.stab+bonuses.critical+extraMods+atkStageMod+abilityDice);
       const tfx=state.combatEffects[targetKey];
       const defStages=tfx?.statStages??{};
       const defStageMod=statStageBonus(category==='special'?(defStages.spd??0):(defStages.def??0));
@@ -2076,6 +2085,7 @@ export async function mutateBattle(
         if(damageMode==='lucky'&&damageRoll.successes>damageRoll.pool)
           fail(400,'INVALID_LUCKY_ROLL','I successi superano i dadi del Danno Lucky.');
       }
+      if(source)applyBattleActionModifiers(state,source,rollObj,damageRoll,master,{damage:true,ignorePain:!!ability});
       const calc=computeDamageWithWeather({
         rawSuccesses:(damageRoll.effectiveSuccesses??damageRoll.successes)+luckyPower,
         attackType:atkType,defenderTypes:target.types??'',
@@ -2090,9 +2100,9 @@ export async function mutateBattle(
         calc.damage=cancelled?0:Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)-defense+
           (calc.typeMod??0)+calc.weatherMod+calc.screenMod);
       }
-      const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,defense,fullPool};
+      const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,abilityDice,defense,fullPool};
       const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
-        ...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods}}};
+        ...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(abilityDice?{[ability!]:abilityDice}:{})}}};
       pending.damageByTarget[targetKey]=staged;
       newEvents.push({kind:'roll_damage',label:`Danno: ${pending.label} → ${target.publicName}`,key:pending.key,targetKey,public:false,damage:calc.damage,damageRule:damageMode,roll:damageRoll});
       responsePayload={pendingId:id,targetKey,...staged};
