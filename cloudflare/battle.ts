@@ -116,7 +116,7 @@ type MegaFormRecord={
   originalStabilized?:{campaignHour:number|null};
 };
 type BattleState={
-  round:number;activeKey:string|null;turnSequence:number;official:boolean;sceneEnded:boolean;
+  round:number;activeKey:string|null;turnSequence:number;official:boolean;sceneEnded:boolean;roundComplete?:boolean;
   allowNormal:boolean;description:string;notes:string;registerDex:boolean;location:string;outcome:string;
   moduleRules:Record<string,string>;
   dexGrants?:Record<string,Record<string,number>>;
@@ -273,6 +273,32 @@ function reservedActions(state:BattleState,key:string,exclude?:string):number{
   return (state.roundActions[key]??0)+Object.values(state.pending).reduce((sum,p)=>
     p.id===exclude||(p.actionKey??p.key)!==key||(p.kind==='move'&&!p.roll)
       ?sum:sum+actionCost(p),0);
+}
+// Navigation only: unresolved requests and special decisions always retain control.
+// A status condition alone never makes a participant ineligible.
+function continueAutomaticPass(state:BattleState,status:string,events:Record<string,unknown>[]){
+  delete state.roundComplete;
+  if(status!=='active'||!state.combatRules.autoPass||Object.keys(state.pending).length)return;
+  const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
+  if(!order.length)return;
+  for(const effects of Object.values(state.combatEffects)){
+    const special=effects as CombatEffectsEntry&{escapeOptions?:unknown;dance?:unknown;charge?:unknown};
+    if(special.escapeOptions||special.dance||special.charge)return;
+  }
+  const living=order.filter(key=>(state.participants[key].hpCurrent??0)>0);
+  if(!living.length)return;
+  const eligible=new Set(living.filter(key=>!state.finishedActions?.[key]&&reservedActions(state,key)<state.combatRules.actionLimit));
+  if(!eligible.size){state.roundComplete=true;return;}
+  if(state.activeKey&&eligible.has(state.activeKey))return;
+  const start=state.activeKey?order.indexOf(state.activeKey):-1;
+  for(let offset=1;offset<=order.length;offset++){
+    const key=order[(start+offset)%order.length];
+    if(!eligible.has(key))continue;
+    state.activeKey=key;
+    state.turnSequence+=1;
+    events.push({kind:'auto_pass',label:'Passaggio automatico al prossimo partecipante disponibile',public:false,key});
+    return;
+  }
 }
 function assertActionCapacity(state:BattleState,key:string,cost:number,exclude?:string){
   if(cost>0&&state.finishedActions?.[key])
@@ -468,7 +494,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   return {
     id:row.id,name:row.name,status:row.status,revision:row.revision,events:projectedEvents,
     state:{
-      round:state.round,activeKey:state.activeKey,official:state.official,sceneEnded:state.sceneEnded,
+      round:state.round,activeKey:state.activeKey,official:state.official,sceneEnded:state.sceneEnded,roundComplete:state.roundComplete===true,
       allowNormal:state.allowNormal,description:state.description,registerDex:state.registerDex,
       location:state.location,outcome:state.outcome,moduleRules:state.moduleRules,
       abilitySelection:projection.rows,abilitySelectionReady:abilitiesReady(state),
@@ -1599,12 +1625,13 @@ export async function mutateBattle(
   }else if(action==='next'){
     if(!master)fail(403,'MASTER_ONLY');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
+    if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi o annulla le richieste prima di avanzare il turno.');
     const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
     if(!order.length){
       state.activeKey=null;
     }else{
       const idx=state.activeKey?order.indexOf(state.activeKey):-1;
-      if(idx===-1||idx>=order.length-1){
+      if(state.roundComplete||idx===-1||idx>=order.length-1){
         if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi o annulla le richieste prima di chiudere il round.');
         const weather=activeWeather(state),terrain=activeTerrain(state);
         // End-of-round condition ticks, field hazards, aqua-ring/ingrain, wish heals
@@ -2464,6 +2491,7 @@ export async function mutateBattle(
     fail(501,'BATTLE_ACTION_NOT_MIGRATED',`Azione '${action}' non ancora migrata.`);
   }
 
+  continueAutomaticPass(state,status,newEvents);
   await persistBattleConditions(db,campaign,state,conditionsBefore,registeredBefore);
   const nextRev=row.revision+1;
   const nonce=crypto.randomUUID();

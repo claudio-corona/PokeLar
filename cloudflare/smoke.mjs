@@ -2174,21 +2174,49 @@ assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'finish_action
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound+1})).status,403);
 const chargedMoveId=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002})).json()).pendingId;
 assert.ok(chargedMoveId);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,409);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,409);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:chargedMoveId,decision:'cancel'})).status,200);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,200);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,403);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002})).status,409);
 assert.equal((await (await call('2',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').finishedRound,true);
+assert.equal((await (await call('2',`battle/${m7iBattle}`)).json()).battle.state.activeKey,m7iNpcKey);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'evade',key:'p:80'})).status,409);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'react',key:'p:80'})).status,501);
 const freePass=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'pass',key:'p:80'})).json()).pendingId;
 assert.ok(freePass);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:freePass,decision:'cancel'})).status,200);
+// With both participants finished, report completion without ticking conditions or advancing rounds.
+const finishNpc={action:'finish_actions',key:m7iNpcKey,round:curRound,requestId:'auto-pass-finish-npc'};
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',finishNpc)).status,200);
+const completedAutoPass=(await (await call('1',`battle/${m7iBattle}`)).json()).battle;
+assert.equal(completedAutoPass.state.roundComplete,true);
+assert.equal(completedAutoPass.state.round,curRound);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',finishNpc)).status,200);
+assert.equal((await (await call('1',`battle/${m7iBattle}`)).json()).battle.revision,completedAutoPass.revision);
+
 
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,200);
 assert.equal((await (await call('2',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').finishedRound,false);
+// Exhaustion is server-side; a sleeping participant keeps its recovery decision.
+const attractionFixture=JSON.parse(sql.prepare('SELECT state_json FROM battle_encounters WHERE id=?').get(m7iBattle).state_json);
+delete attractionFixture.conditions['p:80'].attraction;
+sql.prepare('UPDATE battle_encounters SET state_json=? WHERE id=?').run(JSON.stringify(attractionFixture),m7iBattle);
+
+const sleepFixture=await call('1',`battle/${m7iBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'sleep'});
+assert.equal(sleepFixture.status,200,await sleepFixture.text());
+const exhaustionState=JSON.parse(sql.prepare('SELECT state_json FROM battle_encounters WHERE id=?').get(m7iBattle).state_json);
+exhaustionState.activeKey=m7iNpcKey;
+exhaustionState.roundActions={[m7iNpcKey]:5};
+sql.prepare('UPDATE battle_encounters SET state_json=? WHERE id=?').run(JSON.stringify(exhaustionState),m7iBattle);
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'settings',combatRules:{autoPass:true}})).status,200);
+const sleepTurn=(await (await call('1',`battle/${m7iBattle}`)).json()).battle.state;
+assert.equal(sleepTurn.activeKey,'p:80');
+assert.equal(sleepTurn.roundComplete,false);
+// Remove the fixture condition before leaving the encounter.
+assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'sleep',remove:true})).status,200);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${m7iBattle}`,'DELETE')).status,200);
 
