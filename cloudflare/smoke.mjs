@@ -2404,6 +2404,45 @@ for(const armor of [true,false]){
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'DELETE')).status,200);
 
+// Early Bird numeric choice uses the original form's string value and persists its turn counter.
+const earlyProfile=structuredClone(modifierProfile);
+earlyProfile.abilities=[{id:8101,name:'Sveglialampo',slug:'early-bird'}];
+sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(JSON.stringify(earlyProfile));
+const turnRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+Object.assign(turnRoster.pokemon.find(p=>p.values.dbId===80).values,{hpCurrent:8,statusCondition:'Sano'});
+sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='master' AND trainer=2").run(JSON.stringify(turnRoster));
+const turnBattle=(await (await call('1','battle','POST',{name:'Turn effects'})).json()).id;
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Turn foil',hpMax:8,team:'rosso'})).status,200);
+await selectOwnedBattleAbilities(turnBattle);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'start'})).status,200);
+const turnView=async()=>(await (await call('1',`battle/${turnBattle}`)).json()).battle.state;
+if((await turnView()).activeKey!=='p:80')assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'advance_turn'})).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'sleep'})).status,200);
+assert.equal((await turnView()).participants.find(p=>p.key==='p:80').abilityChoices['early-bird'].numeric,true);
+assert.equal((await call('2',`battle/${turnBattle}`,'POST',{action:'ability_choice',key:'p:80',ability:'early-bird',choice:'3'})).status,403);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'ability_choice',key:'p:80',ability:'early-bird',choice:'1.5'})).status,400);
+const earlyChoice={action:'ability_choice',key:'p:80',ability:'early-bird',choice:'3',requestId:'early-bird-choice-0001'};
+assert.equal((await (await call('1',`battle/${turnBattle}`,'POST',earlyChoice)).json()).remainingTurns,2);
+assert.equal((await (await call('1',`battle/${turnBattle}`,'POST',earlyChoice)).json()).remainingTurns,2);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'advance_turn'})).status,200);
+assert.equal(JSON.parse(sql.prepare("SELECT record FROM battle_condition_state WHERE campaign='master' AND pokemon=80").get().record).sleep.earlyBirdTurns,1);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'advance_turn'})).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'advance_turn'})).status,200);
+assert.equal((await turnView()).participants.find(p=>p.key==='p:80').conditions.some(c=>c.id==='sleep'),false);
+assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).statusCondition,'Sano');
+// Flinch consumes one action once, and removes the status in the same mutation.
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'advance_turn'})).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'participant',key:'p:80',addCondition:'flinch'})).status,200);
+const flinchAdvance={action:'advance_turn',requestId:'flinch-advance-once'};
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',flinchAdvance)).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',flinchAdvance)).status,200);
+assert.equal((await turnView()).participants.find(p=>p.key==='p:80').roundActions,1);
+assert.equal((await turnView()).participants.find(p=>p.key==='p:80').conditions.some(c=>c.id==='flinch'),false);
+assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).statusCondition,'Sano');
+assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${turnBattle}`,'DELETE')).status,200);
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

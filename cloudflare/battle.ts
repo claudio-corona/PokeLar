@@ -50,7 +50,7 @@ type FieldEffect={
 };
 type BattleConditionRecord={
   id:string;origin:string;appliedRound:number|null;successes:number;iceHp:number|null;expiresRound:number|null;
-  lastTest?:string;elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;clearTurn?:number;sourceKey?:string;
+  lastTest?:string;earlyBirdTurns?:number;elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;clearTurn?:number;sourceKey?:string;
 };
 type BattleParticipant={
   key:string;team:string;kind:'trainer'|'pokemon';sourceId:number;isPlayer:boolean;isPokemon:boolean;
@@ -286,6 +286,8 @@ function continueAutomaticPass(state:BattleState,status:string,events:Record<str
     const special=effects as CombatEffectsEntry&{escapeOptions?:unknown;dance?:unknown;charge?:unknown};
     if(special.escapeOptions||special.dance||special.charge)return;
   }
+  const leaving=state.activeKey?state.conditions[state.activeKey]:undefined;
+  if(leaving?.flinch||leaving?.sleep?.earlyBirdTurns!==undefined)return;
   const living=order.filter(key=>(state.participants[key].hpCurrent??0)>0);
   if(!living.length)return;
   const eligible=new Set(living.filter(key=>!state.finishedActions?.[key]&&reservedActions(state,key)<state.combatRules.actionLimit));
@@ -545,6 +547,9 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
           name:p.name,hp:{current:p.hpCurrent??0,max:p.hpMax??0},roundActions:reservedActions(state,p.key),
           finishedRound:Boolean(state.finishedActions?.[p.key]),
           ...(Object.values(state.effects).some(e=>e.grapple&&e.owner===p.key)?{grappling:true}:{}),
+          abilityChoices:p.abilities?.some(a=>['early-bird','sveglialampo'].includes(a))&&state.conditions[p.key]?.sleep&&
+            state.conditions[p.key].sleep.earlyBirdTurns===undefined&&state.conditions[p.key].sleep.origin.toLowerCase()!=='riposo'
+            ?{'early-bird':{label:'Sveglialampo · turni di sonno residui prima di dimezzarli',options:[],numeric:true}}:{},
           ...(fx?.stockpile?{stockpile:fx.stockpile}:{}),
           ...(fx?.stabilized?{stabilized:true}:{})
         }:{}),
@@ -1520,6 +1525,19 @@ export async function mutateBattle(
         actionKind:kind==='sleep'?'move':'condition_check',roll,label:`${p.publicName} · Recupero ${Math.min(total,target)}/${target}`});
       responsePayload={roll,successes:total,target,recovered:total>=target};
     }
+  }else if(action==='ability_choice'){
+    if(!master)fail(403,'MASTER_ONLY');
+    const key=cleanText(body.key,80),p=Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
+    if(status!=='active'||!p?.active||!p.isPokemon||Object.keys(state.pending).length)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+    if(body.ability!=='early-bird')fail(501,'ABILITY_CHOICE_NOT_MIGRATED');
+    const sleep=state.conditions[key]?.sleep;
+    if(!sleep||sleep.earlyBirdTurns!==undefined||sleep.origin.toLowerCase()==='riposo'||!p.abilities?.some(a=>['early-bird','sveglialampo'].includes(a)))
+      fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+    const duration=typeof body.choice==='string'&&/^[1-9][0-9]{0,2}$/.test(body.choice)?Number(body.choice):body.choice;
+    if(typeof duration!=='number'||!Number.isInteger(duration)||duration<1||duration>100)fail(400,'INVALID_SLEEP_DURATION');
+    sleep.earlyBirdTurns=Math.ceil(duration/2);
+    newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,label:`${p.publicName} · Sveglialampo`,public:false});
+    responsePayload={remainingTurns:sleep.earlyBirdTurns};
   }else if(action==='condition_edit'){
     if(!master)fail(403,'MASTER_ONLY');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
@@ -1740,8 +1758,24 @@ export async function mutateBattle(
     }
     if(action==='advance_turn'){
       const leaving=state.activeKey?state.participants[state.activeKey]:undefined;
-      if(leaving&&(state.conditions[leaving.key]?.flinch||state.conditions[leaving.key]?.sleep&&'earlyBirdTurns' in state.conditions[leaving.key].sleep))
-        fail(501,'BATTLE_TURN_EFFECT_NOT_MIGRATED');
+      if(leaving?.isPokemon){
+        const conditions=state.conditions[leaving.key]??{};
+        if(conditions.flinch){
+          if(leaving.abilities?.some(a=>['steadfast','cuordeciso'].includes(a)))fail(501,'FLINCH_ABILITY_NOT_MIGRATED');
+          assertActionCapacity(state,leaving.key,1);
+          delete conditions.flinch;
+          state.roundActions[leaving.key]=(state.roundActions[leaving.key]??0)+1;
+          newEvents.push({kind:'resolve',decision:'confirm',key:leaving.key,trainerId:leaving.trainerId,public:false,
+            actionKind:'flinch',countsAction:true,actionKey:leaving.key,actionCost:1,label:'Azione persa · Tentennamento'});
+        }
+        if(conditions.sleep?.earlyBirdTurns!==undefined){
+          conditions.sleep.earlyBirdTurns-=1;
+          if(conditions.sleep.earlyBirdTurns<=0){
+            delete conditions.sleep;
+            newEvents.push({kind:'condition',key:leaving.key,label:`${leaving.publicName} · Sveglialampo · si sveglia`});
+          }
+        }
+      }
       const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
       const index=state.activeKey?order.indexOf(state.activeKey):-1;
       state.activeKey=order.length?order[(index+1)%order.length]:null;

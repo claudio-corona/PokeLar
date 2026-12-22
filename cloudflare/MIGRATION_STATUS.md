@@ -330,3 +330,12 @@ TypeScript e controllo Worker/SQLite passati con soglia del critico, rinuncia, L
 Le decisioni speciali e le transizioni d’uscita turno non ancora migrate (Imboscata, scelte di abilità, Tentennamento e contatori speciali di Sveglialampo quando presenti) restituiscono 501 anziché omettere il relativo effetto. La risoluzione completa di questi casi rimane nella roadmap.
 
 TypeScript e controllo Worker/SQLite passati. Verificato un giro completo di quattro partecipanti senza danni, cure, scadenze o cambio round, seguito dalla singola chiusura esplicita con Avanzi/Fangopece. Aggiornati i controlli dei recuperi per usare veri passaggi di turno, mantenendo azioni già spese; verificati anche autorizzazioni e blocco delle richieste pendenti. Nessuna nuova migrazione o modifica grafica.
+
+
+**Combattimenti · Tentennamento e Sveglialampo all’uscita turno** · L’avanzamento manuale rimuove Tentennamento dal Pokémon uscente e registra una sola azione persa, rispettando capacità e rinunce già confermate. La rimozione della condizione e la scheda vengono aggiornate nello stesso batch del cambio turno; il replay della ricevuta non consuma un’altra azione. Le interazioni con Cuordeciso restano 501 fino alla migrazione del relativo bonus dinamico.
+
+Il comando Master `ability_choice` supporta Sveglialampo tramite il controllo numerico originale. Richiede l’abilità selezionata e Sonno non derivante da Riposo, senza richieste pendenti. Accetta anche la stringa numerica inviata dal modulo esistente, valida da 1 a 100 turni residui e conserva la metà arrotondata per eccesso. La durata non può essere assegnata di nuovo alla stessa condizione. Il contatore diminuisce quando il Pokémon termina il proprio turno e, raggiunto zero, rimuove il Sonno dalla lotta e dalla scheda.
+
+`earlyBirdTurns` entra nei campi validati dei contatori persistenti già gestiti da 0066; l’esportatore offline conserva già questo campo JSON e non cambia. Nessuna nuova tabella o migrazione. Il passaggio automatico conservativo lascia al comando di avanzamento questi effetti d’uscita, senza saltarne l’applicazione.
+
+TypeScript e controllo Worker/SQLite passati con scelta numerica del modulo originale, autorizzazione Master, input frazionario rifiutato, dimezzamento 3→2, contatore persistito a 1, risveglio completo e rimozione di Tentennamento con una sola azione anche al replay. Nessuna modifica grafica. Rimangono aperte le altre scelte di abilità, Cuordeciso e le automazioni complete degli effetti d’uscita.
