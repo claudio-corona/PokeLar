@@ -2539,6 +2539,46 @@ assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys.Ice)
 assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${weatherBattle}`,'DELETE')).status,200);
 
+// A campaign change between heal calculation and its D1 batch must reject the entire command.
+const healRaceRoster=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+Object.assign(healRaceRoster.pokemon.find(p=>p.values.dbId===80).values,{hpCurrent:2,statusCondition:'Sano'});
+sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='master' AND trainer=2").run(JSON.stringify(healRaceRoster));
+const healRaceClock=sql.prepare("SELECT effects FROM campaign_clock WHERE campaign='master'").get().effects;
+sql.prepare("UPDATE campaign_clock SET effects='[]' WHERE campaign='master'").run();
+const healRaceBattle=(await (await call('1','battle','POST',{name:'Healing CAS'})).json()).id;
+assert.equal((await call('1',`battle/${healRaceBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80})).status,200);
+await selectOwnedBattleAbilities(healRaceBattle);
+assert.equal((await call('1',`battle/${healRaceBattle}`,'POST',{action:'start'})).status,200);
+const healRacePending=(await (await call('1',`battle/${healRaceBattle}`,'POST',{action:'submit',kind:'held',key:'p:80',hpDelta:1})).json()).pendingId;
+assert.ok(healRacePending);
+const healRaceCommand={action:'resolve',pendingId:healRacePending,decision:'confirm',requestId:'heal-race-request-once'};
+const healRaceBefore=sql.prepare('SELECT revision,state_json FROM battle_encounters WHERE id=?').get(healRaceBattle);
+const healRaceRosterBefore=sql.prepare("SELECT revision,state FROM roster WHERE campaign='master' AND trainer=2").get();
+const healRaceEventsBefore=sql.prepare('SELECT count(*) n FROM battle_events WHERE battle=?').get(healRaceBattle).n;
+const realBatch=DB.batch;
+for(const race of ['clock','wounds']){
+  DB.batch=items=>{
+    DB.batch=realBatch;
+    if(race==='clock')sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(JSON.stringify([{state:'active',pokemon_id:80,effect_json:JSON.stringify({type:'healingBlock'})}]));
+    else sql.prepare("INSERT INTO battle_shadow_wounds(id,campaign,pokemon_id,amount,expires_at_hour,source) VALUES (999990,'master',80,8,NULL,'race fixture')").run();
+    return realBatch(items);
+  };
+  try{assert.equal((await call('1',`battle/${healRaceBattle}`,'POST',healRaceCommand)).status,409);}
+  finally{DB.batch=realBatch;}
+  assert.deepEqual(sql.prepare('SELECT revision,state_json FROM battle_encounters WHERE id=?').get(healRaceBattle),healRaceBefore);
+  assert.deepEqual(sql.prepare("SELECT revision,state FROM roster WHERE campaign='master' AND trainer=2").get(),healRaceRosterBefore);
+  assert.equal(sql.prepare('SELECT count(*) n FROM battle_events WHERE battle=?').get(healRaceBattle).n,healRaceEventsBefore);
+  assert.equal(sql.prepare('SELECT count(*) n FROM battle_request_receipts WHERE battle=? AND request_id=?').get(healRaceBattle,healRaceCommand.requestId).n,0);
+  sql.prepare("UPDATE campaign_clock SET effects='[]' WHERE campaign='master'").run();
+  sql.prepare("DELETE FROM battle_shadow_wounds WHERE id=999990 AND campaign='master'").run();
+}
+assert.equal((await call('1',`battle/${healRaceBattle}`,'POST',healRaceCommand)).status,200);
+assert.equal((await call('1',`battle/${healRaceBattle}`,'POST',healRaceCommand)).status,200);
+assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).hpCurrent,3);
+assert.equal((await call('1',`battle/${healRaceBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${healRaceBattle}`,'DELETE')).status,200);
+sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(healRaceClock);
+
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);
 console.log('Cloudflare Worker + SQLite OK');

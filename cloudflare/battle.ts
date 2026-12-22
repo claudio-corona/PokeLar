@@ -699,18 +699,25 @@ async function persistBattleConditions(db:D1Database,campaign:string,state:Battl
   }
 }
 
+const battleClockSnapshotSQL=`SELECT json_object('hour',hour,'effects',effects) snapshot FROM campaign_clock WHERE campaign=?`;
+const battleWoundsSnapshotSQL=`SELECT coalesce(json_group_array(json_object('id',id,'amount',amount,'expires',expires_at_hour)),'[]') snapshot
+  FROM (SELECT id,amount,expires_at_hour FROM battle_shadow_wounds WHERE campaign=? AND pokemon_id=? ORDER BY id)`;
+const battleWoundsGuardSQL=battleWoundsSnapshotSQL.replace('pokemon_id=?','pokemon_id=CAST(j.key AS INTEGER)');
+type BattleClockRead={snapshot:string|null;hour:number|null;effects:{state?:string;expire_hour?:number;pokemon_id?:number|null;trainer_id?:number|null;effect_json?:string}[]};
+async function readBattleClock(db:D1Database,campaign:string):Promise<BattleClockRead>{
+  const tx=mutationStates.get(db)!;
+  if(tx.clockRead)return tx.clockRead;
+  const snapshot=await db.prepare(battleClockSnapshotSQL).bind(campaign).first<string>('snapshot');
+  const row=snapshot?JSON.parse(snapshot) as {hour:number|null;effects:string}:null;
+  return tx.clockRead={snapshot,hour:row?.hour??null,effects:row?JSON.parse(row.effects??'[]'):[]};
+}
 async function getCampaignHour(db:D1Database,campaign:string):Promise<number|null>{
-  const row=await db.prepare('SELECT hour FROM campaign_clock WHERE campaign=?')
-    .bind(campaign).first<{hour:number|null}>();
-  return row?.hour??null;
+  return (await readBattleClock(db,campaign)).hour;
 }
 
 async function hasCampaignHealBlock(db:D1Database,campaign:string,pokemonId:number|null,trainerId:number|null):Promise<boolean>{
-  const row=await db.prepare('SELECT hour,effects FROM campaign_clock WHERE campaign=?')
-    .bind(campaign).first<{hour:number|null;effects:string}>();
-  if(!row)return false;
-  const effects=JSON.parse(row.effects??'[]') as {state?:string;expire_hour?:number;pokemon_id?:number|null;trainer_id?:number|null;effect_json?:string}[];
-  for(const eff of effects){
+  const row=await readBattleClock(db,campaign);
+  for(const eff of row.effects){
     if(eff.state!=='active')continue;
     if(row.hour!==null&&typeof eff.expire_hour==='number'&&eff.expire_hour<=row.hour)continue;
     const matchPoke=pokemonId!==null&&eff.pokemon_id===pokemonId;
@@ -725,13 +732,15 @@ async function hasCampaignHealBlock(db:D1Database,campaign:string,pokemonId:numb
 }
 
 async function lockedShadowWounds(db:D1Database,campaign:string,pokemonId:number|null,state:BattleState):Promise<number>{
-  if(!pokemonId)return 0;
-  if(state.battleForms[String(pokemonId)]?.mega?.active)return 0;
-  const hour=await getCampaignHour(db,campaign);
-  const row=await db.prepare(`SELECT COALESCE(SUM(amount),0) total FROM battle_shadow_wounds
-    WHERE campaign=? AND pokemon_id=? AND (? IS NULL OR expires_at_hour IS NULL OR expires_at_hour>?)`)
-    .bind(campaign,pokemonId,hour,hour).first<{total:number}>();
-  return row?.total??0;
+  if(!pokemonId||state.battleForms[String(pokemonId)]?.mega?.active)return 0;
+  const hour=await getCampaignHour(db,campaign),tx=mutationStates.get(db)!;
+  let snapshot=tx.woundReads.get(pokemonId);
+  if(snapshot===undefined){
+    snapshot=(await db.prepare(battleWoundsSnapshotSQL).bind(campaign,pokemonId).first<string>('snapshot'))!;
+    tx.woundReads.set(pokemonId,snapshot);
+  }
+  const wounds=JSON.parse(snapshot) as {amount:number;expires:number|null}[];
+  return wounds.reduce((total,row)=>hour===null||row.expires===null||row.expires>hour?total+row.amount:total,0);
 }
 
 async function allowedHealAmount(db:D1Database,campaign:string,p:BattleParticipant,state:BattleState,desired:number):Promise<number>{
@@ -753,6 +762,8 @@ type MutationState={
   conditionWrites:Map<number,string>;
   profileReads:Map<number,string>;
   defenseReads:{pokemon:number;snapshot:string}[];
+  clockRead?:BattleClockRead;
+  woundReads:Map<number,string>;
   writes:{sql:string;args:(string|number|null)[]}[];
 };
 const mutationStates=new WeakMap<D1Database,MutationState>();
@@ -1309,7 +1320,7 @@ export async function mutateBattle(
   notify:(tags:string[])=>void,
   sceneChanged:()=>void
 ){
-  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),defenseReads:[],writes:[]};
+  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),defenseReads:[],woundReads:new Map(),writes:[]};
   db=new Proxy(db,{get(target,key){const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
   mutationStates.set(db,tx);
   const campaign=member.campaignId;
@@ -2731,6 +2742,8 @@ export async function mutateBattle(
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j JOIN reservations rs
           ON rs.campaign=? AND rs.trainer=j.value->>'$.trainer' AND rs.inventory=j.value->>'$.inventory' WHERE rs.quantity>0)
         ${tx.defenseReads.map(()=>`AND ? IS (${battleDefenseSnapshotSQL})`).join(' ')}
+        ${tx.clockRead?`AND ? IS (${battleClockSnapshotSQL})`:''}
+        ${tx.woundReads.size?`AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE j.value IS NOT (${battleWoundsGuardSQL}))`:''}
         ${requestId?'AND NOT EXISTS(SELECT 1 FROM battle_request_receipts WHERE campaign=? AND battle=? AND request_id=?)':''}
         RETURNING id`)
       .bind(name,status,nextRev,nonce,JSON.stringify(state),campaign,battleId,row.revision,
@@ -2741,6 +2754,8 @@ export async function mutateBattle(
         JSON.stringify(Object.fromEntries(tx.profileReads)),campaign,
         JSON.stringify([...tx.bags].map(([trainer,row])=>({trainer,token:row.token}))),campaign,JSON.stringify(tx.consumed),campaign,
         ...tx.defenseReads.flatMap(read=>[read.snapshot,campaign,campaign,campaign,read.pokemon]),
+        ...(tx.clockRead?[tx.clockRead.snapshot,campaign]:[]),
+        ...(tx.woundReads.size?[JSON.stringify(Object.fromEntries(tx.woundReads)),campaign]:[]),
         ...(requestId?[campaign,battleId,requestId]:[])),
     ...newEvents.map(ev=>db.prepare(`INSERT INTO battle_events(campaign,battle,round_number,data_json)
       SELECT ?,?,?,? WHERE ${guardSql}`)
