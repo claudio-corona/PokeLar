@@ -1452,6 +1452,13 @@ for(const [attackType,ability,label] of [['water','water-absorb','Assorbacqua'],
   assert.equal(absorbed.damage,0);assert.equal(absorbed.abilityImmunity,label);
   assert.equal(computeDamageWithWeather({...abilityDamage,attackType,defenderAbilities:[ability],attackerAbilities:['mold-breaker']}).abilityImmunity,undefined);
 }
+const flatAbilityBase={rawSuccesses:4,attackType:'normal',defenderTypes:'normal',category:'physical',damaging:true,defense:0,weather:null,terrain:null,hostile:true};
+for(const [ability,attackType,category,expected] of [['fur-coat','normal','physical',2],['ice-scales','normal','special',2],['thick-fat','fire','special',3],['heatproof','fire','special',2],['dry-skin','fire','special',5],['purifying-salt','ghost','special',1],['fluffy','fire','physical',4]])
+  assert.equal(computeDamageWithWeather({...flatAbilityBase,attackType,category,defenderTypes:ability==='purifying-salt'?'fire':'normal',defenderAbilities:[ability]}).damage,expected);
+assert.equal(computeDamageWithWeather({...flatAbilityBase,rawSuccesses:2,defenderAbilities:['fur-coat'],attackerAbilities:['mold-breaker']}).damage,2);
+assert.equal(computeDamageWithWeather({...flatAbilityBase,defenderAbilities:['multiscale'],defenderHpCurrent:8,defenderHpMax:8}).damage,3);
+assert.equal(computeDamageWithWeather({...flatAbilityBase,defenderAbilities:['multiscale'],defenderHpCurrent:7,defenderHpMax:8}).damage,4);
+assert.equal(computeDamageWithWeather({...flatAbilityBase,attackType:'fire',weather:'temporale',defenderAbilities:['dry-skin']}).damage,0);
 assert.equal(conditionBlockedByField('freeze','sole-cocente',null),true);
 assert.equal(conditionBlockedByField('burn','sole-cocente',null),false);
 assert.equal(conditionBlockedByField('paralysis',null,'terrain-fairy'),true);
@@ -2131,8 +2138,10 @@ assert.equal((await call('1',`battle/${m7iBattle}`,'POST',attractCheck)).status,
 // The source engine halves damage and suppresses crits/additional effects while infatuated.
 const infatuatedMove={action:'submit',kind:'move',key:'p:80',targets:[m7iNpcKey],move:{name:'Infatuation proof',type:'normal',category:'physical'},roll:{mode:'physical',pool:4,difficulty:1,faces:[6,6,6,6]}};
 const infatuatedPending=(await (await call('1',`battle/${m7iBattle}`,'POST',infatuatedMove)).json()).pendingId;
+const rosterBeforeDamageRead=sql.prepare("SELECT revision FROM roster WHERE campaign='master' AND trainer=2").get().revision;
 const infatuatedDamage=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'roll_damage',pendingId:infatuatedPending,targetKey:m7iNpcKey,beforeDefense:4,defense:0,roll:{mode:'successes',successes:4}})).json();
 assert.equal(infatuatedDamage.damageBreakdown.critical,0);
+assert.equal(sql.prepare("SELECT revision FROM roster WHERE campaign='master' AND trainer=2").get().revision,rosterBeforeDamageRead);
 const infatuatedResolution=await (await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:infatuatedPending,decision:'confirm',applyCondition:true,condition:'paralysis'})).json();
 assert.equal(infatuatedResolution.applied[m7iNpcKey].delta,-2);
 assert.equal((await (await call('1',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key===m7iNpcKey).conditions.some(c=>c.id==='paralysis'),false);
@@ -2595,6 +2604,29 @@ sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(J
 assert.equal(defenseGuardValid(),0);
 sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(defenseGuardClock);
 assert.equal(defenseGuardValid(),1);
+
+// Flat defensive abilities are applied exactly once in Standard, Average, Maximum and Lucky.
+const flatBattle=(await (await call('1','battle','POST',{name:'Flat ability damage'})).json()).id;
+for(const [name,abilities] of [['Flat source',[]],['Heatproof target',['heatproof']],['Dry target',['dry-skin']]])
+  assert.equal((await call('1',`battle/${flatBattle}`,'POST',{action:'add',kind:'pokemon',custom:true,name,abilities,hpMax:10,types:'normal',team:name==='Flat source'?'blu':'rosso'})).status,200);
+assert.equal((await call('1',`battle/${flatBattle}`,'POST',{action:'start'})).status,200);
+const flatView=async()=>(await (await call('1',`battle/${flatBattle}`)).json()).battle.state;
+const flatKeys=Object.fromEntries((await flatView()).participants.map(p=>[p.name,p.key]));
+for(const [damageMode,expected] of [['standard',1],['average',0],['maximum',2],['lucky',3]]){
+  assert.equal((await call('1',`battle/${flatBattle}`,'POST',{action:'settings',combatRules:{damageMode}})).status,200);
+  const pid=(await (await call('1',`battle/${flatBattle}`,'POST',{action:'submit',key:flatKeys['Flat source'],kind:'move',targets:[flatKeys['Heatproof target']],move:{name:'Fire fixture',type:'fire',category:'special',power:2},roll:{mode:'successes',successes:4}})).json()).pendingId;
+  const stage=await (await call('1',`battle/${flatBattle}`,'POST',{action:'roll_damage',pendingId:pid,targetKey:flatKeys['Heatproof target'],beforeDefense:4,luckyPower:2,defense:0,autoBonuses:false,roll:{mode:'successes',successes:3}})).json();
+  assert.equal(stage.damage,expected);
+  assert.equal(stage.details.abilityDamageAdjustments.Antifuoco,-2);
+  const resolution=await (await call('1',`battle/${flatBattle}`,'POST',{action:'resolve',pendingId:pid,decision:'confirm'})).json();
+  assert.equal(resolution.applied[flatKeys['Heatproof target']].delta,-expected||0);
+}
+assert.equal((await call('1',`battle/${flatBattle}`,'POST',{action:'settings',combatRules:{damageMode:'standard'}})).status,200);
+const dryMove=(await (await call('1',`battle/${flatBattle}`,'POST',{action:'submit',key:flatKeys['Flat source'],kind:'move',targets:[flatKeys['Dry target']],move:{name:'Fire fixture',type:'fire',category:'special'},roll:{mode:'successes',successes:4}})).json()).pendingId;
+const dryResolution=await (await call('1',`battle/${flatBattle}`,'POST',{action:'resolve',pendingId:dryMove,decision:'confirm',attackType:'fire',category:'special',successes:3,defense:0})).json();
+assert.equal(dryResolution.applied[flatKeys['Dry target']].delta,-4);
+assert.equal((await call('1',`battle/${flatBattle}`,'POST',{action:'end'})).status,200);
+assert.equal((await call('1',`battle/${flatBattle}`,'DELETE')).status,200);
 
 sql.exec("UPDATE accounts SET active=0 WHERE id='1'");
 assert.equal((await call('2','media/asset/2')).status,403);

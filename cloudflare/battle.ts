@@ -19,6 +19,7 @@ import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {dexEquipment} from './devices.ts';
 import {assertMoveHooksSupported,clampStatStage,statStageBonus,type MoveHook} from './battle-moves.ts';
 import {
+  adjustAbilityDamage,
   BATTLE_CONDITIONS,
   CONDITION_CATALOG,
   CORE_FIELD_PRESETS,
@@ -400,10 +401,10 @@ async function updateFateDecisions(db:D1Database,campaign:string,state:BattleSta
 function damageAbilityContext(state:BattleState,source:BattleParticipant|undefined,target:BattleParticipant){
   if(target.abilities?.some(a=>['levitate','levitazione'].includes(a))&&Object.values(state.effects).some(e=>e.presetId==='gravity'||e.key==='gravity'||e.kind==='gravity'))
     fail(501,'GROUNDED_ABILITY_IMMUNITY_NOT_MIGRATED');
-  if(target.abilities?.some(a=>['levitate','levitazione','wonder-guard','magidifesa','telepathy','telepatia','water-absorb','assorbacqua','volt-absorb','assorbivolt','dry-skin','pellearsa','earth-eater','mangiaterra'].includes(a))&&
+  if((target.abilities?.length||source?.abilities?.length)&&
     Object.values(state.participants).some(p=>p.active&&(p.hpCurrent??0)>0&&p.abilities?.some(a=>['neutralizing-gas','reagente'].includes(a))))
     fail(501,'ATTACK_ABILITY_SUPPRESSION_NOT_MIGRATED');
-  return {attackerAbilities:source?.abilities,defenderAbilities:target.abilities,
+  return {attackerAbilities:source?.abilities,defenderAbilities:target.abilities,defenderHpCurrent:target.hpCurrent,defenderHpMax:target.hpMax,
     hostile:!!source&&source.team!==target.team,allied:!!source&&source.key!==target.key&&source.team===target.team};
 }
 
@@ -2184,6 +2185,7 @@ export async function mutateBattle(
     if(!target)fail(404,'PARTICIPANT_NOT_FOUND');
     if(pending.damageByTarget?.[targetKey])fail(409,'DAMAGE_ALREADY_ROLLED');
     const source=state.participants[pending.key];
+    await refreshActionVitals(db,campaign,state,target);
     const currentDefense=await currentBattleDefense(db,campaign,target.pokemonId);
     const damageMode=state.combatRules.damageMode??'standard';
     if(source)await refreshActionVitals(db,campaign,state,source);
@@ -2256,12 +2258,15 @@ export async function mutateBattle(
         const attack=typeKey(atkType);
         const cancelled=calc.typeMod===null||(weather==='desertico'&&attack==='water')||
           (weather==='temporale'&&attack==='fire')||(terrain==='terrain-fairy'&&attack==='dragon');
-        calc.damage=cancelled?0:Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)-defense+
+        const luckyBase=Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)-defense+
           (calc.typeMod??0)+calc.weatherMod+calc.screenMod);
+        const adjusted=adjustAbilityDamage(luckyBase,{attackType:atkType,category,typeMod:calc.typeMod,...damageAbilityContext(state,source,target)});
+        calc.damage=cancelled?0:adjusted.damage;
+        if(!cancelled&&Object.keys(adjusted.changes).length)calc.abilityDamageAdjustments=adjusted.changes;
       }
       const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,abilityDice,defense,fullPool};
       const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
-        ...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(abilityDice?{[ability!]:abilityDice}:{})}}};
+        ...(calc.abilityDamageAdjustments?{abilityDamageAdjustments:calc.abilityDamageAdjustments}:{}),...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),poolModifiers:{stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(abilityDice?{[ability!]:abilityDice}:{})}}};
       pending.damageByTarget[targetKey]=staged;
       newEvents.push({kind:'roll_damage',label:`Danno: ${pending.label} → ${target.publicName}`,key:pending.key,targetKey,public:false,damage:calc.damage,damageRule:damageMode,roll:damageRoll});
       responsePayload={pendingId:id,targetKey,...staged};
@@ -2529,6 +2534,7 @@ export async function mutateBattle(
       for(const tkey of pending.targets){
         const target=state.participants[tkey];
         if(!target)continue;
+        await refreshActionVitals(db,campaign,state,target);
         const tfx=state.combatEffects[tkey];
         if(tfx?.protectedRound===state.round){
           appliedByTarget[tkey]={delta:0,blocked:'protect'};
@@ -2550,7 +2556,6 @@ export async function mutateBattle(
           immuneTargets.add(tkey);
           let healed=0;
           if(immunity.abilityImmunity&&(body.absorbHealing==null||body.absorbHealing===true)){
-            await refreshActionVitals(db,campaign,state,target);
             if((target.hpCurrent??0)>0){
               const room=Math.max(0,3-(state.healing?.[tkey]??0));
               const amount=await allowedHealAmount(db,campaign,target,state,Math.min(1,room));
@@ -2776,7 +2781,7 @@ export async function mutateBattle(
     statements.push(...syncSideEffectStatements(db,campaign,battleId,name,status,state,nonce));
   }
   for(const [trainer,loaded] of rosterChanges)statements.push(db.prepare(
-    `UPDATE roster SET state=?,revision=revision+1 WHERE campaign=? AND trainer=? AND ${guardSql}`)
+    `UPDATE roster SET state=?,revision=revision+1 WHERE campaign=? AND trainer=? AND ${guardSql} AND state<>?1`)
     .bind(JSON.stringify(loaded.state),campaign,trainer,campaign,battleId,nonce));
   for(const [trainer,bag] of tx.bags)statements.push(db.prepare(
     `UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND ${guardSql}`)

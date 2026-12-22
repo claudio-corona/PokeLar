@@ -216,6 +216,32 @@ export function damageAbsorption(opts:{attackType:string;defenderAbilities?:stri
   return rules[typeKey(opts.attackType)??'']?.find(([aliases])=>opts.defenderAbilities?.some(a=>aliases.includes(a)))?.[1];
 }
 
+export function adjustAbilityDamage(damage:number,opts:{attackType:string;category?:'physical'|'special'|'support';typeMod:number|null;
+  defenderAbilities?:string[];attackerAbilities?:string[];hostile?:boolean;defenderHpCurrent?:number;defenderHpMax?:number}){
+  const changes:Record<string,number>={},abilities=opts.defenderAbilities??[],type=typeKey(opts.attackType);
+  if(opts.typeMod===null||opts.category==='support')return {damage:0,changes};
+  const has=(...names:string[])=>abilities.some(a=>names.includes(a));
+  if(opts.hostile&&opts.typeMod>0&&has('filter','filtro'))changes.Filtro=-1;
+  if(opts.typeMod>0&&has('solid-rock','solidroccia'))changes.Solidroccia=-1;
+  if(opts.typeMod>0&&has('prism-armor','scudoprisma'))changes.Scudoprisma=-2;
+  if(opts.category==='physical'&&has('fur-coat','foltopelo'))changes.Foltopelo=-2;
+  if(opts.category==='special'&&has('ice-scales','geloscaglie'))changes.Geloscaglie=-2;
+  if(['fire','ice'].includes(type??'')&&has('thick-fat','grassospesso'))changes.Grassospesso=-1;
+  if(has('fluffy','morbidone'))changes.Morbidone=(opts.category==='physical'?-2:0)+(type==='fire'?2:0);
+  if(type==='fire'&&has('water-bubble','bolladacqua'))changes.Bolladacqua=-1;
+  if(type==='ghost'&&has('purifying-salt','sale-purificante'))changes['Sale Purificante']=-3;
+  if(type==='fire'&&has('heatproof','antifuoco'))changes.Antifuoco=-2;
+  if(type==='fire'&&has('dry-skin','pellearsa'))changes.Pellearsa=1;
+  if(opts.category&&(opts.defenderHpMax??0)>0&&opts.defenderHpCurrent===opts.defenderHpMax){
+    if(has('multiscale','multisquame'))changes.Multisquame=-1;
+    if(has('shadow-shield','spettroguardia'))changes.Spettroguardia=-2;
+  }
+  let result=Math.max(0,damage+Object.values(changes).reduce((sum,n)=>sum+n,0));
+  const breaker=opts.hostile&&opts.attackerAbilities?.some(a=>['mold-breaker','rompiforma','teravolt','turboblaze','piroturbina'].includes(a));
+  if(breaker&&damage>0&&result===0)result=damage;
+  return {damage:result,changes};
+}
+
 export function computeDamageWithWeather(opts:{
   rawSuccesses:number;
   attackType:string;
@@ -228,12 +254,11 @@ export function computeDamageWithWeather(opts:{
   hasReflect?:boolean;
   hasLightScreen?:boolean;
   ignoreChartImmunities?:boolean;
-  attackerAbilities?:string[];defenderAbilities?:string[];hostile?:boolean;allied?:boolean;
-}):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;abilityImmunity?:string}{
+  attackerAbilities?:string[];defenderAbilities?:string[];hostile?:boolean;allied?:boolean;defenderHpCurrent?:number;defenderHpMax?:number;
+}):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;abilityImmunity?:string;abilityDamageAdjustments?:Record<string,number>}{
   const atk=typeKey(opts.attackType);
   const attacker=opts.attackerAbilities??[],defender=opts.defenderAbilities??[];
   const bypass=opts.hostile===true&&attacker.some(a=>['mold-breaker','rompiforma','teravolt','turboblaze','piroturbina'].includes(a));
-  if(!bypass&&atk==='fire'&&defender.some(a=>['dry-skin','pellearsa'].includes(a)))fail(501,'DRY_SKIN_FIRE_DAMAGE_NOT_MIGRATED');
   const rawMod=opts.damaging?typeModifier(opts.attackType,opts.defenderTypes,{},true,opts.ignoreChartImmunities||bypass):0;
   // Vento misterioso removes extra super-effective damage against Flying targets
   const defTypes=opts.defenderTypes.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);
@@ -275,8 +300,10 @@ export function computeDamageWithWeather(opts:{
   if(opts.category==='physical'&&opts.hasReflect)screenMod=-1;
   if(opts.category==='special'&&opts.hasLightScreen)screenMod=-1;
   const typed=damageAfterType(afterDef,typeMod);
-  const damage=afterDef<=0?0:Math.max(0,typed+weatherMod+terrainMod+screenMod);
-  return {damage,typeMod,beforeDefense,weatherMod:weatherMod+terrainMod,screenMod};
+  const unadjusted=afterDef<=0?0:Math.max(0,typed+weatherMod+terrainMod+screenMod);
+  const adjusted=adjustAbilityDamage(unadjusted,{...opts,typeMod});
+  return {damage:adjusted.damage,typeMod,beforeDefense,weatherMod:weatherMod+terrainMod,screenMod,
+    ...(Object.keys(adjusted.changes).length?{abilityDamageAdjustments:adjusted.changes}:{})};
 }
 
 export function battlePainPenalty(hpCurrent:number,hpMax:number):number{
