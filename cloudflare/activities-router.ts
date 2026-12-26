@@ -5,7 +5,6 @@ import {masterCraftingRecipes,playerCraftingCatalogue} from './crafting-catalogu
 import {foragingCooperation,foragingInviteHistory,inviteForaging,updateForagingInvite} from './foraging-invites.ts';
 import {activityHistory} from './activity-history.ts';
 import {foragingReceipt,resolveForaging} from './foraging-resolve.ts';
-import {room} from './sync.ts';
 import {foragingSupport} from './foraging-preview.ts';
 import {authorizedForaging,decideForagingReview,listForagingReviews,requestForagingReview} from './foraging-reviews.ts';
 import {equippedModuleLevel,type Module} from './devices.ts';
@@ -13,7 +12,7 @@ import {masterForaging,provisionForagingMaterials,saveForaging} from './foraging
 import {activityDay,updateActivityDay} from './activity-day.ts';
 import {Hono} from 'hono';
 import {fail} from './auth.ts';
-import {ok,type ApiEnv} from './http.ts';
+import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {locationCover,roomAllowed,trainerInBattle} from './locations.ts';
 
 export const activitiesRouter=new Hono<ApiEnv>();
@@ -41,18 +40,12 @@ for(const cooperative of [false,true]){
   activitiesRouter.post('/activities/cf/'+(cooperative?'execute-invite':'resolve'),async c=>{
     const member=c.get('member');
     const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+    const notify=(helper?:string)=>notifyCampaign(c,'inventory')([
+      'master',...(member.trainerId?[member.trainerId]:[]),...(helper?[helper]:[])
+    ]);
     if(!cooperative&&body?.kind==='crafting')return ok(await resolveCrafting(
-      c.env.DB,member,c.get('session').account,body,()=>{
-        c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
-          method:'POST',body:JSON.stringify([member.campaignId,member.trainerId])
-        }).then(()=>{}));
-      }));
-    return ok(await resolveForaging(c.env.DB,member,c.get('session').account,body,helper=>{
-      const tags=[member.campaignId,member.trainerId,...(helper?[helper]:[])];
-      c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
-        method:'POST',body:JSON.stringify(tags)
-      }).then(()=>{}));
-    },cooperative));
+      c.env.DB,member,c.get('session').account,body,notify));
+    return ok(await resolveForaging(c.env.DB,member,c.get('session').account,body,notify,cooperative));
   });
 }
 activitiesRouter.get('/activities/cf/collaboration',async c=>ok(await foragingCooperation(

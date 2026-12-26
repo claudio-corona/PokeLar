@@ -3,10 +3,10 @@ import {entityRecord} from './entity-config.ts';
 import {changeVisibility} from './location-visibility.ts';
 import {changePersonalPortrait,personalPortrait} from './portrait-media.ts';
 import {broadcastStatus,masterBroadcast} from './silph-live.ts';
-import {room,sceneChanged} from './sync.ts';
+import {sceneChanged} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
 import {Hono} from 'hono';
-import {ok,type ApiEnv} from './http.ts';
+import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {broadcastProjection,locationCover,locationDirectory,masterScene,physicalPortrait,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
 
 export const locationsRouter=new Hono<ApiEnv>();
@@ -40,9 +40,7 @@ locationsRouter.all('/admin/location-live/requests/:id',async(c,next)=>{
   if(!/^[1-9]\d{0,14}$/.test(id))return next();
   const member=c.get('member');
   return ok(await resolveMove(c.env.DB,member,Number(id),c.req.raw,c.get('session').account.id,trainer=>{
-    c.executionCtx.waitUntil(room(c.env,member.campaignId).fetch('https://room/inventory',{
-      method:'POST',body:JSON.stringify(['master',trainer])
-    }).then(()=>{}));
+    notifyCampaign(c,'inventory')(['master',trainer]);
   },sceneChanged(c.env,c.executionCtx,member.campaignId)));
 });
 for(const route of ['/locations/me/image/:version','/locations/map-history','/locations/map-history/:id',

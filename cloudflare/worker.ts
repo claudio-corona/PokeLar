@@ -1,145 +1,21 @@
+import {campaignRouter} from './campaign-router.ts';
+import {rosterRouter} from './roster-router.ts';
+import {inventoryRouter} from './inventory-router.ts';
+import {devicesRouter} from './devices-router.ts';
+import {archiveRouter} from './archive-router.ts';
+import {comRouter} from './com-router.ts';
+import {resourcesRouter} from './resources-router.ts';
 import {activitiesRouter} from './activities-router.ts';
 import {battleRouter} from './battle-router.ts';
 import {cameraRouter} from './camera-router.ts';
 import {synergyRouter} from './synergy-router.ts';
-import {masterMapAsset} from './locations.ts';
-import {createApi,ok,headers,type Session} from './http.ts';
 import {locationsRouter} from './locations-router.ts';
-import {confirmRest} from './item-effects.ts';
-import {battery,pokemonCenter,collectiveMeal,advanceClock,cancelCampaignEffects} from './battery.ts';
-import {readTarget} from './target.ts';
 import {dexRouter} from './dex-router.ts';
-import {devices,devicePath,projection} from './devices.ts';
-import {gift,slots} from './team.ts';
-import {inventory,inventoryPath,bag,useItem} from './inventory.ts';
-import {rules} from './rules.ts';
-import {archive,upload} from './archive.ts';
-import {modules} from './dex.ts';
-import {roster} from './roster.ts';
 import {audioRouter} from './audio-router.ts';
 import {entitiesRouter} from './entities-router.ts';
-import {fail,hash,type Env,type Member} from './auth.ts';
-import {room,ticket} from './sync.ts';
-import {radio} from './com.ts';
 export {CampaignRoom} from './sync.ts';
-
-async function notes(db:D1Database,m:Member,req:Request){
-  if(!m.trainerId)fail(403,'TRAINER_REQUIRED');
-  const args=[m.campaignId,m.trainerId];
-  const empty=await hash('');
-  if(req.method==='GET'){
-    return ok(await db.prepare('SELECT id,body text,version FROM notes WHERE campaign=? AND trainer=?').bind(...args).first()
-      ?? {id:null,text:'',version:empty});
-  }
-  if(req.method!=='PUT')fail(405,'METHOD');
-  const {text,version}=await req.json<{text:string;version:string}>();
-  if(typeof text!=='string'||[...text].length>100000||typeof version!=='string')fail(400,'INVALID_NOTE');
-  // Compare-and-swap also guards the first save racing another tab.
-  const row=await db.prepare(`INSERT INTO notes(campaign,trainer,body,version)
-    SELECT ?,?,?,? WHERE ?=? OR EXISTS(SELECT 1 FROM notes WHERE campaign=? AND trainer=?)
-    ON CONFLICT(campaign,trainer) DO UPDATE SET body=excluded.body,version=excluded.version
-    WHERE notes.version=? RETURNING id,body text,version`).bind(...args,text,await hash(text),version,empty,...args,version).first();
-  if(!row)fail(409,'NOTE_CONFLICT','NOTE aggiornate in un’altra finestra. Riapri il documento prima di salvare.');
-  return ok(row);
-}
-
-async function existingRoutes(env:Env,req:Request,path:string,ctx:ExecutionContext,m:Member,session:Session){
-  const {account,token}=session;
-  const db=env.DB;
-  const get=req.method==='GET';
-  const campaign=m.campaignId;
-  const peer=/^\/trainers\/peers\/([1-9]\d*)\/slots$/.exec(path);
-  if(get&&peer)return ok(await slots(db,m.campaignId,peer[1]));
-  const transfer=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/gift$/.exec(path);
-  if(req.method==='POST'&&transfer){
-    const tags=await gift(db,m,account.id,Number(transfer[1]),req);
-    ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
-    return ok({});
-  }
-  if(path==='/progression/rules')return ok(await rules(db,m,account.id,req));
-  if(path==='/trainers/me/inventory/adjust')fail(403,'INVENTORY_ADJUST_FORBIDDEN');
-  if(get&&path==='/trainers/me/inventory'&&m.trainerId){
-    const {items,token}=await bag(db,m.campaignId,m.trainerId);
-    const row=await db.prepare('SELECT revision FROM roster WHERE campaign=? AND trainer=?').bind(m.campaignId,m.trainerId).first<{revision:number}>();
-    return ok({items,token,teamVersion:row?.revision});
-  }
-  const notifyInventory=(tags:string[])=>{
-    ctx.waitUntil(room(env,m.campaignId).fetch('https://room/inventory',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
-  };
-  const mapAsset=get&&/^\/media\/asset\/([1-9]\d{0,14})$/.exec(path);
-  if(mapAsset){const image=await masterMapAsset(db,env.MEDIA,m,Number(mapAsset[1]));if(image)return image;}
-  if(path==='/items/use')return ok(await useItem(db,m,account.id,req,notifyInventory));
-  if(path==='/admin/campaign/center')return ok(await pokemonCenter(db,m,req,notifyInventory));
-  if(path==='/admin/campaign/feed')return ok(await collectiveMeal(db,m,req,notifyInventory));
-  if(path==='/admin/campaign/time')return ok(await advanceClock(db,m,req,notifyInventory));
-  if(path==='/admin/campaign/effects/cancel')return ok(await cancelCampaignEffects(db,m,req,notifyInventory));
-  const rest=/^\/admin\/campaign\/rest\/([1-9]\d*)$/u.exec(path);
-  if(rest&&Number.isSafeInteger(Number(rest[1])))return ok(await confirmRest(db,m,req,Number(rest[1]),notifyInventory));
-  if((get&&path==='/trainers/me/device')||['/admin/campaign','/admin/campaign/battery-rate','/admin/campaign/battery-adjust'].includes(path))
-    return ok(await battery(db,m,account.id,path,req));
-  if(devicePath.test(path))return ok(await devices(db,m,account.id,path,req,notifyInventory));
-  if(get&&path.startsWith('/master/modules/')&&path!=='/master/modules/DEX'){
-    const moduleId=path.slice('/master/modules/'.length).toUpperCase();
-    const {moduleResponses}=await projection(db,m,moduleId);
-    return ok({moduleId,...moduleResponses[moduleId]??{tiers:{},lastUpdated:''}});
-  }
-  if(inventoryPath.test(path)){
-    const {data,tags}=await inventory(db,m,account.id,path,req);
-    notifyInventory(tags);
-    return ok(data);
-  }
-  if(get&&path==='/sync/ticket')return ok(await ticket(env,m,token));
-  if(/^\/admin\/inventory\/[1-9]\d*\/equip$/.test(path)||/^\/admin\/trainers\/\d+$/.test(path)||/^\/trainers\/me(?:\/(?:modules|sync|vitals|pokemon\/\d+\/(?:vitals|transfer)))?$/.test(path))
-    return ok(await roster(env,m,account.id,req,path,id=>notifyInventory(['master',id])));
-  if(path==='/archive/notes')return notes(db,m,req);
-  if(path==='/admin/upload')return ok(await upload(env,m,account.id,req),201);
-  if(['/archive/','/admin/archive','/media/archive/','/media/admin/archive/','/media/admin/attachment/'].some(prefix=>path.startsWith(prefix))){
-    const result=await archive(env,m,account.id,req,path,tags=>{
-      ctx.waitUntil(room(env,m.campaignId).fetch('https://room/archive',{method:'POST',body:JSON.stringify([...new Set(tags)])}).then(()=>{}));
-    });
-    return result instanceof Response?result:ok(result);
-  }
-  if(['/dice/logs','/trainers/me/pokedex'].includes(path))return ok(await modules(db,m,account.email,req,path));
-  if(get&&path==='/trainers/peers'){
-    const peers=await db.prepare('SELECT id,name,trnrCode,trainerType,rank,NULL imageUrl FROM trainers WHERE campaign=? ORDER BY trainerType,name,id').bind(campaign).all();
-    return ok({peers:peers.results});
-  }
-  if(/^\/(admin\/)?com\//.test(path)){
-    if(m.trainerId&&!await db.prepare('SELECT 1 FROM trainers WHERE campaign=? AND id=? AND powered=1').bind(campaign,m.trainerId).first())
-      fail(403,'DEVICE_OFF');
-    const result=await radio(db,m,req,path,account.id,tags=>{
-      ctx.waitUntil(room(env,m.campaignId).fetch('https://room/publish',{method:'POST',body:JSON.stringify(tags)}).then(()=>{}));
-    });
-    return ok(result,req.method==='POST'&&path.endsWith('/messages')?201:200);
-  }
-  if(get){
-    const resource=await db.prepare(`SELECT object_key,mime FROM resources
-      WHERE campaign=? AND account=? AND context=? AND route=?`).bind(campaign,account.id,m.revision,path).first<{object_key:string;mime:string}>();
-    if(resource){
-      const obj=await env.MEDIA.get(resource.object_key);
-      if(!obj)fail(503,'RESOURCE_MISSING');
-      if(path==='/master/bootstrap'){
-        const data=await obj.json<object>();
-        return ok({...data,...await projection(db,m),dexTarget:(await readTarget(db,m)).dexTarget});
-      }
-      if(path==='/admin/trainers'&&m.role==='master'){
-        const data=await obj.json<{trainers:{id:number;hp_current:number;will_current:number}[]}>();
-        const rows=await db.prepare(`SELECT trainer,json_extract(state,'$.trainer.hpCurrent') hp,
-          (SELECT count(*) FROM json_each(state,'$.pokemon') WHERE value->>'$.values.isReserve'=0) active,
-          (SELECT count(*) FROM json_each(state,'$.pokemon') WHERE value->>'$.values.isReserve'=1) reserve,
-          json_extract(state,'$.trainer.willCurrent') will FROM roster WHERE campaign=?`).bind(campaign).all<{trainer:number;hp:number;will:number;active:number;reserve:number}>();
-        const index=new Map(rows.results.map(r=>[r.trainer,r]));
-        for(const t of data.trainers){
-          const current=index.get(t.id);
-          if(current){t.hp_current=current.hp;t.will_current=current.will;Object.assign(t,{team_count:current.active,reserve_count:current.reserve});}
-        }
-        return ok(data);
-      }
-      return new Response(obj.body,{headers:{...headers,'content-type':resource.mime,'content-length':String(obj.size)}});
-    }
-  }
-  fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.');
-}
+import {createApi,headers} from './http.ts';
+import {fail,type Env} from './auth.ts';
 
 const api=createApi();
 api.route('/',locationsRouter);
@@ -150,7 +26,14 @@ api.route('/',dexRouter);
 api.route('/',cameraRouter);
 api.route('/',synergyRouter);
 api.route('/',battleRouter);
-api.all('*',c=>existingRoutes(c.env,c.req.raw,c.req.path,c.executionCtx,c.get('member'),c.get('session')));
+api.route('/',campaignRouter);
+api.route('/',rosterRouter);
+api.route('/',inventoryRouter);
+api.route('/',devicesRouter);
+api.route('/',archiveRouter);
+api.route('/',comRouter);
+api.route('/',resourcesRouter);
+api.all('*',()=>fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.'));
 
 export default {
   async fetch(req:Request,env:Env,ctx:ExecutionContext) {

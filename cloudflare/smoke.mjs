@@ -60,6 +60,17 @@ function call(id,path,method='GET',body,revision='1:1:1'){
 }
 assert.equal((await call('4','auth/me')).status,401);
 assert.equal((await call('2','archive/notes','GET',undefined,'1:1:2')).status,409);
+// Mounted Hono routers share the same session and campaign checks. A failed
+// write must never fall back to a read-only resource or publish a change.
+assert.equal((await call('1','admin/archive')).status,200);
+assert.equal((await call('2','admin/archive')).status,403);
+assert.equal((await call('2','admin/inventory/1/equip','POST',{})).status,403);
+assert.equal((await call('2','admin/trainers/2')).status,403);
+assert.equal((await call('2','trainers/me/inventory/adjust','POST',{})).status,403);
+assert.equal((await call('2','trainers/me/pokemon/0/gift','POST',{})).status,501);
+assert.equal((await call('2','trainers/me/inventory','GET',undefined,'1:1:0')).status,409);
+assert.equal((await call('2','archive/notes','POST',{})).status,405);
+assert.equal((await call('2','sync/ticket','POST',{})).status,501);
 const note=await (await call('2','archive/notes')).json();
 assert.equal((await call('2','archive/notes','PUT',{version:note.version,text:'a'})).status,200);
 assert.equal((await call('2','archive/notes','PUT',{version:note.version,text:'b'})).status,409);

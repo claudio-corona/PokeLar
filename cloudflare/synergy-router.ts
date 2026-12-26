@@ -1,5 +1,5 @@
 import {Hono} from 'hono';
-import {ok,type ApiEnv} from './http.ts';
+import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {
   createSynergyRequest,
   deleteSynergyResponse,
@@ -12,17 +12,8 @@ import {
   updateSynergySettings
 } from './synergies.ts';
 import {fail} from './auth.ts';
-import {room} from './sync.ts';
 
 export const synergyRouter=new Hono<ApiEnv>();
-
-const notifyArchive=(c:{env:ApiEnv['Bindings'];executionCtx:ExecutionContext;get:(k:'member')=>ApiEnv['Variables']['member']})=>
-  (tags:string[])=>{
-    const campaign=c.get('member').campaignId;
-    c.executionCtx.waitUntil(room(c.env,campaign).fetch('https://room/archive',{
-      method:'POST',body:JSON.stringify([...new Set(tags)])
-    }).then(()=>{}));
-  };
 
 synergyRouter.get('/synergies',async c=>ok(await getSynergyDashboard(c.env.DB,c.get('member'),false,c.req.raw)));
 synergyRouter.get('/synergies/dex-scans',async c=>ok(await getSynergyDexScans(c.env.DB,c.get('member'))));
@@ -30,7 +21,7 @@ synergyRouter.post('/synergies/request',async c=>ok(await createSynergyRequest(c
 synergyRouter.post('/synergies/operations/:id/:action',async(c,next)=>{
   const id=c.req.param('id'),action=c.req.param('action');
   if(!/^[1-9]\d{0,14}$/.test(id)||!/^[a-z]+$/.test(action))return next();
-  return ok(await mutateSynergyOperation(c.env.DB,c.get('member'),c.get('session').account.id,false,Number(id),action,c.req.raw,notifyArchive(c)));
+  return ok(await mutateSynergyOperation(c.env.DB,c.get('member'),c.get('session').account.id,false,Number(id),action,c.req.raw,notifyCampaign(c,'archive')));
 });
 
 synergyRouter.get('/admin/synergies/settings',async c=>{
@@ -63,5 +54,5 @@ synergyRouter.delete('/admin/synergies/:id/responses/:responseId',async(c,next)=
 synergyRouter.post('/admin/synergies/operations/:id/:action',async(c,next)=>{
   const id=c.req.param('id'),action=c.req.param('action');
   if(!/^[1-9]\d{0,14}$/.test(id)||!/^[a-z]+$/.test(action))return next();
-  return ok(await mutateSynergyOperation(c.env.DB,c.get('member'),c.get('session').account.id,true,Number(id),action,c.req.raw,notifyArchive(c)));
+  return ok(await mutateSynergyOperation(c.env.DB,c.get('member'),c.get('session').account.id,true,Number(id),action,c.req.raw,notifyCampaign(c,'archive')));
 });

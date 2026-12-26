@@ -1,6 +1,6 @@
-import {Hono} from 'hono';
+import {Hono,type Context} from 'hono';
 import {fail,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
-import {connect} from './sync.ts';
+import {connect,room,ticket} from './sync.ts';
 
 export const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
 export const ok=(data:unknown,status=200)=>Response.json({ok:true,...data as object},{status,headers});
@@ -11,6 +11,17 @@ export type Session={
   token:string;
 };
 export type ApiEnv={Bindings:Env;Variables:{session:Session;member:Member}};
+
+// Only authenticated handlers supply the audience. Campaign and room are always
+// derived from the membership checked by the middleware.
+export function notifyCampaign(c:Context<ApiEnv>,channel:'inventory'|'archive'|'publish'){
+  return (tags:readonly string[])=>{
+    const roomId=c.get('member').campaignId;
+    c.executionCtx.waitUntil(room(c.env,roomId).fetch('https://room/'+channel,{
+      method:'POST',body:JSON.stringify([...new Set(tags)])
+    }).then(()=>{}));
+  };
+}
 
 export function createApi(){
   const api=new Hono<ApiEnv>({getPath:req=>new URL(req.url).pathname.slice('/api'.length)||'/'});
@@ -50,6 +61,8 @@ export function createApi(){
     c.set('member',member);
     await next();
   });
+  api.get('/sync/ticket',async(c,next)=>c.req.raw.method==='GET'
+    ?ok(await ticket(c.env,c.get('member'),c.get('session').token)):next());
   return api;
 }
 

@@ -8,7 +8,7 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 ## Hono e allineamento con main
 
-- Hono gestisce il routing delle API. Il middleware condiviso risolve sessione e campagna, verifica la revisione del contesto e blocca le scritture sulle campagne archiviate. Luoghi, Audio, Archivio Entità, DEX, Attività, CAMERA, Sinergie e Combattimenti hanno router separati. Gli altri gruppi di API usano ancora la funzione di dispatch esistente dietro lo stesso middleware.
+- Hono gestisce tutto il routing del Worker. I 15 router usano il middleware condiviso per sessione, campagna, revisione del contesto e blocco delle scritture sulle campagne archiviate. Le API ancora da migrare restano esplicite con risposta 501. La copertura delle rotte è distinta dalla parità funzionale con PHP.
 - Da `main` sono stati allineati la navigazione del Pokédex personale, i cataloghi negli slot posteriori, le etichette delle schede, il vincolo di trasferimento di ACCESS e le modifiche a terminali ed entità Porygon. Le logiche PHP restano il riferimento; lo stato delle parti migrate e delle eccezioni ancora aperte è descritto nelle sezioni successive.
 - Le cartelle virtuali di Regia Audio (`413fffd`) usano la configurazione revisionata in D1. Il Worker verifica la gerarchia e i riferimenti delle tracce, che conservano gli stessi ID e file R2. I commit relativi al dump MariaDB non sono stati importati.
 
@@ -416,3 +416,10 @@ Le reazioni numerate ordinarie hanno precedenza decrescente. Le tardive aspettan
 Con Tiri Automatici e almeno due squadre ancora in campo, l’esaurimento delle azioni senza richieste sospese può avviare un solo nuovo round per comando. Il percorso condiviso con Fine round manuale aggiorna condizioni, meteo, campo, effetti già supportati e contatori nella stessa transazione con ricevuta. I danni periodici restano nel registro del round appena concluso. Il solo Passaggio Automatico segnala il completamento e lascia la chiusura al Master.
 
 Verificati TypeScript e Worker con SQLite locale, incluse risposte incompatibili, esito di parità, danni reciproci, risposte tardive, annullamento, ripetizione del comando e arresto con una sola squadra. Nessun nuovo SQL. Restano aperti gli effetti speciali al contatto, le varianti di priorità da abilità, le reazioni su alleato, le decisioni complesse di fine round, il completamento della risoluzione automatica delle mosse e il collaudo su Cloudflare.
+
+
+**Hono · Completamento del routing e notifiche** · Rimossa la funzione centrale `existingRoutes`. I router aggiunti coprono campagna e regole, allenatori e squadra, inventario, dispositivi, COM, ARCHIVE e risorse private. Pokédex personale e registro dadi passano dal router DEX. Il ticket di sincronizzazione viene rilasciato dopo la verifica della campagna. Le letture R2 degli snapshot rimangono in ultima posizione, vincolate ad account, campagna, revisione e percorso. I servizi esistenti continuano a verificare ruolo e autorizzazioni specifiche. Le notifiche di inventario, archivio e COM usano lo stesso invio al Durable Object. Attività ora indirizza il Master con il tag di ruolo anche quando l’ID della campagna è diverso da master.
+
+Controllati TypeScript, bundle del Worker e smoke test Worker con SQLite. Verifiche mirate su rotte amministrative, ruoli, metodi, revisione obsoleta, trasferimenti e letture private. Nessuna nuova migrazione o modifica grafica. Verificato `main` fino a `413fffd`, già coperto per le modifiche applicative indicate sopra.
+
+**Coordinamento** · [Incarico predisposto per AI Studio](AI_STUDIO_HELD.md) per due soli file nuovi relativi ai calcoli passivi degli strumenti tenuti. In attesa della patch. L’integrazione con D1, motore e registro resta a Codex.

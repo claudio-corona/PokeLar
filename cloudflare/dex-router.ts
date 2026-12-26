@@ -1,7 +1,7 @@
 import {Hono} from 'hono';
 import {ok,type ApiEnv} from './http.ts';
 import {fail} from './auth.ts';
-import {dexView} from './dex.ts';
+import {dexView,modules} from './dex.ts';
 import {readTarget,saveTarget} from './target.ts';
 
 export const dexRouter=new Hono<ApiEnv>();
@@ -16,3 +16,7 @@ dexRouter.all('/admin/dex-target',async c=>{
   await saveTarget(db,member.campaignId,c.req.raw);
   return ok({});
 });
+
+for(const path of ['/dice/logs','/trainers/me/pokedex']){
+  dexRouter.all(path,async c=>ok(await modules(c.env.DB,c.get('member'),c.get('session').account.email,c.req.raw,path)));
+}
