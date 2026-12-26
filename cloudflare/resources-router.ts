@@ -28,19 +28,6 @@ resourcesRouter.get('*',async(c,next)=>{
       const data=await obj.json<object>();
       return ok({...data,...await projection(db,m),dexTarget:(await readTarget(db,m)).dexTarget});
     }
-    if(path==='/admin/trainers'&&m.role==='master'){
-      const data=await obj.json<{trainers:{id:number;hp_current:number;will_current:number}[]}>();
-      const rows=await db.prepare(`SELECT trainer,json_extract(state,'$.trainer.hpCurrent') hp,
-        (SELECT count(*) FROM json_each(state,'$.pokemon') WHERE value->>'$.values.isReserve'=0) active,
-        (SELECT count(*) FROM json_each(state,'$.pokemon') WHERE value->>'$.values.isReserve'=1) reserve,
-        json_extract(state,'$.trainer.willCurrent') will FROM roster WHERE campaign=?`).bind(campaign).all<{trainer:number;hp:number;will:number;active:number;reserve:number}>();
-      const index=new Map(rows.results.map(r=>[r.trainer,r]));
-      for(const t of data.trainers){
-        const current=index.get(t.id);
-        if(current){t.hp_current=current.hp;t.will_current=current.will;Object.assign(t,{team_count:current.active,reserve_count:current.reserve});}
-      }
-      return ok(data);
-    }
     return new Response(obj.body,{headers:{...headers,'content-type':resource.mime,'content-length':String(obj.size)}});
   }
   return next();

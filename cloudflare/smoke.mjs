@@ -132,12 +132,46 @@ assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available
     [{id:31,rank:2,name:'Prima'},{id:12,rank:1,name:'Seconda'}]);
   sql.exec('ROLLBACK TO movepool; RELEASE movepool');
 }
+{
+  sql.exec(`SAVEPOINT trainer_cards;
+    INSERT INTO imports(name) VALUES ('trainerSheets');
+    INSERT INTO trainer_sheets VALUES
+      ('master',2,'{"id":2,"name":"PG2","is_archived":0}',
+       '{"trainerId":2,"trainerStatus":{"masterNotes":"restricted"},"linkedUsers":[{"id":2}]}',
+       '{"trainerId":2,"trainerStatus":{}}'),
+      ('master',9,'{"id":9,"name":"Archivio","is_archived":1}',
+       '{"trainerId":9,"trainerStatus":{"isArchived":true}}',NULL);
+    INSERT INTO species(id,dex,name) VALUES(44,'#044','Sample'),(45,'#045','Demo');
+    INSERT INTO pokedex VALUES ('master',2,45,1,1,'original');
+    INSERT INTO team_settings VALUES ('master',2,1,NULL)`);
+  assert.equal((await call('2','admin/trainers')).status,403);
+  const own=(await (await call('2','trainers/me')).json()).trainer;
+  assert.equal(own.trainerStatus.masterNotes,undefined);
+  assert.equal(own.linkedUsers,undefined);
+  assert.equal(own.trainerStatus.hpCurrent,6);
+  assert.equal((await (await call('1','admin/trainers/2')).json()).trainer.trainerStatus.masterNotes,'restricted');
+  assert.equal((await (await call('1','admin/trainers/9')).json()).trainer.trainerStatus.isArchived,true);
+  const setDex=(actor,entries)=>call(actor,'admin/trainers/2/pokedex','PUT',{entries});
+  const update={speciesId:44,seen:true,caught:true,notes:' Test '};
+  assert.equal((await setDex('2',[update])).status,403);
+  assert.equal((await setDex('1',[update,update])).status,400);
+  assert.equal((await setDex('1',[update,{...update,speciesId:50}])).status,409);
+  assert.equal(sql.prepare("SELECT count(*) n FROM pokedex").get().n,1);
+  const result=(await (await setDex('1',[update])).json()).trainer;
+  assert.deepEqual(result.pokedexUpdates.map(p=>p.notes),['Test','original']);
+  assert.equal(result.teamVersion,own.teamVersion+1);
+  const summary=(await (await call('1','admin/trainers')).json()).trainers;
+  assert.equal(summary[0].dex_caught_count,2);
+  assert.equal(summary[0].hp_current,6);
+  assert.equal(summary[1].id,9);
+  sql.exec('ROLLBACK TO trainer_cards; RELEASE trainer_cards');
+}
 // The administrative view is independent of trainer snapshots and follows live gifts.
 {
   assert.equal((await call('2','admin/pokemon')).status,403);
   assert.equal((await call('2','admin/pokemon/7')).status,403);
   assert.equal((await call('1','admin/pokemon')).status,503);
-  sql.exec(`INSERT INTO imports(name) VALUES ('adminPokemon');
+  sql.exec(`SAVEPOINT admin_roster; INSERT INTO imports(name) VALUES ('adminPokemon');
     INSERT INTO admin_pokemon VALUES ('master',7,'{"dbId":7,"trainerId":2,"trainerName":"PG2","masterNotes":"private","willCurrent":0}'),
       ('master',55,'{"dbId":55,"trainerId":null,"trainerName":null,"slotNumber":1,"isReserve":false}');
     INSERT INTO campaigns VALUES ('foreign','Altro','active','1');
@@ -199,8 +233,38 @@ assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available
   assert.equal(scene().pokemon.some(p=>p.id===7),false);
   assert.equal((await order('1',[first])).status,200);
   assert.equal(scene().pokemon.find(p=>p.id===7).trainer_id,3);
+  sql.exec(`INSERT INTO imports(name) VALUES ('trainingLocks');
+    INSERT INTO pokemon_training_locks VALUES ('master',7);
+    INSERT INTO dex_targets VALUES ('master','{"pokemonId":7}');
+    INSERT INTO dex_members VALUES ('master',7,'{}');
+    INSERT INTO locked_wounds VALUES ('master',1,7,1,100);
+    UPDATE scene_master_state SET data=json_set(data,'$.positions[0].id',4,'$.visibility',json('[{"position_id":4},{"position_id":5}]'))`);
+  const removeCard=(actor,pid)=>call(actor,'admin/pokemon/'+pid,'DELETE');
+  assert.equal((await removeCard('2',7)).status,403);
+  assert.equal((await removeCard('1',88)).status,404);
+  assert.equal((await removeCard('1',7)).status,409);
+  sql.exec(`DELETE FROM pokemon_training_locks;
+    INSERT INTO battle_encounters (campaign,name,status,state_json)
+      VALUES ('master','History','ended','{"participants":{"pokemon:7":{"kind":"pokemon","sourceId":7}}}');
+    UPDATE bags SET items=json_set(items,'$[0].equippedTo',json('[{"pokemonId":7,"name":"Demo"}]'),'$[0].availableQuantity',0)
+      WHERE campaign='master' AND trainer=3`);
+  assert.equal((await removeCard('1',7)).status,200);
+  assert.equal(sql.prepare("SELECT count(*) n FROM battle_encounters WHERE name='History'").get().n,1);
+  const released=JSON.parse(sql.prepare("SELECT items FROM bags WHERE trainer=3").get().items)[0];
+  assert.deepEqual([released.quantity,released.availableQuantity,released.equippedTo.length],[1,1,0]);
+  assert.equal((await removeCard('1',7)).status,404);
+  for(const table of ['dex_targets','dex_members','locked_wounds','holders','profiles']){
+    assert.equal(sql.prepare('SELECT count(*) n FROM '+table+(table==='dex_targets'?'':' WHERE pokemon=7')).get().n,0);
+  }
+  assert.equal(sql.prepare("SELECT json_array_length(effects) n FROM campaign_clock").get().n,0);
+  assert.equal(sql.prepare("SELECT json_array_length(state,'$.pokemon') n FROM roster WHERE trainer=3").get().n,0);
+  assert.deepEqual(scene().visibility,[{position_id:5}]);
+  assert.equal(scene().positions.length,0);
+  assert.equal((await removeCard('1',55)).status,200);
   sql.exec('ROLLBACK TO master_transfer; RELEASE master_transfer');
-  sql.exec("DELETE FROM admin_pokemon; DELETE FROM imports WHERE name='adminPokemon'; DELETE FROM campaigns WHERE id='foreign'");
+  sql.exec("INSERT INTO imports(name) VALUES ('wildProfiles'),('trainingLocks')");
+  assert.equal((await removeCard('1',55)).status,200);
+  sql.exec('ROLLBACK TO admin_roster; RELEASE admin_roster');
 }
 sql.prepare("INSERT INTO module_defs VALUES ('master','ROCKET',?)").run(JSON.stringify({
   moduleId:'ROCKET',displayName:'NERO',isSecret:true,isEnabled:true,sortOrder:1,config:{}

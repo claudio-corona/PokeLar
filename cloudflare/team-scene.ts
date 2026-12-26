@@ -11,7 +11,7 @@ export const teamUnlockedSQL=`NOT EXISTS(
       (p.value->>'$.kind'='trainer' AND p.value->>'$.sourceId' IN (?,?)) OR
       (p.value->>'$.kind'='pokemon' AND p.value->>'$.sourceId'=?))
   )`;
-export function teamLockArgs(c:string,from:number|null,to:number,pid:number|null){
+export function teamLockArgs(c:string,from:number|null,to:number|null,pid:number|null){
   return [c,from,to,pid,c,from,to,pid,from,to,pid];
 }
 

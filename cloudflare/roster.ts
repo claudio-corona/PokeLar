@@ -1,3 +1,4 @@
+import {saveTrainerDex} from './trainer-sheets.ts';
 import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 import {personalPortraitUrl} from './portrait-media.ts';
 import {projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
@@ -199,13 +200,12 @@ export function projectRoster(trainerStatus:Fields|null,pokemonCards:Fields[],cl
   }
 }
 
-async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:string,teamVersion:number){
-  const key=await env.DB.prepare('SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route=?')
-    .bind(m.campaignId,account,m.revision,path).first<{object_key:string}>();
-  if(!key)fail(404,'TRAINER_NOT_AVAILABLE');
-  const obj=await env.MEDIA.get(key.object_key);
-  if(!obj)fail(503,'RESOURCE_MISSING');
-  const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
+async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:number){
+  const column=m.role==='master'?'master_sheet':'player_sheet';
+  const base=await env.DB.prepare(`SELECT ${column} FROM trainer_sheets WHERE campaign=? AND trainer=?
+    AND EXISTS(SELECT 1 FROM imports WHERE name='trainerSheets')`).bind(m.campaignId,id).first<string>(column);
+  if(!base)fail(503,'TRAINER_IMPORT_REQUIRED');
+  const trainer=JSON.parse(base) as {trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}};
   const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance,portrait]=await Promise.all([
     bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
     env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
@@ -238,11 +238,13 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
 
 export async function roster(env:Env,m:Member,account:string,req:Request,path:string,notify:(id:string,scene:boolean)=>void){
   const admin=/^\/admin\/trainers\/(\d+)$/.exec(path);
+  const dexAdmin=/^\/admin\/trainers\/([1-9]\d*)\/pokedex$/.exec(path);
   const equipAdmin=/^\/admin\/inventory\/([1-9]\d*)\/equip$/.exec(path);
   const orderAdmin=/^\/admin\/trainers\/([1-9]\d*)\/pokemon\/reorder$/.exec(path);
-  if((admin||equipAdmin||orderAdmin)&&m.role!=='master')fail(403,'MASTER_REQUIRED');
+  if((admin||equipAdmin||orderAdmin||dexAdmin)&&m.role!=='master')fail(403,'MASTER_REQUIRED');
   if(orderAdmin&&req.method!=='PATCH')fail(405,'METHOD');
-  let id=admin?.[1]??orderAdmin?.[1]??m.trainerId;
+  if(dexAdmin&&req.method!=='PUT')fail(405,'METHOD');
+  let id=admin?.[1]??dexAdmin?.[1]??orderAdmin?.[1]??m.trainerId;
   let pid:number|undefined;
   if(equipAdmin){
     if(req.method!=='POST')fail(405,'METHOD');
@@ -258,11 +260,25 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   }
   const row=await env.DB.prepare('SELECT revision,state FROM roster WHERE campaign=? AND trainer=?')
     .bind(m.campaignId,id).first<{revision:number;state:string}>();
+  if(!row&&admin&&req.method==='GET'){
+    const archived=await env.DB.prepare(`SELECT master_sheet FROM trainer_sheets WHERE campaign=? AND trainer=?
+      AND player_sheet IS NULL AND EXISTS(SELECT 1 FROM imports WHERE name='trainerSheets')`)
+      .bind(m.campaignId,id).first<string>('master_sheet');
+    if(archived)return {trainer:JSON.parse(archived)};
+  }
   if(!row)fail(404,'TRAINER_NOT_AVAILABLE');
   const state:State=JSON.parse(row.state);
   if(req.method==='GET'){
     if(path==='/trainers/me/modules')return {modules:state.modules};
-    if(admin||path==='/trainers/me')return sheet(env,m,account,path,state,id,row.revision);
+    if(admin||path==='/trainers/me')return sheet(env,m,state,id,row.revision);
+  }
+  if(dexAdmin){
+    const result=await sheet(env,m,state,id,row.revision);
+    if(await saveTrainerDex(env.DB,m,account,id,row.revision,req)){
+      notify(id,false);
+      Object.assign(result.trainer,{teamVersion:row.revision+1,pokedexUpdates:await entries(env.DB,m.campaignId,id)});
+    }
+    return result;
   }
   if(admin)fail(501,'NOT_MIGRATED');
   const match=/^\/trainers\/me\/pokemon\/([1-9]\d*)\/(vitals|transfer)$/.exec(path);
@@ -281,7 +297,7 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
       const profile=await env.DB.prepare('SELECT porygon FROM profiles WHERE campaign=? AND pokemon=?')
         .bind(m.campaignId,entry.values.dbId).first<{porygon:number}>();
       entry.porygon=!!profile?.porygon;
-      result=await sheet(env,m,account,'/trainers/me',state,id,row.revision+1);
+      result=await sheet(env,m,state,id,row.revision+1);
     }else{
       const data:Fields=equipAdmin?{heldInventoryId:Number(equipAdmin[1])}:await req.json<Fields>();
       if(data&&typeof data==='object'&&'heldInventoryId' in data){
@@ -341,6 +357,6 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   ]);
   if(!saved.meta.changes)fail(409,'ROSTER_STALE','Scheda modificata. Riaprila prima di salvare.');
   if(layout||transfer||orderAdmin)notify(id,!!scene);
-  if(equipAdmin)return sheet(env,m,account,'/admin/trainers/'+id,state,id,row.revision+1);
+  if(equipAdmin)return sheet(env,m,state,id,row.revision+1);
   return result;
 }

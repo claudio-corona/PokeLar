@@ -26,7 +26,7 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 ## Console Master · Schede Pokémon e riordino
 
 - Il Master può consultare l'elenco e il dettaglio dei Pokémon della campagna, inclusi i selvatici. Le schede private sono separate dai profili che usano i giocatori. Per i Pokémon di squadra e in riserva il Worker rilegge proprietario, slot e valori correnti da D1 e applica gli stessi modificatori delle schede allenatore.
-- Il riordino verifica proprietà, slot duplicati, limite dei sei attivi e revisione della squadra. Una ripetizione senza modifiche evita nuove scritture e notifiche. Restano da migrare la creazione, la modifica generale, la duplicazione e l’eliminazione delle schede.
+- Il riordino verifica proprietà, slot duplicati, limite dei sei attivi e revisione della squadra. Una ripetizione senza modifiche evita nuove scritture e notifiche. Restano da migrare la creazione, la modifica generale e la duplicazione delle schede.
 - Lo staging richiede `0067_admin_pokemon.sql` e il nuovo gruppo incrementale `adminPokemon`. Gli estratti precedenti lasciano il gruppo in attesa. Il Worker segnala l'importazione mancante invece di restituire un elenco parziale. Nessun nuovo file R2.
 - Verifica locale con il dump MariaDB dello staging e SQLite. Per tutte le 36 schede (28 con allenatore, 8 selvatiche) i campi esportati coincidono con elenco e dettaglio del Worker prima di ulteriori modifiche. I controlli mirati coprono anche un trasferimento successivo, l'isolamento tra campagne, i permessi e la ripetizione del riordino.
 
@@ -37,6 +37,14 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 - Il passaggio in riserva ritira il token e annulla i comandi pendenti. In caso di cambio di proprietario, chi seguiva il precedente allenatore rimane sul posto in modalità Resta. Nessuno spostamento automatico verso il nuovo allenatore.
 - Migrazioni `0068_species_moves.sql` e `0069_wild_profiles.sql`, con gruppi incrementali `speciesMoves` e `wildProfiles`. L’importazione aggiunge anche i valori di partenza dei selvatici senza sovrascrivere i progressi esistenti. I dati privati della scheda amministrativa restano separati dal profilo giocatore.
 - Verifiche locali su MariaDB e SQLite con 8 assegnazioni di selvatici annullate dopo il controllo, 12 movepool e confronto delle 36 schede. Smoke mirati su accesso Master, conflitti, trasferimenti ripetuti e stato dei token.
+
+### Allenatori, Pokédex ed eliminazione Pokémon
+
+- La lista degli allenatori e le schede attive usano D1. Giocatore e Master hanno proiezioni separate. I dati dinamici di squadra, vitali, Borsa, saldo e Pokédex vengono riletti al momento della richiesta. Il Master può consultare anche le schede archiviate importate, in sola lettura. I nuovi estratti non producono più copie R2 delle schede per ogni account.
+- Il Master aggiorna le voci del Pokédex per allenatore. La scrittura controlla tutte le specie, lo stato della campagna, gli incontri e la revisione della squadra. Mantiene le voci omesse. Restano da migrare le altre operazioni generali sugli allenatori.
+- Il Master può eliminare un selvatico o un Pokémon di un allenatore attivo. L’operazione libera l’equipaggiamento e rimuove il Pokémon da squadra, mappa, visibilità individuale, bersaglio DEX, profili ed effetti. Conserva gli oggetti, il Pokédex personale, le ricevute e le battaglie concluse. Incontri, trasformazioni, raccolte da risolvere e allenamenti aperti possono impedire l’eliminazione. I blocchi relativi agli allenamenti importati sono statici fino alla migrazione delle sessioni di allenamento.
+- Servono `0070_pokemon_cleanup.sql` e `0071_trainer_sheets.sql` con i gruppi `trainingLocks` e `trainerSheets`. La pulizia è inclusa nella stessa transazione D1. Nessuna eliminazione è stata eseguita sullo staging durante lo sviluppo.
+- Controlli locali sul dump MariaDB dello staging. Le 37 proiezioni di origine hanno gli stessi campi di base in D1. Verificate 16 letture Master e 5 giocatore, due eliminazioni con rollback e vincoli referenziali, aggiornamento Pokédex e conservazione di Borsa e storico.
 
 ## Punto raggiunto in Luoghi e Moduli
 

@@ -129,20 +129,10 @@ foreach($db->query("SELECT * FROM app_users WHERE status='active' AND google_sub
             'combatRules'=>(pokelar_combat_settings($db,$scope)['combatRules']??[])+POKELAR_COMBAT_DEFAULTS,
             'technicalMoves'=>$master?(pokelar_combat_settings($db,$scope)['technicalMoves']??[]):[],
             'ranks'=>POKELAR_RANKS,'trainerAgeBonuses'=>POKELAR_TRAINER_AGE_BONUSES,'trainerAttributeLimits'=>pokelar_trainer_editor_limits()]);
-        if($master){
-            [, $index]=pokelar_admin_roster_service($db,$ctx,'GET','/admin/trainers',[],$scope);
-            grantFile($ctx,'/admin/trainers',$index);
-        }
         $targets=$master?array_column(pokelar_cam_http_peers($db,$ctx),'id'):[$tid];
         foreach($targets as $target){
             $sheet=pokelar_fetch_trainer_bundle($db,$target,$master,true,$scope);
             if(!$sheet)throw new RuntimeException('Scheda non disponibile');
-            if($master){
-                $linked=$db->prepare("SELECT u.id,u.email,u.display_name,m.campaign_role AS role,m.status,u.last_login_at FROM campaign_memberships m JOIN app_users u ON u.id=m.user_id WHERE m.trainer_id=? AND m.campaign_id=? ORDER BY u.email");
-                $linked->execute([$target,$scope]);
-                $sheet['linkedUsers']=$linked->fetchAll();
-            }
-            grantFile($ctx,$master?"/admin/trainers/$target":'/trainers/me',['ok'=>true,'trainer'=>$sheet]);
             if(isset($rosters[$target]))continue;
             $rosters[$target]=true;
             $modules=pokelar_cam_module_service($db,array_replace($ctx,['trainerId'=>$target]),[],'GET','/trainers/me/modules',[])['modules'];
@@ -210,6 +200,7 @@ if(!$audioOnly){
     require __DIR__.'/battle-condition-state.php';
     require __DIR__.'/team.php';
     require __DIR__.'/admin-pokemon.php';
+    require __DIR__.'/trainer-sheets.php';
     require __DIR__.'/devices.php';
     require __DIR__.'/dex.php';
     require __DIR__.'/battery.php';

@@ -32,3 +32,12 @@ foreach($db->query("SELECT p.* FROM trainer_pokemon p JOIN campaign_config c ON 
         json_encode($member,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),pokelar_evolution_battle_block($db,$wild)]);
 }
 if(!touch($dir.'/wild-profiles'))throw new RuntimeException('Esportazione selvatici incompleta.');
+
+if(pokelar_table_exists($db,'as_training_entries')&&pokelar_table_exists($db,'as_operations')){
+    foreach($db->query("SELECT DISTINCT e.campaign_id,e.pokemon_id FROM as_training_entries e
+        JOIN as_operations o ON o.campaign_id=e.campaign_id AND o.id=e.operation_id
+        JOIN campaign_config c ON c.id=o.campaign_id
+        WHERE c.status IN ('active','archived') AND o.status='started'") as $entry)
+        row('pokemon_training_locks',[$entry['campaign_id'],(int)$entry['pokemon_id']]);
+}
+if(!touch($dir.'/training-locks'))throw new RuntimeException('Controllo allenamenti incompleto.');

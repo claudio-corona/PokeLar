@@ -12,7 +12,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
 // Older snapshots must leave newly added incremental groups pending.
-for(const [group,marker] of Object.entries({wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
+for(const [group,marker] of Object.entries({trainerSheets:'trainer-sheets',trainingLocks:'training-locks',wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
   if(existsSync(join(dir,marker)))continue;
   if(rows.some(([table])=>groups[group].includes(table)))throw Error('Pacchetto '+group+' incompleto');
   pending=pending.filter(name=>name!==group);
@@ -35,6 +35,9 @@ for(const [table,params] of rows){
   if(table==='notes'&&hash(params[3])!==params[4])throw Error('Versione NOTE incoerente');
   commands.push({sql,params});
 }
+if(!audioOnly&&pending.includes('trainerSheets')&&db.prepare(`SELECT 1 FROM trainers t
+    LEFT JOIN trainer_sheets s ON s.campaign=t.campaign AND s.trainer=t.id WHERE s.player_sheet IS NULL LIMIT 1`).get())
+  throw Error('Schede allenatore incomplete');
 if(!audioOnly&&pending.includes('adminPokemon')&&db.prepare(`SELECT 1 FROM holders h
     LEFT JOIN admin_pokemon a ON a.campaign=h.campaign AND a.pokemon=h.pokemon
     WHERE a.card IS NULL OR a.card->>'$.trainerId' IS NOT h.trainer LIMIT 1`).get())

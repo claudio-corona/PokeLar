@@ -3,6 +3,8 @@ export const groups={
   speciesMoves:['species_moves'],
   adminPokemon:['admin_pokemon'],
   wildProfiles:['wild_profiles'],
+  trainerSheets:['trainer_sheets'],
+  trainingLocks:['pokemon_training_locks'],
   battleConditionState:['battle_condition_state'],
   battleCatalogue:['battle_move_catalog','battle_ability_catalog'],
   stock:['teaching_items','teaching_moves','rules','bags'],
