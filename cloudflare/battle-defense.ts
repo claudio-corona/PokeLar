@@ -13,6 +13,21 @@ export const battleDefenseGuardSQL=battleDefenseSnapshotSQL.replace('pokemon=?',
 
 export async function readBattleDefense(db:D1Database,campaign:string,pokemon:number){
   const snapshot=(await db.prepare(battleDefenseSnapshotSQL).bind(campaign,campaign,campaign,pokemon).first<string>('snapshot'))!;
+  return projectSnapshot(snapshot,pokemon);
+}
+
+// Fetch all targets in one D1 request, with the same bytes used by the CAS guard.
+export async function readBattleDefenses(db:D1Database,campaign:string,ids:number[]){
+  const reads=new Map<number,ReturnType<typeof projectSnapshot>>();
+  if(!ids.length)return reads;
+  const {results}=await db.prepare(`SELECT j.key pokemon, (${battleDefenseGuardSQL}) snapshot FROM json_each(?) j`)
+    .bind(campaign,campaign,campaign,JSON.stringify(Object.fromEntries(ids.map(id=>[id,1]))))
+    .all<{pokemon:string;snapshot:string}>();
+  for(const row of results)reads.set(Number(row.pokemon),projectSnapshot(row.snapshot,Number(row.pokemon)));
+  return reads;
+}
+
+function projectSnapshot(snapshot:string,pokemon:number){
   const data=JSON.parse(snapshot) as {settings:string|null;clock:string|{hour:number|null;effects:string}|null;bases:(DefensiveTraits&{mode:string})[]};
   const mode=data.settings&&JSON.parse(data.settings).defenseMode==='tabletop'?'tabletop':'separate';
   const base=data.bases.find(b=>b.mode===mode);

@@ -182,6 +182,28 @@ export function rollBattlePool(raw:Record<string,unknown>,useWillFate=false):Bat
   };
 }
 
+// Only new dice are submitted. Combine raw faces before applying pain and conditions once.
+export function progressiveDamageRoll(input:Record<string,unknown>,fullPool:number,prior?:BattleRoll){
+  const mode=input.mode??prior?.mode??'digital';
+  if(prior&&prior.mode!==mode)fail(409,'DAMAGE_MODE_CHANGED','Usa lo stesso metodo di tiro per tutti i bersagli.');
+  const independent=prior?.mode==='successes'&&fullPool<prior.pool;
+  const reused=prior&&!independent?Math.min(fullPool,prior.pool):0;
+  const additionalDice=fullPool-reused;
+  if(mode==='successes'&&additionalDice>0&&(input.successes===undefined||independent&&input.pool===0))
+    fail(400,'DAMAGE_SUCCESSES_REQUIRED','Registra i successi della riserva di danno richiesta.');
+  const roll=rollBattlePool({...input,mode,pool:additionalDice,difficulty:0,automatic:0,chanceDie:false,
+    ...(additionalDice===0?{faces:[],successes:0}:{})});
+  if(roll.successes>additionalDice)fail(400,'INVALID_DAMAGE_SUCCESSES','I successi superano i dadi da tirare.');
+  if(prior&&reused){
+    const faces=prior.faces.slice(0,reused);
+    roll.pool=fullPool;
+    roll.faces=[...faces,...roll.faces];
+    roll.successes+=prior.mode==='successes'?prior.successes:faces.filter(face=>face>=4).length;
+    roll.effectiveSuccesses=roll.successes;
+  }
+  return {roll,additionalDice,...(independent?{independentTargetRoll:true}:{})};
+}
+
 export function effectiveBattleSuccesses(roll:BattleRoll):number{
   if(roll.effectiveSuccesses!=null)return roll.effectiveSuccesses;
   const protectedSuccess=roll.willFate?1:0;
