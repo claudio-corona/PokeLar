@@ -1,3 +1,4 @@
+import {isTeachAllowed,parseItemTriggerProfile} from './battle-item-triggers.ts';
 import {fail,type Member} from './auth.ts';
 
 type Rule={speciesId:number;itemId:number;moveId:number;type:string};
@@ -21,10 +22,9 @@ async function validate(db:D1Database,rules:Rule[]){
   if(rows.results.length!==rules.length)fail(400,'UNKNOWN_MODEL');
   for(const row of rows.results){
     if(!row.profile)continue;
-    const {effects}=JSON.parse(row.profile),e=effects[0];
-    if(effects.length!==1||e.kind!=='teachMove'||(e.medium==='tm'?'MT':'TR')!==row.medium||
-      !e.moveCategories.includes(row.category)||e.minPower!=null&&(!/^\d+$/.test(row.power??'')||Number(row.power)<e.minPower)||
-      e.maxPower!=null&&Number(row.power)>e.maxPower)fail(400,'INCOMPATIBLE_MOVE','Mossa incompatibile con il profilo MT/TR.');
+    const result=parseItemTriggerProfile(row.profile,'teach');
+    if(result.status!=='ok'||!isTeachAllowed(result.profile,{category:row.category??undefined,power:row.power},row.medium))
+      fail(400,'INCOMPATIBLE_MOVE','Mossa incompatibile con il profilo MT/TR.');
   }
 }
 export async function rules(db:D1Database,m:Member,account:string,req:Request){

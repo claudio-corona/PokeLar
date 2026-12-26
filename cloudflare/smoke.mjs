@@ -1,3 +1,28 @@
+import './battle-automation-helpers.smoke.mjs';
+import './battle-catalog-moves.smoke.mjs';
+import './battle-closeout-moves.smoke.mjs';
+import './battle-conditions-helpers.smoke.mjs';
+import './battle-disobedience-helpers.smoke.mjs';
+import './battle-evolution-helpers.smoke.mjs';
+import './battle-field-profiles.smoke.mjs';
+import './battle-held-passives.smoke.mjs';
+import './battle-held-unit-split.smoke.mjs';
+import './battle-identity-helpers.smoke.mjs';
+import './battle-item-history.smoke.mjs';
+import './battle-item-triggers.smoke.mjs';
+import './battle-log-details.smoke.mjs';
+import './battle-medicine-rules.smoke.mjs';
+import './battle-mega-helpers.smoke.mjs';
+import './battle-move-extensions.smoke.mjs';
+import './battle-move-items.smoke.mjs';
+import './battle-move-mechanics.smoke.mjs';
+import './battle-move-switcher.smoke.mjs';
+import './battle-move-timing.smoke.mjs';
+import './battle-protection.smoke.mjs';
+import './battle-v6-helpers.smoke.mjs';
+import './battle-vitamin-rules.smoke.mjs';
+import './battle-will-helpers.smoke.mjs';
+import './battle-wounds.smoke.mjs';
 import {battleDefenseGuardSQL,readBattleDefense} from './battle-defense.ts';
 import {battleConditionImmune,battleStatusDamageSuppressed} from './battle-condition-immunity.ts';
 import {battleCatalogueMetadata} from './battle-catalogue.ts';
@@ -13,6 +38,7 @@ import worker from './worker.ts';
 import {hash} from './auth.ts';
 import {createPuzzle,checkPuzzle,puzzleChallenge,puzzleSequence,puzzleNow} from './entity-puzzles.ts';
 
+assert.equal(battleFormulaPool('Grazia + 1',{socialStats:{cute:3}}),4);
 assert.equal(battleFormulaPool('(Destrezza o Forza) + Rissa',{stats:{dex:3,str:5},skills:{brawl:2}}),7);
 assert.equal(battleFormulaPool('Speciale + Potenza',{stats:{spe:4}},2),6);
 assert.equal(battleFormulaPool('formula sconosciuta',{stats:{spe:4}}),null);
@@ -3038,6 +3064,96 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   assert.equal((await call('1',path,'DELETE')).status,200);
   sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(priorProfile);
   sql.prepare('UPDATE battle_move_catalog SET record=? WHERE id=880').run(priorCatalogue);
+}
+
+// The same authoritative item contributes only once per move and per recipient.
+{
+  const prior=sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile;
+  const book=sql.prepare('SELECT record FROM battle_move_catalog WHERE id=880').get().record;
+  const setProfile=sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80");
+  const setBook=sql.prepare("UPDATE battle_move_catalog SET record=? WHERE id=880");
+  const card=JSON.parse(prior);
+  card.derived.targetLimit=2;
+  setProfile.run(JSON.stringify({...card,heldItemId:9901,heldInventoryId:997,heldItemName:'Modulo prova'}));
+  sql.prepare("INSERT INTO held_catalog VALUES ('master',9901,?)").run(JSON.stringify({
+    kind:'held',name:'Modulo prova',heldEffects:[
+      {kind:'chosenStat',amount:2,excludeStats:['dex']},{kind:'accuracyDice',amount:2},
+      {kind:'damageDice',moveType:'water',amount:2},{kind:'chanceDiceBonus',amount:2,existingChanceOnly:true},
+      {kind:'addedConditionChance',condition:'flinch',chanceDice:1,moveCategories:['special']}
+    ]
+  }));
+  setBook.run(JSON.stringify({...JSON.parse(book),target:'Tutti i nemici a portata',mechanics_json:JSON.stringify({
+    version:1,mechanics:[{kind:'catalogMove',category:'Speciale',moveType:'Acqua',accuracy:'Destrezza + Canalizzazione',
+      damage:'Speciale + 2',power:'2',properties:'',penalty:0,reaction:''},{kind:'closeoutDice',mode:'firstAction'}]
+  })}));
+  const id=(await (await call('1','battle','POST',{name:'Equipment'})).json()).id;
+  const path='battle/'+id,key='p:80';
+  const post=async(body,actor='1',expected=200)=>{
+    const res=await call(actor,path,'POST',body),data=await res.json();
+    assert.equal(res.status,expected,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  const view=async(actor='1')=>(await (await call(actor,path)).json()).battle.state;
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  for(const name of ['One','Two'])
+    await post({action:'add',kind:'pokemon',custom:true,name,team:'red',hpMax:50,types:'normal',defense:3,specialDefense:3});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'settings',environmentsV6:['forest','plain','forest','grass'],nightV6:true,combatRules:{actionLimit:5,damageMode:'maximum',autoRoll:false}});
+  await post({action:'start'});
+  const environment=(await view('2')).environment;
+  assert.deepEqual(environment.allowedV6,['plain','forest']);
+  assert.equal(environment.v6Night,true);
+  assert.equal(environment.legacyTerrainV6,undefined);
+  assert.deepEqual((await view()).environment.legacyTerrainV6,['grass']);
+  const actors=(await view()).participants;
+  const targets=actors.filter(p=>p.key!==key).map(p=>p.key);
+  const move={action:'submit',kind:'move',moveId:8002,key,targets,roll:{mode:'successes',successes:2}};
+  const choice={action:'ability_choice',key,ability:'held-stat',choice:'ins'};
+  assert.equal(actors.find(p=>p.key===key).abilityChoices['held-stat'].options.ins,'Intuito');
+  await post(move,'2',409);
+  await post(choice,'2',403);
+  await post({...choice,choice:'dex'},'1',400);
+  await post(choice);
+  const mon=(await view()).participants.find(p=>p.key===key).pokemon;
+  assert.equal(mon.stats.ins,4);
+  assert.equal(mon.moves.find(m=>m.id===8002).previewAccuracyPool,6);
+  const {pendingId}=await post(move,'2');
+  const pending=(await view()).pending[0];
+  assert.equal(pending.roll.pool,6);
+  assert.equal(pending.damageBase,8);
+  assert.equal(pending.conditionalDamageDice.strumento,2);
+  assert.equal((await view('2')).heldChoices,undefined);
+  for(const targetKey of targets){
+    const hit=await post({action:'roll_damage',pendingId,targetKey});
+    assert.equal(hit.details.poolModifiers.strumento,2);
+    assert.equal(hit.damageRoll.pool,8);
+    const command={action:'resolve',decision:'confirm',pendingId,targetKey,requestId:'equipment-'+targets.indexOf(targetKey)};
+    const {addedEffects}=await post(command);
+    assert.deepEqual((await post(command)).addedEffects,addedEffects);
+    assert.deepEqual(addedEffects.map(g=>[g.group,g.opportunity.length]),[['held_flinch',3]]);
+  }
+  await post(move,'2');
+  assert.equal((await view()).pending[0].damageBase,6);
+  await post({action:'resolve',decision:'cancel',pendingId:(await view()).pending[0].id});
+  const scaled={kind:'damageDiceScaled',source:'userMissingHp',maxMagnitude:5,amountPerUnit:1};
+  const scaledBook=rule=>setBook.run(JSON.stringify({...JSON.parse(book),target:'Un nemico',
+    mechanics_json:JSON.stringify({version:1,mechanics:[rule]})}));
+  const single={...move,targets:[targets[0]],roll:{mode:'successes',successes:3}};
+  scaledBook({...scaled,source:'invalid'});
+  await post(single,'2',501);
+  scaledBook(scaled);
+  const queued=await post(single,'2');
+  const missing=Math.min(5,mon.hpMax-mon.hpCurrent);
+  assert.equal((await view('2')).pending[0].mechanic,undefined);
+  assert.equal((await view()).pending[0].fieldByTarget[targets[0]].dice,missing);
+  const rolled=await post({action:'roll_damage',pendingId:queued.pendingId,targetKey:targets[0]});
+  assert.equal(rolled.details.poolModifiers['Meccanica mossa']??0,missing);
+  await post({action:'resolve',decision:'cancel',pendingId:queued.pendingId});
+  await post({action:'end'});
+  assert.equal((await call('1',path,'DELETE')).status,200);
+  setProfile.run(prior);
+  setBook.run(book);
+  sql.exec("DELETE FROM held_catalog WHERE campaign='master' AND item=9901");
 }
 
 // Canonical groups use one roll per recipient, with one self effect across the entire attack.

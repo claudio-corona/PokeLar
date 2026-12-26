@@ -238,7 +238,7 @@ export function damageAbsorption(opts:{attackType:string;defenderAbilities?:stri
   return rules[typeKey(opts.attackType)??'']?.find(([aliases])=>opts.defenderAbilities?.some(a=>aliases.includes(a)))?.[1];
 }
 
-export function adjustAbilityDamage(damage:number,opts:{attackType:string;category?:'physical'|'special'|'support';typeMod:number|null;
+export function adjustAbilityDamage(damage:number,opts:{heldSuperEffective?:number;attackType:string;category?:'physical'|'special'|'support';typeMod:number|null;
   defenderAbilities?:string[];attackerAbilities?:string[];hostile?:boolean;defenderHpCurrent?:number;defenderHpMax?:number}){
   const changes:Record<string,number>={},abilities=opts.defenderAbilities??[],type=typeKey(opts.attackType);
   if(opts.typeMod===null||opts.category==='support')return {damage:0,changes};
@@ -258,6 +258,7 @@ export function adjustAbilityDamage(damage:number,opts:{attackType:string;catego
     if(has('multiscale','multisquame'))changes.Multisquame=-1;
     if(has('shadow-shield','spettroguardia'))changes.Spettroguardia=-2;
   }
+  if(opts.heldSuperEffective&&opts.typeMod>0)changes['Strumento tenuto']=opts.heldSuperEffective;
   let result=Math.max(0,damage+Object.values(changes).reduce((sum,n)=>sum+n,0));
   const breaker=opts.hostile&&opts.attackerAbilities?.some(a=>['mold-breaker','rompiforma','teravolt','turboblaze','piroturbina'].includes(a));
   if(breaker&&damage>0&&result===0)result=damage;
@@ -287,12 +288,13 @@ export function computeDamageWithWeather(opts:{
   category?:'physical'|'special'|'support';
   hasReflect?:boolean;
   hasLightScreen?:boolean;
-  ignoreChartImmunities?:boolean;minimumOnHit?:boolean;poolAdjustedEnvironment?:boolean;
+  heldImmunity?:boolean;heldSuperEffective?:number;ignoreChartImmunities?:boolean;minimumOnHit?:boolean;poolAdjustedEnvironment?:boolean;
   attackerAbilities?:string[];defenderAbilities?:string[];hostile?:boolean;allied?:boolean;defenderHpCurrent?:number;defenderHpMax?:number;
 }):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;abilityImmunity?:string;abilityDamageAdjustments?:Record<string,number>}{
   const atk=typeKey(opts.attackType);
   const attacker=opts.attackerAbilities??[],defender=opts.defenderAbilities??[];
   const bypass=opts.hostile===true&&attacker.some(a=>['mold-breaker','rompiforma','teravolt','turboblaze','piroturbina'].includes(a));
+  if(opts.damaging&&opts.heldImmunity)return {damage:0,typeMod:null,beforeDefense:0,weatherMod:0,screenMod:0};
   const rawMod=opts.damaging?typeModifier(opts.attackType,opts.defenderTypes,{},true,opts.ignoreChartImmunities||bypass):0;
   // Vento misterioso removes extra super-effective damage against Flying targets
   const defTypes=opts.defenderTypes.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);

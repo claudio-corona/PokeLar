@@ -8,6 +8,7 @@ const aliases:Record<string,string>={
   cut:'cut tenerezza grazia cute',cle:'cle acume clever',will:'will willpower volonta',
   happiness:'felicita happiness',loyalty:'lealta loyalty'
 };
+const social:Record<string,string>={tou:'tough',coo:'cool',bea:'beauty',cut:'cute',cle:'clever'};
 const normalize=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
 
 // Port of pokelar_battle_formula_pool: no evaluation of executable expressions.
@@ -31,7 +32,7 @@ export function battleFormulaPool(formula:unknown,pokemon:Record<string,unknown>
     for(const [stat,names] of Object.entries(aliases)){
       if(!names.split(' ').includes(key))continue;
       const stats=pokemon.stats as Record<string,unknown>|undefined;
-      const value=stats?.[stat]??(stat==='will'?pokemon.willCurrent:['happiness','loyalty'].includes(stat)?pokemon[stat]:undefined);
+      const value=stats?.[stat]??(pokemon.socialStats as Record<string,unknown>|undefined)?.[social[stat]]??(stat==='will'?pokemon.willCurrent:['happiness','loyalty'].includes(stat)?pokemon[stat]:undefined);
       return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
     }
     const skill=canonicalSkill(token);

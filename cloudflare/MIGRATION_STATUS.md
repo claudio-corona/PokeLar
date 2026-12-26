@@ -23,6 +23,14 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Moduli AI Studio, parti 1–4
+
+- Integrati 25 moduli TypeScript con 25 gruppi di controlli nel comando di smoke esistente. Il Worker usa funzioni di 20 moduli. Restano da collegare ai flussi applicativi disobbedienza, identità, evoluzioni, medicinali e vitamine. Anche per i moduli collegati la copertura è parziale.
+- Il Worker legge da D1 strumenti tenuti e dati specie, applica modificatori e condizioni ai calcoli, verifica le scelte sui bonus e tiene traccia dei consumi. Sono stati integrati anche controlli su Volontà, azioni, protezioni, cambi, terreni e mosse condizionali. La risoluzione conserva le verifiche di proprietà, revisione e ricevuta.
+- Sull'estratto MariaDB con 890 mosse, 553 hanno un profilo meccanico esplicito. Il lettore del catalogo accetta 145 profili contro i precedenti 96. I 49 aggiuntivi comprendono 32 modificatori del dado danno, 7 bonus condizionali, 5 pool dinamici, 4 eccezioni alle protezioni e 1 vincolo di tipo. Il conteggio misura la lettura del profilo. La verifica di un combattimento completo richiede anche bersagli, effetti e reazioni. I profili non supportati restano bloccati.
+- Per lo staging applicare `0072_battle_species.sql` e importare il gruppo `battleSpecies` con l'esportatore aggiornato. Nessuna modifica a R2. L'estratto verificato contiene 1.396 specie senza stadio evolutivo esplicito. I bonus vincolati allo stadio restano esclusi come nel PHP.
+- Verificati localmente compilazione TypeScript, smoke del Worker con azione su due bersagli e reinvio della conferma, esportazione MariaDB e controllo di importazione. Restano da completare gli effetti a segno, le combinazioni speciali di mosse e strumenti, la separazione persistente delle unità equipaggiate e il collaudo nello staging.
+
 ## Console Master · Schede Pokémon e riordino
 
 - Il Master può consultare l'elenco e il dettaglio dei Pokémon della campagna, inclusi i selvatici. Le schede private sono separate dai profili che usano i giocatori. Per i Pokémon di squadra e in riserva il Worker rilegge proprietario, slot e valori correnti da D1 e applica gli stessi modificatori delle schede allenatore.

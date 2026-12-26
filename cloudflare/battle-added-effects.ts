@@ -1,3 +1,4 @@
+import {applyHeldAddedGroups,type HeldCarrier,type HeldMoveRef} from './battle-held-passives.ts';
 import {fail} from './auth.ts';
 import {rollBattlePool,statusKeyFromLabel} from './battle-rules.ts';
 import legacyStats from '../public/api/battle-stat-catalog.json' with {type:'json'};
@@ -21,7 +22,15 @@ function list(value:unknown):unknown[]{
 }
 
 // Same v1 contract as battle_move_profiles.php. Never use a partial or client-provided profile.
-export function addedGroups(raw:unknown,slug=''):AddedGroup[]{
+export function addedGroups(raw:unknown,slug='',carrier?:HeldCarrier,move:HeldMoveRef={}):AddedGroup[]{
+  const groups=validatedGroups(raw,slug);
+  if(!carrier?.heldEffects?.length)return groups;
+  // Validate the unmodified profile first. A trusted item can add a group or exceed the catalogue cap.
+  return applyHeldAddedGroups(groups.map(g=>({id:g.id,recipient:g.self?'user':'resolved_target',
+    rollScope:g.self?'per_action':'per_recipient',chanceDice:g.dice,effects:g.effects})),carrier,move)
+    .map(g=>({id:g.id,self:g.recipient==='user',dice:g.chanceDice,effects:g.effects as Effect[]}));
+}
+function validatedGroups(raw:unknown,slug:string):AddedGroup[]{
   if(raw==null||raw==='')return legacyGroups(slug);
   let parsed=raw;
   try{if(typeof raw==='string')parsed=JSON.parse(raw);}catch{invalid();}

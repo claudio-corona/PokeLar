@@ -1,22 +1,57 @@
+import {validateCatalogMoveRule} from './battle-catalog-moves.ts';
+import {validateDamageWhen,type MechanicRule} from './battle-move-mechanics.ts';
+import {validateCloseoutRule} from './battle-closeout-moves.ts';
+import {validateMoveExtension} from './battle-move-extensions.ts';
 import {addedGroups} from './battle-added-effects.ts';
 import {fail} from './auth.ts';
+
+function damageRule(rule:Record<string,unknown>){
+  const valid=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&Math.abs(n)<=100;
+  const keys=(allowed:string[])=>Object.keys(rule).every(k=>allowed.includes(k));
+  if(rule.kind==='damageDiceScaled')return keys(['kind','source','amountPerUnit','maxMagnitude'])&&
+    valid(rule.amountPerUnit)&&rule.amountPerUnit!==0&&valid(rule.maxMagnitude)&&rule.maxMagnitude>0&&
+    typeof rule.source==='string'&&['userMissingHp','targetMissingHp','userDexAboveTarget','targetDexAboveUser',
+      'userMissingHappiness','userHappiness','userRaisedAttributes','targetRaisedAttributes','targetHpAboveFour',
+      'targetWeight50kg','userWeightAboveTarget50kg'].includes(rule.source);
+  return rule.kind==='damageDice'&&keys(['kind','amount','when','overrides'])&&valid(rule.amount)&&rule.amount!==0&&
+    validateDamageWhen(rule.when).ok&&(!Object.hasOwn(rule,'overrides')||Array.isArray(rule.overrides)&&
+    rule.overrides.length<=4&&rule.overrides.every(o=>o&&Object.keys(o).every(k=>k==='amount'||k==='when')&&
+      valid(o.amount)&&validateDamageWhen(o.when).ok));
+}
 
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
+  const flags:{closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
     try{profile=typeof record.mechanics_json==='string'?JSON.parse(record.mechanics_json):record.mechanics_json;}
     catch{return null;}
     const p=profile as {version?:number;mechanics?:Record<string,unknown>[]}|null;
-    if(p?.version!==1||!Array.isArray(p.mechanics)||p.mechanics.length!==1||p.mechanics[0]?.kind!=='catalogMove')
-      return null;
-    catalog=p.mechanics[0];
+    if(p?.version!==1||!Array.isArray(p.mechanics)||!p.mechanics.length||p.mechanics.length>2)return null;
+    // Accept only whole combinations with an implemented lifecycle.
+    const [first,second]=p.mechanics;
+    if(first?.kind==='catalogMove'){
+      if(!validateCatalogMoveRule(first).ok)return null;
+      catalog=first;
+      if(p.mechanics.length===2){
+        if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
+          ['firstAction','lastMiss','fusionFire','fusionElectric','echo'].includes(second.mode)&&
+          validateCloseoutRule(second).status==='ok')flags.closeoutDice=second.mode;
+        else if((second?.kind==='dynamicDamagePool'||second?.kind==='pierceBattleProtection')&&validateCatalogMoveRule(second).ok)
+          flags.mechanic=second;
+        else return null;
+      }
+    }else if(p.mechanics.length===1&&first&&damageRule(first)){
+      flags.mechanic=first;
+    }else if(p.mechanics.length===1&&first?.kind==='forbidUserType'&&validateMoveExtension(first).status==='ok'){
+      flags.forbidUserType=String(first.type);
+    }else return null;
   }
   const power=catalog?.power??record.power;
   const penalty=String(catalog?.penalty??record.accuracy_penalty??'').trim().match(/^[−-]?(\d+)$/u);
-  const common={
+  const common={...flags,
     ...(penalty?{printedPenalty:Math.min(100,Number(penalty[1]))}:{}),
     ...(typeof record.slug==='string'?{slug:record.slug}:{}),
     reaction:typeof (catalog?.reaction??record.reaction)==='string'?String(catalog?.reaction??record.reaction):undefined,
