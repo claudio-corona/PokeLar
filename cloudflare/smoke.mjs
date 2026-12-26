@@ -119,6 +119,35 @@ assert.equal((await give()).status,200);
 assert.equal((await give()).status,404);
 assert.equal(sql.prepare('SELECT trainer FROM holders WHERE pokemon=7').get().trainer,3);
 assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available.includes(2),false);
+// The administrative view is independent of trainer snapshots and follows live gifts.
+{
+  assert.equal((await call('2','admin/pokemon')).status,403);
+  assert.equal((await call('2','admin/pokemon/7')).status,403);
+  assert.equal((await call('1','admin/pokemon')).status,503);
+  sql.exec(`INSERT INTO imports(name) VALUES ('adminPokemon');
+    INSERT INTO admin_pokemon VALUES ('master',7,'{"dbId":7,"trainerId":2,"trainerName":"PG2","masterNotes":"private","willCurrent":0}'),
+      ('master',55,'{"dbId":55,"trainerId":null,"trainerName":null,"slotNumber":1,"isReserve":false}');
+    INSERT INTO campaigns VALUES ('foreign','Altro','active','1');
+    INSERT INTO admin_pokemon VALUES ('foreign',88,'{"dbId":88,"masterNotes":"hidden"}')`);
+  assert.equal((await call('1','admin/pokemon/88')).status,404);
+  const list=(await (await call('1','admin/pokemon')).json()).pokemon;
+  assert.deepEqual(list.map(p=>p.dbId),[55,7]);
+  const card=(await (await call('1','admin/pokemon/7')).json()).pokemon;
+  assert.deepEqual(card,list[1]);
+  assert.deepEqual([card.trainerId,card.trainerName,card.slotNumber,card.willCurrent,card.masterNotes],[3,'PG3',2,2,'private']);
+  assert.equal(card.campaignEffects[0].effect.type,'healingBlock');
+  const order=(actor,items)=>call(actor,'admin/trainers/3/pokemon/reorder','PATCH',{order:items});
+  const first={id:7,slotNumber:1,isReserve:false};
+  assert.equal((await order('2',[first])).status,403);
+  assert.equal((await order('1',[first,first])).status,409);
+  assert.equal((await order('1',[{...first,id:55}])).status,409);
+  assert.equal((await order('1',[first])).status,200);
+  assert.equal((await order('1',[first])).status,200);
+  assert.equal(sql.prepare("SELECT count(*) n FROM audit WHERE action='/admin/trainers/3/pokemon/reorder'").get().n,1);
+  assert.equal((await (await call('1','admin/pokemon/7')).json()).pokemon.slotNumber,1);
+  assert.equal((await order('1',[{...first,slotNumber:2}])).status,200);
+  sql.exec("DELETE FROM admin_pokemon; DELETE FROM imports WHERE name='adminPokemon'; DELETE FROM campaigns WHERE id='foreign'");
+}
 sql.prepare("INSERT INTO module_defs VALUES ('master','ROCKET',?)").run(JSON.stringify({
   moduleId:'ROCKET',displayName:'NERO',isSecret:true,isEnabled:true,sortOrder:1,config:{}
 }));

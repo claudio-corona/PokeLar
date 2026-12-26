@@ -84,6 +84,34 @@ function moveToSlot(state:State,entry:Entry,data:Fields){
   entry.values.slotNumber=slot;
   if(reserve)state.trainer.porygonInsideIds=(state.trainer.porygonInsideIds??[]).filter(id=>id!=='db-pkmn-'+entry.values.dbId);
 }
+function orderTeam(state:State,data:Fields){
+  only(data,['order']);
+  if(!Array.isArray(data.order))fail(400,'INVALID_ORDER');
+  const remaining=new Map(state.pokemon.map(entry=>[entry.values.dbId,entry]));
+  let changed=false;
+  for(const item of data.order){
+    only(item,['id','slotNumber','isReserve']);
+    const entry=remaining.get(number(item.id));
+    if(!entry||number(item.slotNumber)<1||typeof item.isReserve!=='boolean')fail(409,'INVALID_ORDER','Ordine squadra non valido.');
+    remaining.delete(item.id);
+    if(entry.values.slotNumber===item.slotNumber&&entry.values.isReserve===item.isReserve)continue;
+    if(entry.values.isReserve!==item.isReserve&&entry.transferBlock)fail(409,'TRANSFER_BLOCKED',entry.transferBlock);
+    Object.assign(entry.values,{slotNumber:item.slotNumber,isReserve:item.isReserve});
+    changed=true;
+  }
+  // Validate the final state, allowing slot swaps and accounting for omitted members.
+  const used=new Set<string>(),active=new Set<string>();
+  for(const {values} of state.pokemon){
+    const key=Number(values.isReserve)+'/'+values.slotNumber;
+    if(used.has(key))fail(409,'INVALID_SLOT','Slot duplicato.');
+    used.add(key);
+    if(!values.isReserve)active.add('db-pkmn-'+values.dbId);
+  }
+  if(active.size>6)fail(409,'TEAM_FULL','Squadra piena.');
+  state.trainer.porygonInsideIds=(state.trainer.porygonInsideIds??[]).filter(id=>active.has(id));
+  return changed;
+}
+
 function pokemon(entry:Entry,data:Fields){
   only(data,['hpCurrent','hpDelta','willCurrent','willDelta','statusCondition','hungerPercent','notes']);
   if(entry.mega&&Object.keys(data).some(k=>k!=='notes'&&k!=='hungerPercent'))fail(409,'MEGA_ACTIVE');
@@ -102,46 +130,24 @@ function pokemon(entry:Entry,data:Fields){
   return {hpCurrent:p.hpCurrent,hpMax:p.hpMax,willCurrent:p.willCurrent,willMax:p.willMax,healingOverride:null};
 }
 
-async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:string,teamVersion:number){
-  const key=await env.DB.prepare('SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route=?')
-    .bind(m.campaignId,account,m.revision,path).first<{object_key:string}>();
-  if(!key)fail(404,'TRAINER_NOT_AVAILABLE');
-  const obj=await env.MEDIA.get(key.object_key);
-  if(!obj)fail(503,'RESOURCE_MISSING');
-  const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
-  const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance,portrait]=await Promise.all([
-    bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
-    env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
-    env.DB.prepare(`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
+export const rosterEffectsSQL=`SELECT CAST(j.value->>'$.id' AS INTEGER) id,CAST(j.value->>'$.pokemon_id' AS INTEGER) pokemon,
     j.value->>'$.item_name' item,j.value->>'$.effect_json' effect,CAST(j.value->>'$.expire_hour' AS INTEGER) expires
     FROM campaign_clock k,json_each(k.effects) j WHERE k.campaign=? AND (json_extract(j.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
       OR json_extract(j.value->>'$.effect_json','$.type') IN ('campaignTrait','rareCandy')
         AND json_extract(j.value->>'$.effect_json','$.stat') IN ('defense','specialDefense','baseHp','willMax','tough','cool','beauty','cute','clever','str','dex','spe','vit','ins'))
-    AND j.value->>'$.state'='active' AND (k.hour IS NULL OR j.value->>'$.expire_hour' IS NULL OR CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour)
-    AND ((j.value->>'$.pokemon_id' IS NULL AND CAST(j.value->>'$.trainer_id' AS INTEGER)=CAST(? AS INTEGER))
-      OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=CAST(j.value->>'$.pokemon_id' AS INTEGER)))`)
-    .bind(m.campaignId,id,id).all<{id:number;pokemon:number|null;item:string;effect:string;expires:number|null}>(),
-    env.DB.prepare(`SELECT d.* FROM defensive_traits d ${defenseModeJoin}
-      JOIN holders h ON h.campaign=d.campaign AND h.pokemon=d.pokemon WHERE d.campaign=? AND h.trainer=?`)
-      .bind(m.campaignId,id).all<DefensiveTraits & {pokemon:number}>(),
-    env.DB.prepare(`SELECT kind,subject,profile FROM item_progression p WHERE p.campaign=? AND
-      ((p.kind='trainer' AND p.subject=?) OR (p.kind='pokemon' AND EXISTS(
-         SELECT 1 FROM holders h WHERE h.campaign=p.campaign AND h.trainer=? AND h.pokemon=p.subject)))`)
-      .bind(m.campaignId,id,id).all<{kind:string;subject:number;profile:string}>(),
-    env.DB.prepare('SELECT pokedollars FROM trainer_balances WHERE campaign=? AND trainer=?')
-      .bind(m.campaignId,id).first<number>('pokedollars'),
-    env.DB.prepare('SELECT asset FROM scene_portrait_overrides WHERE campaign=? AND trainer=?')
-      .bind(m.campaignId,id).first<{asset:number|null}>()
-  ]);
-  Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
-  Object.assign(trainer.trainerStatus,state.trainer);
-  if(balance!==null)trainer.trainerStatus.pokedollars=balance;
-  if(portrait)trainer.trainerStatus.imageUrl=portrait.asset===null?null:personalPortraitUrl(portrait.asset);
-  trainer.pokelarConfig=config(state.modules);
-  trainer.members=await members(env.DB,m,id,state,inventory);
+    AND j.value->>'$.state'='active' AND (k.hour IS NULL OR j.value->>'$.expire_hour' IS NULL OR CAST(j.value->>'$.expire_hour' AS INTEGER)>k.hour)`;
+export type RosterEffect={id:number;pokemon:number|null;item:string;effect:string;expires:number|null};
+export type RosterProgression={kind:string;subject:number;profile:string};
+export type RosterDefense=DefensiveTraits & {pokemon:number};
+
+export function projectRoster(trainerStatus:Fields|null,pokemonCards:Fields[],clock:{hour:number|null}|null,
+  effects:RosterEffect[],defenses:RosterDefense[],progressions:RosterProgression[]){
+  const byId=new Map(pokemonCards.map(card=>[card.dbId,card]));
+  const targets=trainerStatus?[trainerStatus,...pokemonCards]:pokemonCards;
+  const bySubject=new Map<unknown,RosterProgression>(progressions.map(row=>[row.kind==='trainer'?'trainer':row.subject,row]));
   if(clock){
-    trainer.trainerStatus.campaignHour=clock.hour;
-    for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
+    if(trainerStatus)trainerStatus.campaignHour=clock.hour;
+    for(const target of targets){
       if(Array.isArray(target.campaignEffects)){
         target.campaignEffects=target.campaignEffects.filter(record=>
           !['satiety','healingBlock','campaignFlag'].includes(record.effect?.type) && !isDefensiveTrait(record.effect??{})
@@ -149,25 +155,24 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
       }
     }
   }
-  for(const effect of effects.results){
-    const target=effect.pokemon===null?trainer.trainerStatus:trainer.members.find(p=>p.dbId===effect.pokemon) as Fields|undefined;
+  for(const effect of effects){
+    const target=effect.pokemon===null?trainerStatus:byId.get(effect.pokemon);
     if(!target)continue;
     const existing=Array.isArray(target.campaignEffects)?target.campaignEffects:[];
     target.campaignEffects=[...existing,{id:effect.id,item:effect.item,effect:JSON.parse(effect.effect),expires:effect.expires}];
   }
-  for(const base of defenses.results){
-    const target=trainer.members.find(p=>p.dbId===base.pokemon) as Fields|undefined;
+  for(const base of defenses){
+    const target=byId.get(base.pokemon);
     if(!target)continue;
     const active=Array.isArray(target.campaignEffects)?target.campaignEffects.map(record=>record.effect):[];
     target.derived={...target.derived as Fields,...projectDefense(base,active)};
   }
-  for(const target of [trainer.trainerStatus,...trainer.members as Fields[]]){
-    const baseline=progressions.results.find(row=>
-      target===trainer.trainerStatus?row.kind==='trainer':row.kind==='pokemon'&&row.subject===target.dbId);
+  for(const target of targets){
+    const baseline=bySubject.get(target===trainerStatus?'trainer':target.dbId);
     const progression=(target.progression??(baseline?JSON.parse(baseline.profile):undefined)) as ItemProgression|undefined;
     if(!progression)continue;
     const active=Array.isArray(target.campaignEffects)?target.campaignEffects.map(record=>record.effect):[];
-    const pokemon=target!==trainer.trainerStatus;
+    const pokemon=target!==trainerStatus;
     target.socialStats={...target.socialStats as Fields,...projectItemTraits(progression,active,'social',pokemon)};
     const attributes=projectItemTraits(progression,active,'attributes',pokemon);
     const stats={...target.stats as Fields},baseStats={...target.baseStats as Fields};
@@ -191,6 +196,41 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
     target.pendingProgression=progression.pending;
     delete target.progression;
   }
+}
+
+async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:string,teamVersion:number){
+  const key=await env.DB.prepare('SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route=?')
+    .bind(m.campaignId,account,m.revision,path).first<{object_key:string}>();
+  if(!key)fail(404,'TRAINER_NOT_AVAILABLE');
+  const obj=await env.MEDIA.get(key.object_key);
+  if(!obj)fail(503,'RESOURCE_MISSING');
+  const {trainer}=await obj.json<{trainer:{trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}}}>();
+  const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance,portrait]=await Promise.all([
+    bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
+    env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
+    env.DB.prepare(`${rosterEffectsSQL}
+    AND ((j.value->>'$.pokemon_id' IS NULL AND CAST(j.value->>'$.trainer_id' AS INTEGER)=CAST(? AS INTEGER))
+      OR EXISTS(SELECT 1 FROM holders h WHERE h.campaign=k.campaign AND h.trainer=? AND h.pokemon=CAST(j.value->>'$.pokemon_id' AS INTEGER)))`)
+    .bind(m.campaignId,id,id).all<RosterEffect>(),
+    env.DB.prepare(`SELECT d.* FROM defensive_traits d ${defenseModeJoin}
+      JOIN holders h ON h.campaign=d.campaign AND h.pokemon=d.pokemon WHERE d.campaign=? AND h.trainer=?`)
+      .bind(m.campaignId,id).all<RosterDefense>(),
+    env.DB.prepare(`SELECT kind,subject,profile FROM item_progression p WHERE p.campaign=? AND
+      ((p.kind='trainer' AND p.subject=?) OR (p.kind='pokemon' AND EXISTS(
+         SELECT 1 FROM holders h WHERE h.campaign=p.campaign AND h.trainer=? AND h.pokemon=p.subject)))`)
+      .bind(m.campaignId,id,id).all<RosterProgression>(),
+    env.DB.prepare('SELECT pokedollars FROM trainer_balances WHERE campaign=? AND trainer=?')
+      .bind(m.campaignId,id).first<number>('pokedollars'),
+    env.DB.prepare('SELECT asset FROM scene_portrait_overrides WHERE campaign=? AND trainer=?')
+      .bind(m.campaignId,id).first<{asset:number|null}>()
+  ]);
+  Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
+  Object.assign(trainer.trainerStatus,state.trainer);
+  if(balance!==null)trainer.trainerStatus.pokedollars=balance;
+  if(portrait)trainer.trainerStatus.imageUrl=portrait.asset===null?null:personalPortraitUrl(portrait.asset);
+  trainer.pokelarConfig=config(state.modules);
+  trainer.members=await members(env.DB,m,id,state,inventory);
+  projectRoster(trainer.trainerStatus,trainer.members,clock,effects.results,defenses.results,progressions.results);
   trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
   return {trainer};
 }
@@ -198,8 +238,10 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
 export async function roster(env:Env,m:Member,account:string,req:Request,path:string,notify:(id:string)=>void){
   const admin=/^\/admin\/trainers\/(\d+)$/.exec(path);
   const equipAdmin=/^\/admin\/inventory\/([1-9]\d*)\/equip$/.exec(path);
-  if((admin||equipAdmin)&&m.role!=='master')fail(403,'MASTER_REQUIRED');
-  let id=admin?.[1]??m.trainerId;
+  const orderAdmin=/^\/admin\/trainers\/([1-9]\d*)\/pokemon\/reorder$/.exec(path);
+  if((admin||equipAdmin||orderAdmin)&&m.role!=='master')fail(403,'MASTER_REQUIRED');
+  if(orderAdmin&&req.method!=='PATCH')fail(405,'METHOD');
+  let id=admin?.[1]??orderAdmin?.[1]??m.trainerId;
   let pid:number|undefined;
   if(equipAdmin){
     if(req.method!=='POST')fail(405,'METHOD');
@@ -226,7 +268,10 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   let layout:Awaited<ReturnType<typeof reorder>>|undefined;
   let result:object={trainerId:Number(id)};
   const transfer=match?.[2]==='transfer';
-  if(equipAdmin||match&&req.method===(transfer?'POST':'PATCH')){
+  if(orderAdmin){
+    if(!orderTeam(state,await req.json<Fields>()))return {};
+    result={};
+  }else if(equipAdmin||match&&req.method===(transfer?'POST':'PATCH')){
     const entry=state.pokemon.find(p=>p.values.dbId===(pid??Number(match?.[1])));
     if(!entry)fail(404,'POKEMON_NOT_AVAILABLE');
     if(transfer){
@@ -271,12 +316,12 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
     env.DB.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND revision=?
       AND (? IS NULL OR EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?))
       AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND ((role='master' AND ?=1) OR trainerId=?) AND status='active')`)
-      .bind(JSON.stringify(state),m.campaignId,id,row.revision,layout?.token??null,m.campaignId,id,layout?.token??null,account,m.campaignId,m.revision,Number(!!equipAdmin),id),
+      .bind(JSON.stringify(state),m.campaignId,id,row.revision,layout?.token??null,m.campaignId,id,layout?.token??null,account,m.campaignId,m.revision,Number(!!(equipAdmin||orderAdmin)),id),
     ...changes,
     env.DB.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(m.campaignId,account,path)
   ]);
   if(!saved.meta.changes)fail(409,'ROSTER_STALE','Scheda modificata. Riaprila prima di salvare.');
-  if(layout||transfer)notify(id);
+  if(layout||transfer||orderAdmin)notify(id);
   if(equipAdmin)return sheet(env,m,account,'/admin/trainers/'+id,state,id,row.revision+1);
   return result;
 }

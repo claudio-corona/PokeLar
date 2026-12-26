@@ -208,6 +208,7 @@ if(!$audioOnly){
     require __DIR__.'/battle-catalogue.php';
     require __DIR__.'/battle-condition-state.php';
     require __DIR__.'/team.php';
+    require __DIR__.'/admin-pokemon.php';
     require __DIR__.'/devices.php';
     require __DIR__.'/dex.php';
     require __DIR__.'/battery.php';

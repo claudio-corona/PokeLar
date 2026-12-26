@@ -12,7 +12,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
 // Older snapshots must leave newly added incremental groups pending.
-for(const [group,marker] of Object.entries({battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
+for(const [group,marker] of Object.entries({adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
   if(existsSync(join(dir,marker)))continue;
   if(rows.some(([table])=>groups[group].includes(table)))throw Error('Pacchetto '+group+' incompleto');
   pending=pending.filter(name=>name!==group);
@@ -35,6 +35,10 @@ for(const [table,params] of rows){
   if(table==='notes'&&hash(params[3])!==params[4])throw Error('Versione NOTE incoerente');
   commands.push({sql,params});
 }
+if(!audioOnly&&pending.includes('adminPokemon')&&db.prepare(`SELECT 1 FROM holders h
+    LEFT JOIN admin_pokemon a ON a.campaign=h.campaign AND a.pokemon=h.pokemon
+    WHERE a.card IS NULL OR a.card->>'$.trainerId' IS NOT h.trainer LIMIT 1`).get())
+  throw Error('Schede Pokémon incomplete o non coerenti con i proprietari');
 const bytes=key=>readFileSync(join(dir,'objects',key.slice(-64)));
 for(const key of objects){
   if(!/^pokelar\/v1\/[a-f0-9]{64}$/.test(key)||hash(bytes(key))!==key.slice(-64))throw Error('Oggetto mancante o corrotto');
@@ -131,6 +135,12 @@ if(extension){
   const local=db.prepare('SELECT campaign,id,trnrCode FROM trainers ORDER BY campaign,id').all();
   const identity=rows=>JSON.stringify(rows.map(r=>[r.campaign,r.id,r.trnrCode]));
   if(identity(remote)!==identity(local))throw Error('Identità allenatori cambiate');
+  if(pending.includes('adminPokemon')&&done.has('equipment')){
+    // Owners can change in staging. Match identities only and preserve the live assignments.
+    const keys='SELECT campaign,pokemon FROM holders ORDER BY campaign,pokemon';
+    const ids=rows=>JSON.stringify(rows.map(r=>[r.campaign,r.pokemon]));
+    if(ids(await query(keys))!==ids(db.prepare(keys).all()))throw Error('Identità Pokémon cambiate');
+  }
   const subset=commands.filter(cmd=>pending.flatMap(name=>groups[name]).includes(cmd.sql.split(' ')[2]));
   commands.length=0;
   commands.push(...subset);

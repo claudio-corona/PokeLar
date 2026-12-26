@@ -23,6 +23,13 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Console Master · Schede Pokémon e riordino
+
+- Il Master può consultare l'elenco e il dettaglio dei Pokémon della campagna, inclusi i selvatici. Le schede private sono separate dai profili che usano i giocatori. Per i Pokémon di squadra e in riserva il Worker rilegge proprietario, slot e valori correnti da D1 e applica gli stessi modificatori delle schede allenatore.
+- Il riordino verifica proprietà, slot duplicati, limite dei sei attivi e revisione della squadra. Una ripetizione senza modifiche evita nuove scritture e notifiche. Restano da migrare il catalogo mosse per specie, la creazione, la modifica generale, la duplicazione, il trasferimento Master e l’eliminazione delle schede.
+- Lo staging richiede `0067_admin_pokemon.sql` e il nuovo gruppo incrementale `adminPokemon`. Gli estratti precedenti lasciano il gruppo in attesa. Il Worker segnala l'importazione mancante invece di restituire un elenco parziale. Nessun nuovo file R2.
+- Verifica locale con il dump MariaDB dello staging e SQLite. Per tutte le 36 schede (28 con allenatore, 8 selvatiche) i campi esportati coincidono con elenco e dettaglio del Worker prima di ulteriori modifiche. I controlli mirati coprono anche un trasferimento successivo, l'isolamento tra campagne, i permessi e la ripetizione del riordino.
+
 ## Punto raggiunto in Luoghi e Moduli
 
 - **Mappe e MAP** · Le planimetrie giocatore vengono servite da R2 dopo i controlli di accesso del Worker. Il Worker applica l'oscuramento ai pixel e ricontrolla i permessi anche nello storico MAP.

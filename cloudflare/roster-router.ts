@@ -1,9 +1,13 @@
 import {Hono} from 'hono';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {gift,slots} from './team.ts';
+import {adminPokemon} from './admin-pokemon.ts';
 import {roster} from './roster.ts';
 
 export const rosterRouter=new Hono<ApiEnv>();
+
+rosterRouter.get('/admin/pokemon',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),null)));
+rosterRouter.get('/admin/pokemon/:id{[1-9][0-9]*}',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),Number(c.req.param('id')))));
 
 rosterRouter.get('/trainers/peers',async(c,next)=>{
   if(c.req.raw.method!=='GET')return next();
@@ -23,7 +27,7 @@ rosterRouter.post('/trainers/me/pokemon/:id/gift',async(c,next)=>{
   notifyCampaign(c,'inventory')(tags);
   return ok({});
 });
-for(const path of ['/admin/inventory/:id{[1-9][0-9]*}/equip','/admin/trainers/:id{[0-9]+}',
+for(const path of ['/admin/trainers/:id{[1-9][0-9]*}/pokemon/reorder','/admin/inventory/:id{[1-9][0-9]*}/equip','/admin/trainers/:id{[0-9]+}',
   '/trainers/me','/trainers/me/modules','/trainers/me/sync','/trainers/me/vitals',
   '/trainers/me/pokemon/:id{[0-9]+}/vitals','/trainers/me/pokemon/:id{[0-9]+}/transfer']){
   rosterRouter.all(path,async c=>ok(await roster(c.env,c.get('member'),c.get('session').account.id,c.req.raw,c.req.path,
