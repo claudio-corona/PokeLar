@@ -48,3 +48,30 @@ export async function adminPokemon(db:D1Database,m:Member,id:number|null){
     Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber||a.dbId-b.dbId);
   return {pokemon};
 }
+
+export async function speciesMoves(db:D1Database,m:Member,speciesId:string|undefined){
+  if(m.role!=='master')fail(403,'MASTER_REQUIRED');
+  if(!speciesId||!/^[1-9]\d*$/.test(speciesId)||!Number.isSafeInteger(Number(speciesId)))
+    fail(404,'SPECIES_NOT_AVAILABLE','Specie o forma non disponibile.');
+  // A move may occur under several aliases. Preserve its first position and lowest known rank.
+  const rows=await db.prepare(`WITH pool AS (
+      SELECT entry.value->>0 id,min(entry.value->>1) rank,min(entry.key) ordinal
+      FROM species_moves s,json_each(s.entries) entry WHERE s.species=? GROUP BY entry.value->>0
+    )
+    SELECT s.id species,sm.species loaded,pool.id,pool.rank,c.record
+    FROM species s LEFT JOIN species_moves sm ON sm.species=s.id
+    LEFT JOIN pool ON true LEFT JOIN battle_move_catalog c ON c.id=pool.id
+    WHERE s.id=? ORDER BY pool.ordinal`).bind(Number(speciesId),Number(speciesId))
+    .all<{species:number;loaded:number|null;id:number|null;rank:number|null;record:string|null}>();
+  if(!rows.results.length)fail(404,'SPECIES_NOT_AVAILABLE','Specie o forma non disponibile.');
+  const moves=[];
+  for(const row of rows.results){
+    if(row.loaded===null||row.id!==null&&!row.record)fail(503,'MOVEPOOL_IMPORT_REQUIRED');
+    if(!row.record)continue;
+    const move=JSON.parse(row.record);
+    moves.push({id:row.id,name:move.name_it,nameEn:move.name_en,rank:row.rank,type:move.move_type,
+      category:move.category,accuracyFormula:move.accuracy_formula,damageFormula:move.damage_formula,
+      effects:move.effect_description});
+  }
+  return {moves};
+}

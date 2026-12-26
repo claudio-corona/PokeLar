@@ -1,3 +1,4 @@
+import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 import {personalPortraitUrl} from './portrait-media.ts';
 import {projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {defenseModeJoin,isDefensiveTrait,projectDefense,type DefensiveTraits} from './defensive-traits.ts';
@@ -235,7 +236,7 @@ async function sheet(env:Env,m:Member,account:string,path:string,state:State,id:
   return {trainer};
 }
 
-export async function roster(env:Env,m:Member,account:string,req:Request,path:string,notify:(id:string)=>void){
+export async function roster(env:Env,m:Member,account:string,req:Request,path:string,notify:(id:string,scene:boolean)=>void){
   const admin=/^\/admin\/trainers\/(\d+)$/.exec(path);
   const equipAdmin=/^\/admin\/inventory\/([1-9]\d*)\/equip$/.exec(path);
   const orderAdmin=/^\/admin\/trainers\/([1-9]\d*)\/pokemon\/reorder$/.exec(path);
@@ -268,6 +269,7 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
   let layout:Awaited<ReturnType<typeof reorder>>|undefined;
   let result:object={trainerId:Number(id)};
   const transfer=match?.[2]==='transfer';
+  const previous=new Map((transfer||orderAdmin?state.pokemon:[]).map(({values})=>[values.dbId,values.isReserve]));
   if(orderAdmin){
     if(!orderTeam(state,await req.json<Fields>()))return {};
     result={};
@@ -312,16 +314,33 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
     changes.push(env.DB.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND changes()=1')
       .bind(value.items,value.token,m.campaignId,id));
   }
+  const moved=state.pokemon.filter(({values:p})=>previous.has(p.dbId)&&p.isReserve!==previous.get(p.dbId));
+  let scene:Awaited<ReturnType<typeof planTeamScene>>|undefined;
+  if(moved.length){
+    const holders=await env.DB.prepare('SELECT pokemon,name FROM holders WHERE campaign=? AND trainer=? AND blocked IS NULL')
+      .bind(m.campaignId,id).all<{pokemon:number;name:string}>();
+    const names=new Map(holders.results.map(h=>[h.pokemon,h.name]));
+    scene=await planTeamScene(env.DB,m.campaignId,moved.map(({values:p})=>{
+      const name=names.get(p.dbId);
+      if(!name)fail(409,'POKEMON_NOT_AVAILABLE');
+      return {id:p.dbId,name,trainer:Number(id),reserve:p.isReserve};
+    }));
+  }
+  const lock=transfer||orderAdmin;
   const [saved]=await env.DB.batch([
     env.DB.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND revision=?
       AND (? IS NULL OR EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?))
+      ${lock?'AND '+teamUnlockedSQL:''} ${scene?'AND '+scene.guard:''}
       AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND ((role='master' AND ?=1) OR trainerId=?) AND status='active')`)
-      .bind(JSON.stringify(state),m.campaignId,id,row.revision,layout?.token??null,m.campaignId,id,layout?.token??null,account,m.campaignId,m.revision,Number(!!(equipAdmin||orderAdmin)),id),
+      .bind(JSON.stringify(state),m.campaignId,id,row.revision,layout?.token??null,m.campaignId,id,layout?.token??null,
+        ...(lock?teamLockArgs(m.campaignId,null,Number(id),transfer?Number(match?.[1]):null):[]),...(scene?.params??[]),
+        account,m.campaignId,m.revision,Number(!!(equipAdmin||orderAdmin)),id),
     ...changes,
-    env.DB.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(m.campaignId,account,path)
+    env.DB.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0').bind(m.campaignId,account,path),
+    ...(scene?.writes??[])
   ]);
   if(!saved.meta.changes)fail(409,'ROSTER_STALE','Scheda modificata. Riaprila prima di salvare.');
-  if(layout||transfer||orderAdmin)notify(id);
+  if(layout||transfer||orderAdmin)notify(id,!!scene);
   if(equipAdmin)return sheet(env,m,account,'/admin/trainers/'+id,state,id,row.revision+1);
   return result;
 }

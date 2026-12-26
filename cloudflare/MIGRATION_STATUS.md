@@ -26,9 +26,17 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 ## Console Master · Schede Pokémon e riordino
 
 - Il Master può consultare l'elenco e il dettaglio dei Pokémon della campagna, inclusi i selvatici. Le schede private sono separate dai profili che usano i giocatori. Per i Pokémon di squadra e in riserva il Worker rilegge proprietario, slot e valori correnti da D1 e applica gli stessi modificatori delle schede allenatore.
-- Il riordino verifica proprietà, slot duplicati, limite dei sei attivi e revisione della squadra. Una ripetizione senza modifiche evita nuove scritture e notifiche. Restano da migrare il catalogo mosse per specie, la creazione, la modifica generale, la duplicazione, il trasferimento Master e l’eliminazione delle schede.
+- Il riordino verifica proprietà, slot duplicati, limite dei sei attivi e revisione della squadra. Una ripetizione senza modifiche evita nuove scritture e notifiche. Restano da migrare la creazione, la modifica generale, la duplicazione e l’eliminazione delle schede.
 - Lo staging richiede `0067_admin_pokemon.sql` e il nuovo gruppo incrementale `adminPokemon`. Gli estratti precedenti lasciano il gruppo in attesa. Il Worker segnala l'importazione mancante invece di restituire un elenco parziale. Nessun nuovo file R2.
 - Verifica locale con il dump MariaDB dello staging e SQLite. Per tutte le 36 schede (28 con allenatore, 8 selvatiche) i campi esportati coincidono con elenco e dettaglio del Worker prima di ulteriori modifiche. I controlli mirati coprono anche un trasferimento successivo, l'isolamento tra campagne, i permessi e la ripetizione del riordino.
+
+### Movepool e trasferimenti Master
+
+- Il router Hono restituisce le mosse della specie e forma selezionata in ordine di apprendimento. I nomi alternativi confluiscono nella stessa mossa del catalogo, al rango minimo noto. L’adattatore offline conserva la corrispondenza dei nomi secondo la collation MariaDB.
+- Il Master può assegnare un selvatico o trasferire un Pokémon a una squadra o alla riserva. Il percorso condiviso con i regali dei giocatori verifica titolarità, ruoli, disponibilità degli slot, incontri e revisioni. Il trasferimento libera lo strumento nella Borsa di origine e aggiorna in un solo batch D1 proprietario, squadre, Porygon, Regia Luoghi e registro. Una nuova richiesta Master verso lo stesso proprietario e la stessa destinazione è ininfluente.
+- Il passaggio in riserva ritira il token e annulla i comandi pendenti. In caso di cambio di proprietario, chi seguiva il precedente allenatore rimane sul posto in modalità Resta. Nessuno spostamento automatico verso il nuovo allenatore.
+- Migrazioni `0068_species_moves.sql` e `0069_wild_profiles.sql`, con gruppi incrementali `speciesMoves` e `wildProfiles`. L’importazione aggiunge anche i valori di partenza dei selvatici senza sovrascrivere i progressi esistenti. I dati privati della scheda amministrativa restano separati dal profilo giocatore.
+- Verifiche locali su MariaDB e SQLite con 8 assegnazioni di selvatici annullate dopo il controllo, 12 movepool e confronto delle 36 schede. Smoke mirati su accesso Master, conflitti, trasferimenti ripetuti e stato dei token.
 
 ## Punto raggiunto in Luoghi e Moduli
 

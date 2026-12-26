@@ -1,13 +1,25 @@
 import {Hono} from 'hono';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
-import {gift,slots} from './team.ts';
-import {adminPokemon} from './admin-pokemon.ts';
+import {sceneChanged} from './sync.ts';
+import {gift,slots,masterTransfer} from './team.ts';
+import {adminPokemon,speciesMoves} from './admin-pokemon.ts';
 import {roster} from './roster.ts';
 
 export const rosterRouter=new Hono<ApiEnv>();
 
 rosterRouter.get('/admin/pokemon',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),null)));
+rosterRouter.get('/admin/pokemon/movepool',async c=>ok(await speciesMoves(c.env.DB,c.get('member'),c.req.query('speciesId'))));
 rosterRouter.get('/admin/pokemon/:id{[1-9][0-9]*}',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),Number(c.req.param('id')))));
+
+rosterRouter.post('/admin/pokemon/:id{[1-9][0-9]*}/transfer',async c=>{
+  const id=Number(c.req.param('id')),member=c.get('member');
+  const tags=await masterTransfer(c.env.DB,member,c.get('session').account.id,id,c.req.raw);
+  if(tags.length){
+    notifyCampaign(c,'inventory')(tags);
+    sceneChanged(c.env,c.executionCtx,member.campaignId)();
+  }
+  return ok(await adminPokemon(c.env.DB,member,id));
+});
 
 rosterRouter.get('/trainers/peers',async(c,next)=>{
   if(c.req.raw.method!=='GET')return next();
@@ -25,11 +37,15 @@ rosterRouter.post('/trainers/me/pokemon/:id/gift',async(c,next)=>{
   if(!/^[1-9]\d*$/.test(id)||!Number.isSafeInteger(Number(id)))return next();
   const tags=await gift(c.env.DB,c.get('member'),c.get('session').account.id,Number(id),c.req.raw);
   notifyCampaign(c,'inventory')(tags);
+  sceneChanged(c.env,c.executionCtx,c.get('member').campaignId)();
   return ok({});
 });
 for(const path of ['/admin/trainers/:id{[1-9][0-9]*}/pokemon/reorder','/admin/inventory/:id{[1-9][0-9]*}/equip','/admin/trainers/:id{[0-9]+}',
   '/trainers/me','/trainers/me/modules','/trainers/me/sync','/trainers/me/vitals',
   '/trainers/me/pokemon/:id{[0-9]+}/vitals','/trainers/me/pokemon/:id{[0-9]+}/transfer']){
   rosterRouter.all(path,async c=>ok(await roster(c.env,c.get('member'),c.get('session').account.id,c.req.raw,c.req.path,
-    id=>notifyCampaign(c,'inventory')(['master',id]))));
+    (id,scene)=>{
+      notifyCampaign(c,'inventory')(['master',id]);
+      if(scene)sceneChanged(c.env,c.executionCtx,c.get('member').campaignId)();
+    })));
 }

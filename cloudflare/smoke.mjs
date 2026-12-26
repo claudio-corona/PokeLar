@@ -39,9 +39,9 @@ const DB={
     };
   },
   batch(items){
-    sql.exec('BEGIN');
-    try{const results=items.map(x=>x.all());sql.exec('COMMIT');return results;}
-    catch(e){sql.exec('ROLLBACK');throw e;}
+    sql.exec('SAVEPOINT d1_batch');
+    try{const results=items.map(x=>x.all());sql.exec('RELEASE d1_batch');return results;}
+    catch(e){sql.exec('ROLLBACK TO d1_batch; RELEASE d1_batch');throw e;}
   }
 };
 const events=[];
@@ -119,6 +119,19 @@ assert.equal((await give()).status,200);
 assert.equal((await give()).status,404);
 assert.equal(sql.prepare('SELECT trainer FROM holders WHERE pokemon=7').get().trainer,3);
 assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available.includes(2),false);
+{
+  sql.exec(`SAVEPOINT movepool;
+    INSERT INTO species(id) VALUES(702),(703);
+    INSERT INTO species_moves VALUES(702,'[[31,null],[12,3],[31,2],[31,4],[12,1]]'),(703,'[]');
+    INSERT INTO battle_move_catalog VALUES(31,'{"id":31,"name_it":"Prima","mechanics_json":"private"}'),(12,'{"id":12,"name_it":"Seconda"}')`);
+  const moves=(actor,id)=>call(actor,'admin/pokemon/movepool?speciesId='+id);
+  assert.equal((await moves('2',702)).status,403);
+  assert.equal((await moves('1',704)).status,404);
+  assert.deepEqual((await (await moves('1',703)).json()).moves,[]);
+  assert.deepEqual((await (await moves('1',702)).json()).moves,
+    [{id:31,rank:2,name:'Prima'},{id:12,rank:1,name:'Seconda'}]);
+  sql.exec('ROLLBACK TO movepool; RELEASE movepool');
+}
 // The administrative view is independent of trainer snapshots and follows live gifts.
 {
   assert.equal((await call('2','admin/pokemon')).status,403);
@@ -146,6 +159,47 @@ assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available
   assert.equal(sql.prepare("SELECT count(*) n FROM audit WHERE action='/admin/trainers/3/pokemon/reorder'").get().n,1);
   assert.equal((await (await call('1','admin/pokemon/7')).json()).pokemon.slotNumber,1);
   assert.equal((await order('1',[{...first,slotNumber:2}])).status,200);
+  // Master-only transfers, including initial assignment of a wild Pokémon.
+  sql.exec(`SAVEPOINT master_transfer;
+    INSERT INTO imports(name) VALUES ('wildProfiles');
+    UPDATE admin_pokemon SET card=json_set(card,'$.masterNotes','only GM','$.battleProfile','hidden') WHERE pokemon=55;
+    INSERT INTO team_settings VALUES ('master',2,1,NULL),('master',3,1,NULL);
+    INSERT INTO wild_profiles VALUES ('master',55,1,1,'{"dbId":55,"name":"Porygon","hpMax":5,"hpCurrent":3,"willMax":2,"willCurrent":2}',NULL);
+    INSERT INTO scene_master_state VALUES ('master','{"revision":7,"pokemon":[{"id":7,"trainer_id":3,"name":"Demo"},{"id":55,"trainer_id":null,"name":"Porygon"}],"positions":[{"pokemon_id":7,"pokemon_mode":"follow","revision":1}]}');
+    INSERT INTO battle_encounters (campaign,name,status,state_json)
+      VALUES ('master','Lock','draft','{"participants":{"trainer:2":{"kind":"trainer","sourceId":2}}}')`);
+  const assign=(actor,pid,targetTrainerId,isReserve=false)=>call(actor,'admin/pokemon/'+pid+'/transfer','POST',{targetTrainerId,isReserve});
+  assert.equal((await assign('2',55,2)).status,403);
+  assert.equal((await assign('1',55,2)).status,409);
+  assert.equal(sql.prepare("SELECT count(*) n FROM holders WHERE pokemon=55").get().n,0);
+  assert.equal((await assign('1',7,2)).status,409);
+  assert.equal(sql.prepare("SELECT trainer FROM holders WHERE pokemon=7").get().trainer,3);
+  sql.exec("DELETE FROM battle_encounters WHERE name='Lock'");
+  const assigned=await (await assign('1',55,2)).json();
+  assert.equal(assigned.pokemon.trainerId,2);
+  assert.equal(assigned.pokemon.hpCurrent,3);
+  const owned=sql.prepare("SELECT profile,master_notes FROM profiles WHERE pokemon=55").get();
+  assert.equal(owned.master_notes,'only GM');
+  assert.doesNotMatch(owned.profile,/only GM|hidden/);
+  const revision=()=>sql.prepare("SELECT revision FROM roster WHERE trainer=2").get().revision;
+  const beforeRetry=revision();
+  assert.equal((await assign('1',55,2)).status,200);
+  assert.equal(revision(),beforeRetry);
+  const moved=await (await assign('1',7,2)).json();
+  assert.deepEqual([moved.pokemon.trainerId,moved.pokemon.slotNumber,moved.pokemon.heldItemId],[2,2,null]);
+  const scene=()=>JSON.parse(sql.prepare("SELECT data FROM scene_master_state WHERE campaign='master'").get().data);
+  assert.equal(scene().pokemon.find(p=>p.id===7).trainer_id,2);
+  assert.equal(scene().positions[0].pokemon_mode,'stay');
+  assert.equal((await assign('1',7,2,true)).status,200);
+  assert.equal(scene().positions[0].pokemon_mode,'ball');
+  assert.equal(scene().pokemon.some(p=>p.id===7),false);
+  assert.equal((await assign('1',7,3)).status,200);
+  assert.equal(scene().pokemon.find(p=>p.id===7).trainer_id,3);
+  assert.equal((await order('1',[{...first,isReserve:true}])).status,200);
+  assert.equal(scene().pokemon.some(p=>p.id===7),false);
+  assert.equal((await order('1',[first])).status,200);
+  assert.equal(scene().pokemon.find(p=>p.id===7).trainer_id,3);
+  sql.exec('ROLLBACK TO master_transfer; RELEASE master_transfer');
   sql.exec("DELETE FROM admin_pokemon; DELETE FROM imports WHERE name='adminPokemon'; DELETE FROM campaigns WHERE id='foreign'");
 }
 sql.prepare("INSERT INTO module_defs VALUES ('master','ROCKET',?)").run(JSON.stringify({

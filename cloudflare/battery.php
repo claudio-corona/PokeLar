@@ -23,8 +23,8 @@ if(pokelar_table_exists($db,'battle_shadow_wounds')){
     }
 }
 foreach($db->query("SELECT p.* FROM trainer_pokemon p JOIN campaign_config c ON c.id=p.campaign_id
-    JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=c.id AND t.is_archived=0
-    WHERE c.status IN ('active','archived')") as $pokemon){
+    LEFT JOIN trainers t ON t.id=p.trainer_id AND t.campaign_id=c.id AND t.is_archived=0
+    WHERE (p.trainer_id IS NULL OR t.id IS NOT NULL) AND c.status IN ('active','archived')") as $pokemon){
     $scope=$pokemon['campaign_id'];
     $species=pokelar_progression_species($db,(int)$pokemon['species_id']);
     $projected=pokelar_campaign_project($db,$pokemon,true);
@@ -57,8 +57,8 @@ foreach($db->query("SELECT p.* FROM trainer_pokemon p JOIN campaign_config c ON 
 foreach(['trainer'=>'trainers','pokemon'=>'trainer_pokemon'] as $kind=>$table){
     $owner=$kind==='pokemon'?'p.trainer_id':'p.id';
     foreach($db->query("SELECT p.* FROM $table p JOIN campaign_config c ON c.id=p.campaign_id
-        JOIN trainers t ON t.id=$owner AND t.campaign_id=c.id AND t.is_archived=0
-        WHERE c.status IN ('active','archived')") as $subject){
+        LEFT JOIN trainers t ON t.id=$owner AND t.campaign_id=c.id AND t.is_archived=0
+        WHERE ($owner IS NULL OR t.id IS NOT NULL) AND c.status IN ('active','archived')") as $subject){
         $isPokemon=$kind==='pokemon';
         $species=$isPokemon?pokelar_progression_species($db,(int)$subject['species_id']):[];
         $traits=$isPokemon?pokelar_pokemon_traits($subject,$species):pokelar_trainer_traits($subject,[]);

@@ -12,7 +12,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
 // Older snapshots must leave newly added incremental groups pending.
-for(const [group,marker] of Object.entries({adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
+for(const [group,marker] of Object.entries({wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
   if(existsSync(join(dir,marker)))continue;
   if(rows.some(([table])=>groups[group].includes(table)))throw Error('Pacchetto '+group+' incompleto');
   pending=pending.filter(name=>name!==group);
@@ -39,6 +39,15 @@ if(!audioOnly&&pending.includes('adminPokemon')&&db.prepare(`SELECT 1 FROM holde
     LEFT JOIN admin_pokemon a ON a.campaign=h.campaign AND a.pokemon=h.pokemon
     WHERE a.card IS NULL OR a.card->>'$.trainerId' IS NOT h.trainer LIMIT 1`).get())
   throw Error('Schede Pokémon incomplete o non coerenti con i proprietari');
+if(!audioOnly&&pending.includes('wildProfiles')&&db.prepare(`SELECT 1 FROM admin_pokemon a
+    LEFT JOIN wild_profiles w USING(campaign,pokemon)
+    WHERE (a.card->>'$.trainerId' IS NULL)<>(w.pokemon IS NOT NULL) LIMIT 1`).get())
+  throw Error('Profili selvatici incompleti o con proprietario');
+if(!audioOnly&&pending.includes('speciesMoves')&&db.prepare(`SELECT 1 FROM species s
+    LEFT JOIN species_moves sm ON sm.species=s.id LEFT JOIN json_each(sm.entries) e ON true
+    LEFT JOIN battle_move_catalog c ON c.id=e.value->>0
+    WHERE sm.species IS NULL OR (e.key IS NOT NULL AND c.id IS NULL) LIMIT 1`).get())
+  throw Error('Catalogo mosse per specie incompleto');
 const bytes=key=>readFileSync(join(dir,'objects',key.slice(-64)));
 for(const key of objects){
   if(!/^pokelar\/v1\/[a-f0-9]{64}$/.test(key)||hash(bytes(key))!==key.slice(-64))throw Error('Oggetto mancante o corrotto');
@@ -141,7 +150,17 @@ if(extension){
     const ids=rows=>JSON.stringify(rows.map(r=>[r.campaign,r.pokemon]));
     if(ids(await query(keys))!==ids(db.prepare(keys).all()))throw Error('Identità Pokémon cambiate');
   }
-  const subset=commands.filter(cmd=>pending.flatMap(name=>groups[name]).includes(cmd.sql.split(' ')[2]));
+  const tablesToAdd=new Set(pending.flatMap(name=>groups[name]));
+  // The earlier baseline exports contained owned Pokémon only. Add the missing wild rows
+  // on upgrade, without replacing anything already changed in the staging campaign.
+  const wild=new Set(pending.includes('wildProfiles')?db.prepare('SELECT campaign,pokemon FROM wild_profiles').all()
+    .map(r=>JSON.stringify([r.campaign,r.pokemon])):[]);
+  const subset=commands.filter(({sql,params})=>{
+    const table=sql.split(' ')[2];
+    if(tablesToAdd.has(table))return true;
+    if(table==='item_progression')return params[1]==='pokemon'&&wild.has(JSON.stringify([params[0],params[2]]));
+    return ['pokemon_happiness_baseline','defensive_traits','vital_traits'].includes(table)&&wild.has(JSON.stringify(params.slice(0,2)));
+  });
   commands.length=0;
   commands.push(...subset);
   objects.clear();
