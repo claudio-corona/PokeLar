@@ -5,6 +5,7 @@ import {battleFormulaPool} from './battle-formulas.ts';
 import {escalateCondition,progressiveDamageRoll} from './battle-rules.ts';
 import {craftingOutcome} from './crafting-outcome.ts';
 import {damageEnvironment,computeDamageWithWeather,conditionBlockedByField,damageAfterType,typeModifier} from './battle-rules.ts';
+import {mock} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {migrate} from './schema.mjs';
 import assert from 'node:assert/strict';
@@ -2362,9 +2363,21 @@ assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve'
 // Only a decisive +1 success offers the existing Fate decision, without charging for the preview.
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'next'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'settings',combatRules:{autoRoll:true}})).status,200);
+// Fix only the four accuracy dice for this decision matrix. The Worker still
+// has to reject client-provided faces and success totals in automatic mode.
+let accuracyFaces=[1,1,1,1];
+const sample=crypto.getRandomValues.bind(crypto);
+const accuracySamples=mock.method(crypto,'getRandomValues',array=>{
+  if(array instanceof Uint8Array&&array.length===8){
+    array.set(accuracyFaces.map(face=>face-1));
+    return array;
+  }
+  return sample(array);
+});
 const fateDecisionMove={action:'submit',kind:'move',key:'p:80',moveId:8002,targets:[modifierTarget],roll:{mode:'physical',faces:[1,1,1,1]}};
 const fateDecisionId=(await (await call('2',`battle/${modifierBattle}`,'POST',fateDecisionMove)).json()).pendingId;
 const fatePending=async id=>(await (await call('2',`battle/${modifierBattle}`)).json()).battle.state.pending.find(p=>p.id===id);
+assert.equal((await fatePending(fateDecisionId)).roll.mode,'digital');
 assert.equal((await fatePending(fateDecisionId)).askFate,true);
 assert.equal((await fatePending(fateDecisionId)).fateOutcome,'Precisione riuscita');
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_accuracy',pendingId:fateDecisionId})).status,409);
@@ -2379,12 +2392,14 @@ assert.equal((await call('2',`battle/${modifierBattle}`,'POST',declineDecision))
 assert.equal((await fatePending(fateDecisionId)).askFate,undefined);
 assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).willCurrent,decisionWillBefore);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:fateDecisionId,decision:'cancel'})).status,200);
-for(const variant of [{fatePrompt:false},{roll:{mode:'physical',faces:[6,1,1,1]}},{roll:{mode:'physical',faces:[1,1,1,1],difficulty:3}}]){
+for(const variant of [{fatePrompt:false},{roll:{mode:'physical',faces:[1,1,1,1]}}]){
+  accuracyFaces=variant.fatePrompt===false?[1,1,1,1]:[6,1,1,1];
   const noPromptId=(await (await call('2',`battle/${modifierBattle}`,'POST',{...fateDecisionMove,...variant})).json()).pendingId;
   assert.ok(noPromptId);
   assert.equal((await fatePending(noPromptId)).askFate,undefined);
   assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:noPromptId,decision:'cancel'})).status,200);
 }
+accuracyFaces=[1,1,1,1];
 const acceptedFate=(await (await call('2',`battle/${modifierBattle}`,'POST',fateDecisionMove)).json()).pendingId;
 assert.equal((await fatePending(acceptedFate)).askFate,true);
 assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'push_fate',pendingId:acceptedFate})).status,200);
@@ -2409,6 +2424,7 @@ assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'push_fat
 assert.equal((await fatePending(deferredAccept)).roll.passed,true);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:deferredAccept,decision:'cancel'})).status,200);
 // Committing a response locks the attack even if the response is later cancelled.
+accuracyFaces=[6,1,1,1];
 const answeredAttack=(await (await call('2',`battle/${modifierBattle}`,'POST',{...fateDecisionMove,roll:{mode:'successes',successes:1}})).json()).pendingId;
 const lockedResponse=(await (await call('1',`battle/${modifierBattle}`,'POST',{action:'submit',kind:'noDefense',key:modifierTarget,reactionTo:answeredAttack})).json()).pendingId;
 assert.ok(lockedResponse);
@@ -2418,7 +2434,8 @@ assert.equal((await fatePending(answeredAttack)).accuracyLocked,true);
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:answeredAttack,decision:'cancel'})).status,200);
 // A single extra success may unlock a critical on the simple canonical path.
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'participant',key:'p:80',willDelta:1})).status,200);
-const criticalDecisionMove={...fateDecisionMove,roll:{mode:'successes',successes:3}};
+accuracyFaces=[6,6,6,1];
+const criticalDecisionMove={...fateDecisionMove,roll:{mode:'successes',successes:0}};
 const criticalDecision=(await (await call('2',`battle/${modifierBattle}`,'POST',criticalDecisionMove)).json()).pendingId;
 assert.equal((await fatePending(criticalDecision)).fateOutcome,'Colpo critico');
 assert.equal((await call('2',`battle/${modifierBattle}`,'POST',{action:'decline_fate',pendingId:criticalDecision})).status,200);
@@ -2432,8 +2449,10 @@ for(const armor of [true,false]){
   assert.equal((await fatePending(protectedCritical)).askFate,undefined);
   const protectedDamage=await (await call('1',`battle/${modifierBattle}`,'POST',{action:'roll_damage',pendingId:protectedCritical,targetKey:modifierTarget,beforeDefense:4,defense:0,roll:{mode:'successes',successes:0}})).json();
   assert.equal(protectedDamage.damageBreakdown.critical,0);
+  assert.equal(protectedDamage.damageRoll.mode,'digital');
   assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'resolve',pendingId:protectedCritical,decision:'cancel'})).status,200);
 }
+accuracySamples.mock.restore();
 assert.equal((await call('1',`battle/${modifierBattle}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${modifierBattle}`,'DELETE')).status,200);
 
@@ -2857,6 +2876,151 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   await post({action:'resolve',pendingId:random.pendingId,decision:'cancel'});
   await post({...move,tableTarget:Other});
   assert.deepEqual((await view()).pending[0].targets,[Enemy]);
+  await post({action:'end'});
+  assert.equal((await call('1',path,'DELETE')).status,200);
+  sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(priorProfile);
+  sql.prepare('UPDATE battle_move_catalog SET record=? WHERE id=880').run(priorCatalogue);
+}
+
+// Canonical groups use one roll per recipient, with one self effect across the entire attack.
+{
+  const {opportunity,addedGroups}=await import('./battle-added-effects.ts');
+  assert.equal(opportunity(1,['serene-grace'],[],true).length,3);
+  assert.deepEqual(opportunity(2,[],['wonder-skin'],true),[]);
+  assert.equal(addedGroups(null,'ember')[0].effects[0].condition,'burn');
+  const priorProfile=sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile;
+  const priorCatalogue=sql.prepare('SELECT record FROM battle_move_catalog WHERE id=880').get().record;
+  const profile=JSON.parse(priorProfile);
+  profile.derived.targetLimit=2;
+  profile.derived.evasion=3;
+  profile.moves.find(m=>m.id===8002).effects='Descrizione della mossa';
+  sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(JSON.stringify(profile));
+  const group=(id,recipient,chanceDice,effects)=>({id,recipient,chanceDice,rollScope:recipient==='user'?'per_action':'per_recipient',effects});
+  const groups=[
+    group('g1','user',0,[{kind:'stat',stat:'spe',amount:2},{kind:'accuracy_dice',amount:1},{kind:'accuracy_successes',amount:1}]),
+    group('g2','resolved_target',0,[{kind:'condition',condition:'paralysis'},{kind:'stat',stat:'specialDefense',amount:-1}]),
+    group('g3','resolved_target',2,[{kind:'stat',stat:'dex',amount:-1},{kind:'condition',condition:'confusion'}])
+  ];
+  const book={...JSON.parse(priorCatalogue),target:'Tutti i nemici a portata',effects_json:JSON.stringify({version:1,groups})};
+  const save=data=>sql.prepare('UPDATE battle_move_catalog SET record=? WHERE id=880').run(JSON.stringify(data));
+  save(book);
+  const id=(await (await call('1','battle','POST',{name:'Effect groups'})).json()).id;
+  const path='battle/'+id;
+  const post=async(body,actor='1',status=200)=>{
+    const res=await call(actor,path,'POST',body);
+    const data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  const view=async(actor='1')=>(await (await call(actor,path)).json()).battle.state;
+  const key='p:80';
+  const actor=async k=>(await view()).participants.find(p=>p.key===k);
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  for(const name of ['First','Second']){
+    await post({action:'add',kind:'pokemon',custom:true,name,team:'red',hpMax:50,types:'normal',defense:3,specialDefense:3,abilities:name==='Second'?['shield-dust']:[]});
+  }
+  await selectOwnedBattleAbilities(id);
+  await post({action:'settings',combatRules:{actionLimit:5,damageMode:'maximum',autoRoll:false}});
+  await post({action:'start'});
+  const {First,Second}=Object.fromEntries((await view()).participants.map(p=>[p.name,p.key]));
+  const move={action:'submit',kind:'move',moveId:8002,key,targets:[First,Second],roll:{mode:'successes',successes:2}};
+  save({...book,effects_json:{version:1,groups:[groups[0],groups[0]]}});
+  await post(move,'2',501);
+  save(book);
+  const {pendingId}=await post(move,'2');
+  await post({action:'roll_damage',pendingId,targetKey:First});
+  const command={action:'resolve',pendingId,targetKey:First,decision:'confirm',requestId:'effect-confirm-first'};
+  save({...book,power:'9'});
+  await post(command,'1',409);
+  assert.equal((await actor(First)).hp.current,50);
+  save(book);
+  const first=await post(command);
+  assert.deepEqual((await post(command)).addedEffects,first.addedEffects);
+  assert.equal(first.addedEffects.length,3);
+  const chance=first.addedEffects[2];
+  assert.equal(chance.opportunity.length,2);
+  assert.equal(chance.effects[0].amount,chance.opportunity.includes(6)?-1:0);
+  assert.equal(chance.effects[1].applied,chance.opportunity.includes(6));
+  assert.ok((await actor(First)).conditions.some(c=>c.id==='paralysis'));
+  const player=(await view('2')).pending[0];
+  assert.equal(player.profileResolved,undefined);
+  assert.equal(player.effectProfile,undefined);
+  assert.equal(player.damageBase,6);
+  await post({action:'roll_damage',pendingId,targetKey:Second});
+  const second=await post({action:'resolve',pendingId,targetKey:Second,decision:'confirm'});
+  assert.deepEqual(second.addedEffects.map(g=>g.group),['g2','g3']);
+  assert.deepEqual(second.addedEffects[1].opportunity,[]);
+  assert.equal(second.addedEffects[1].effects[1].applied,false);
+  const mon=(await actor(key)).pokemon;
+  assert.equal(mon.stats.spe,6);
+  assert.equal(mon.moves.find(m=>m.id===8002).previewAccuracyPool,5);
+  assert.equal(JSON.parse(sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile).stats.spe,4);
+  save({...book,target:'Un nemico'});
+  const next=await post({...move,targets:[First],roll:{mode:'successes',successes:1}},'2');
+  const pending=(await view()).pending[0];
+  assert.equal(pending.roll.effectiveSuccesses,2);
+  assert.equal(pending.damageBase,8);
+  assert.equal(pending.highestDefense,2);
+  await post({action:'roll_damage',pendingId:next.pendingId,targetKey:First});
+  assert.equal((await post({action:'resolve',pendingId:next.pendingId,decision:'confirm',skipAdditionalEffects:true})).addedEffects,undefined);
+  // Only the owner sees an incoming request. Concealed actors never disclose the move or source.
+  const attack={action:'submit',kind:'move',label:'Private name',key:Second,targets:[key],
+    move:{name:'Hidden attack',type:'normal',category:'physical'},roll:{mode:'successes',successes:2},fatePrompt:false};
+  await post({action:'participant',key:Second,visible:false});
+  const incoming=(await post(attack)).pendingId;
+  const reply={action:'submit',kind:'evade',key,reactionTo:incoming};
+  assert.deepEqual((await view('2')).reactable,[{id:incoming,targetKey:key,attacker:'Soggetto non identificato',label:'Azione in arrivo',accuracy:2,options:['evade']}]);
+  await post({...reply,roll:{mode:'successes',successes:4}},'2',400);
+  const manual=await post({...reply,roll:{mode:'successes',successes:2,pool:99,automatic:20,difficulty:1}},'2');
+  assert.equal(manual.roll.pool,3);
+  assert.equal(manual.roll.difficulty,2);
+  assert.equal(manual.roll.automatic,0);
+  assert.deepEqual((await view('2')).reactable,[]);
+  await post({action:'resolve',pendingId:manual.pendingId,decision:'confirm'});
+  await post({action:'roll_damage',pendingId:incoming,targetKey:key,beforeDefense:5},'1',409);
+  await post({action:'resolve',pendingId:incoming,decision:'cancel'});
+  await post({action:'settings',combatRules:{autoRoll:true,actionLimit:5}});
+  const automatic=(await post(attack)).pendingId;
+  await post({action:'roll_damage',pendingId:automatic,targetKey:key,beforeDefense:5},'1',409);
+  const choose={...reply,reactionTo:automatic,requestId:'auto-defense-001',roll:{mode:'successes',successes:100},fatePrompt:false};
+  const result=await post(choose,'2');
+  assert.equal(result.roll.mode,'digital');
+  assert.equal(result.roll.faces.length,3);
+  assert.deepEqual((await post(choose,'2')).roll,result.roll);
+  assert.equal((await actor(key)).roundActions,4);
+  assert.equal((await view()).pending.length,1);
+  assert.equal((await view()).pending[0].responsesByTarget[key].passed,result.roll.passed);
+  await post({...choose,requestId:'auto-defense-002'},'2',409);
+  await post({action:'resolve',pendingId:automatic,decision:'cancel'});
+  const free=(await post(attack)).pendingId;
+  await post({action:'submit',kind:'noDefense',key,reactionTo:free},'2');
+  assert.equal((await actor(key)).roundActions,4);
+  assert.equal((await view()).pending[0].responsesByTarget[key].kind,'noDefense');
+  await post({action:'resolve',pendingId:free,decision:'cancel'});
+  const fixed=(await post({...attack,move:{...attack.move,properties:'Infallibile'}})).pendingId;
+  assert.deepEqual((await view('2')).reactable,[]);
+  await post({...reply,reactionTo:fixed},'2',409);
+  await post({action:'resolve',pendingId:fixed,decision:'cancel'});
+  // Force a one-success miss in the fixture. The auto step must wait for the owner.
+  await post({action:'participant',key,willDelta:1});
+  const decisive=(await post({...attack,roll:{mode:'successes',successes:1}})).pendingId;
+  const evasionSamples=mock.method(crypto,'getRandomValues',array=>array instanceof Uint8Array&&array.length===6?array.fill(0):sample(array));
+  const choice=await post({...reply,reactionTo:decisive},'2');
+  evasionSamples.mock.restore();
+  assert.equal((await view('2')).pending.find(p=>p.id===choice.pendingId)?.askFate,true);
+  await post({action:'roll_damage',pendingId:decisive,targetKey:key,beforeDefense:5},'1',409);
+  const spend={action:'push_fate',pendingId:choice.pendingId,requestId:'auto-evade-fate-01'};
+  const before=(await actor(key)).will.current;
+  await post(spend,'2');
+  await post(spend,'2');
+  assert.equal((await actor(key)).will.current,before-1);
+  assert.equal((await actor(key)).roundActions,5);
+  assert.equal((await view()).pending[0].responsesByTarget[key].passed,true);
+  await post({action:'resolve',pendingId:decisive,decision:'cancel'});
+  const exhausted=(await post(attack)).pendingId;
+  assert.deepEqual((await view('2')).reactable,[]);
+  await post({...reply,reactionTo:exhausted},'2',409);
+  await post({action:'resolve',pendingId:exhausted,decision:'cancel'});
   await post({action:'end'});
   assert.equal((await call('1',path,'DELETE')).status,200);
   sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(priorProfile);
