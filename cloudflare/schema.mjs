@@ -1,5 +1,6 @@
 import {readFileSync,readdirSync} from 'node:fs';
 export const groups={
+  pokemonCreation:['pokemon_templates','pokemon_natures','pokeball_catalog'],
   speciesMoves:['species_moves'],
   battleSpecies:['battle_species'],
   adminPokemon:['admin_pokemon'],

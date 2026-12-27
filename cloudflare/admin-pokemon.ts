@@ -67,7 +67,7 @@ export async function speciesMoves(db:D1Database,m:Member,speciesId:string|undef
   const moves=[];
   for(const row of rows.results){
     if(row.loaded===null||row.id!==null&&!row.record)fail(503,'MOVEPOOL_IMPORT_REQUIRED');
-    if(!row.record)continue;
+    if(!row.record||row.id===null)continue;
     const move=JSON.parse(row.record);
     moves.push({id:row.id,name:move.name_it,nameEn:move.name_en,rank:row.rank,type:move.move_type,
       category:move.category,accuracyFormula:move.accuracy_formula,damageFormula:move.damage_formula,

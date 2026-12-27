@@ -156,6 +156,43 @@ assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available
   assert.deepEqual((await (await moves('1',703)).json()).moves,[]);
   assert.deepEqual((await (await moves('1',702)).json()).moves,
     [{id:31,rank:2,name:'Prima'},{id:12,rank:1,name:'Seconda'}]);
+  sql.exec(`INSERT INTO imports(name) VALUES ('pokemonCreation'),('adminPokemon'),('wildProfiles'),('trainingLocks');
+    INSERT INTO pokemon_templates VALUES(702,'{"species":"Test","dexNumber":"#137","types":"Normale","hpBase":4,"stats":{"str":1,"dex":2,"vit":2,"spe":2,"ins":2},"attrLimits":{},"socialStats":[],"abilities":[]}');
+    INSERT INTO pokemon_natures VALUES ('Calm');
+    INSERT INTO pokeball_catalog VALUES (11,'Ball',NULL);
+    INSERT INTO rules VALUES ('master','{"defenseMode":"separate","ranks":[{},{"name":"Rookie","attributes":2,"social":2,"skills":10,"skillCap":2}]}')`);
+  const create=(actor,body,owner)=>call(actor,owner?'admin/trainers/'+owner+'/pokemon':'admin/pokemon','POST',
+    {speciesId:702,rank:'Rookie',name:'Test',...body});
+  assert.equal((await create('2',{})).status,403);
+  assert.equal((await create('1',{moves:[{moveId:31}]})).status,400);
+  assert.equal((await create('1',{pokeballItemId:333})).status,400);
+  sql.exec(`INSERT INTO pokemon_templates VALUES(703,'{"species":"Other","dexNumber":"#007","types":"Acqua","hpBase":6,"weightKg":6.2}')`);
+  const added=await create('1',{moves:[{moveId:12,name:'Falso'}],pokeballItemId:11,masterNotes:'privato'});
+  assert.equal(added.status,201);
+  const wild=(await added.json()).pokemon;
+  assert.equal(wild.moves[0].name,'Seconda');
+  assert.equal(wild.pokeballName,'Ball');
+  assert.doesNotMatch(sql.prepare('SELECT profile FROM wild_profiles WHERE pokemon=?').get(wild.dbId).profile,/privato/);
+  const generated=await create('1',{autoGenerate:true,stats:{str:100},moves:[{moveId:31}]},3);
+  assert.equal(generated.status,201);
+  const generatedCard=(await generated.json()).pokemon;
+  assert.equal(generatedCard.trainerId,3);
+  assert.equal(generatedCard.nature,'Calm');
+  assert.equal(generatedCard.pendingProgression.attributes,2);
+  assert.equal(generatedCard.moves.length,1);
+  assert.equal(generatedCard.moves[0].moveId,12);
+  assert.equal(generatedCard.stats.str,1);
+  assert.equal(Object.values(generatedCard.skills).reduce((a,b)=>a+b),10);
+  assert.equal(sql.prepare('SELECT porygon FROM profiles WHERE pokemon=?').get(generatedCard.dbId).porygon,1);
+  const change=await call('1','admin/pokemon/'+generatedCard.dbId,'PUT',{
+    progressionVersion:generatedCard.progressionVersion,speciesId:703,species:'Other',dexNumber:'#007',pokeballItemId:11});
+  assert.equal(change.status,200);
+  const changed=(await change.json()).pokemon;
+  assert.equal(changed.speciesId,703);
+  assert.equal(changed.hpMax,8);
+  assert.equal(changed.pokeballItemId,11);
+  assert.deepEqual(changed.skills,generatedCard.skills);
+  assert.equal(sql.prepare('SELECT porygon FROM profiles WHERE pokemon=?').get(changed.dbId).porygon,0);
   sql.exec('ROLLBACK TO movepool; RELEASE movepool');
 }
 {

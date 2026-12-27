@@ -1,4 +1,4 @@
-import {editPokemon,duplicatePokemon} from './pokemon-editor.ts';
+import {editPokemon,duplicatePokemon,createPokemon} from './pokemon-editor.ts';
 import {trainerIndex} from './trainer-sheets.ts';
 import {deletePokemon} from './pokemon-delete.ts';
 import {Hono} from 'hono';
@@ -25,6 +25,16 @@ for(const path of ['/admin/trainers','/admin/trainers/:source{[1-9][0-9]*}/dupli
 rosterRouter.get('/admin/pokemon',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),null)));
 rosterRouter.get('/admin/pokemon/movepool',async c=>ok(await speciesMoves(c.env.DB,c.get('member'),c.req.query('speciesId'))));
 rosterRouter.get('/admin/pokemon/:id{[1-9][0-9]*}',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),Number(c.req.param('id')))));
+
+for(const path of ['/admin/pokemon','/admin/trainers/:id{[1-9][0-9]*}/pokemon']){
+  rosterRouter.post(path,async c=>{
+    const member=c.get('member');
+    const {id,tags}=await createPokemon(c.env.DB,member,c.get('session').account.id,c.req.raw,c.req.param('id'));
+    notifyCampaign(c,'inventory')(tags);
+    sceneChanged(c.env,c.executionCtx,member.campaignId)();
+    return ok(await adminPokemon(c.env.DB,member,id),201);
+  });
+}
 
 rosterRouter.put('/admin/pokemon/:id{[1-9][0-9]*}',async c=>{
   const id=Number(c.req.param('id')),member=c.get('member');

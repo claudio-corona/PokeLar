@@ -19,3 +19,15 @@ foreach($db->query('SELECT id,is_custom,evolution_json FROM pokemon_species ORDE
     row('battle_species',[(int)$species['id'],(int)$species['is_custom'],in_array($stage,[1,2,3],true)?$stage:null]);
 }
 if(!touch($dir.'/battle-species'))throw new RuntimeException('Esportazione stadi evolutivi incompleta.');
+
+foreach($db->query('SELECT id,weight_kg FROM pokemon_species ORDER BY id') as $species){
+    $id=(int)$species['id'];
+    $template=pokelar_admin_inherit_species($db,[],$id);
+    $template['weightKg']=$species['weight_kg']===null?null:(float)$species['weight_kg'];
+    row('pokemon_templates',[$id,json_encode($template,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+}
+foreach($db->query("SELECT DISTINCT TRIM(name_en) name FROM pokemon_natures WHERE TRIM(name_en)<>'' ORDER BY name") as $nature)
+    row('pokemon_natures',[$nature['name']]);
+foreach($db->query('SELECT id,name,slug,category,image_url FROM items ORDER BY id') as $item)
+    if(pokelar_is_pokeball($item))row('pokeball_catalog',[(int)$item['id'],$item['name'],$item['image_url']]);
+if(!touch($dir.'/pokemon-creation'))throw new RuntimeException('Esportazione modelli Pokémon incompleta.');

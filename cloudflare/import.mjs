@@ -12,7 +12,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
 // Older snapshots must leave newly added incremental groups pending.
-for(const [group,marker] of Object.entries({battleSpecies:'battle-species',trainerSheets:'trainer-sheets',trainingLocks:'training-locks',wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
+for(const [group,marker] of Object.entries({pokemonCreation:'pokemon-creation',battleSpecies:'battle-species',trainerSheets:'trainer-sheets',trainingLocks:'training-locks',wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
   if(existsSync(join(dir,marker)))continue;
   if(rows.some(([table])=>groups[group].includes(table)))throw Error('Pacchetto '+group+' incompleto');
   pending=pending.filter(name=>name!==group);
@@ -53,6 +53,9 @@ if(!audioOnly&&pending.includes('speciesMoves')&&db.prepare(`SELECT 1 FROM speci
   throw Error('Catalogo mosse per specie incompleto');
 if(!audioOnly&&pending.includes('battleSpecies')&&db.prepare('SELECT 1 FROM species s LEFT JOIN battle_species b ON b.species=s.id WHERE b.species IS NULL LIMIT 1').get())
   throw Error('Catalogo stadi evolutivi incompleto');
+if(!audioOnly&&pending.includes('pokemonCreation')&&(!db.prepare('SELECT 1 FROM pokemon_natures LIMIT 1').get()||
+    db.prepare('SELECT 1 FROM species s LEFT JOIN pokemon_templates t ON t.species=s.id WHERE t.species IS NULL LIMIT 1').get()))
+  throw Error('Modelli Pokémon o Nature incompleti');
 const bytes=key=>readFileSync(join(dir,'objects',key.slice(-64)));
 for(const key of objects){
   if(!/^pokelar\/v1\/[a-f0-9]{64}$/.test(key)||hash(bytes(key))!==key.slice(-64))throw Error('Oggetto mancante o corrotto');
