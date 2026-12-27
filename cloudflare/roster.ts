@@ -72,7 +72,7 @@ function trainer(state:State,data:Fields,sync:boolean,trainerId:string){
     state.trainer.porygonInsideIds=ids;
   }
 }
-function moveToSlot(state:State,entry:Entry,data:Fields){
+export function moveToSlot(state:State,entry:Entry,data:Fields){
   only(data,['isReserve','slotNumber']);
   const reserve=data.isReserve;
   if(typeof reserve!=='boolean')fail(400,'INVALID_DESTINATION');

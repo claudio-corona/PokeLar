@@ -62,7 +62,7 @@ export async function masterTransfer(db:D1Database,m:Member,account:string,pid:n
   return transfer(db,m,account,pid,row.trainer,body.targetTrainerId,body.isReserve??false,null);
 }
 
-function wildEntry(raw:string,porygon:boolean):State['pokemon'][number]{
+export function wildEntry(raw:string,porygon:boolean):State['pokemon'][number]{
   const {dbId,hpCurrent,hpMax,willCurrent,willMax,hpPercent,statusCondition,hungerPercent,notes,potionStabilized}=JSON.parse(raw);
   return {mega:false,transferBlock:null,healingBlock:null,porygon,values:{
     dbId,hpCurrent,hpMax,willCurrent,willMax,hpPercent,statusCondition,hungerPercent,notes,potionStabilized,

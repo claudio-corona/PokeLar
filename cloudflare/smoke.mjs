@@ -324,6 +324,41 @@ assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available
     INSERT INTO locked_wounds VALUES ('master',1,7,1,100);
     UPDATE scene_master_state SET data=json_set(data,'$.positions[0].id',4,'$.visibility',json('[{"position_id":4},{"position_id":5}]'))`);
   const removeCard=(actor,pid)=>call(actor,'admin/pokemon/'+pid,'DELETE');
+  sql.exec(`SAVEPOINT edit_pokemon;
+    INSERT INTO item_progression VALUES ('master','pokemon',7,'{"rank":1,"attributes":{"str":1,"dex":2,"vit":2,"spe":1,"ins":2},"social":{},"limits":{},"vitals":{}}');
+    UPDATE admin_pokemon SET card=json_patch(card,'{"progressionVersion":"v1","name":"Demo","types":"Acqua","rank":"Rookie","skills":{"allerta":1,"legacy":2},"hpBase":2,"attrLimits":{}}') WHERE pokemon=7;`);
+  const edit=(actor,changes={})=>call(actor,'admin/pokemon/7','PUT',{dbId:7,progressionVersion:'v1',
+    name:'Test',masterNotes:'hidden',expectedSkills:{legacy:2,allerta:1},skills:{alert:3},stats:{dex:4},
+    abilities:[{name:'Manuale',isActive:true}],moves:[{name:'Prova',isPrepared:true}],...changes});
+  assert.equal((await edit('2')).status,403);
+  assert.equal((await edit('1')).status,409);
+  assert.equal(scene().pokemon.find(p=>p.id===7).name,'Demo');
+  sql.exec('DELETE FROM pokemon_training_locks');
+  assert.equal((await edit('1',{expectedSkills:{}})).status,409);
+  assert.equal((await edit('1',{abilities:[{id:88,name:'Foreign'}]})).status,409);
+  const updated=await edit('1');
+  assert.equal(updated.status,200);
+  const edited=(await updated.json()).pokemon;
+  assert.equal(edited.derived.initiative,7);
+  assert.deepEqual(edited.skills,{legacy:2,alert:3});
+  assert.ok(edited.moves[0].id>0&&edited.abilities[0].id>0);
+  assert.equal(scene().pokemon.find(p=>p.id===7).name,'Test');
+  for(const table of ['profiles','dex_members']){
+    const profile=sql.prepare('SELECT profile FROM '+table+' WHERE pokemon=7').get().profile;
+    assert.doesNotMatch(profile,/hidden|masterNotes|battleProfile/);
+    assert.equal(JSON.parse(profile).moves[0].id,edited.moves[0].id);
+  }
+  assert.equal((await edit('1')).status,409);
+  const duplicate=actor=>call(actor,'admin/pokemon/7/duplicate','POST',{});
+  assert.equal((await duplicate('2')).status,403);
+  const copy=await duplicate('1');
+  assert.equal(copy.status,201);
+  const clone=(await copy.json()).pokemon;
+  assert.equal(clone.name,'Test (Copia)');
+  assert.ok(clone.isReserve&&clone.trainerId===3&&clone.dbId!==7&&clone.heldItemId===null);
+  assert.notEqual(clone.moves[0].id,edited.moves[0].id);
+  assert.equal(clone.hpCurrent,clone.hpMax);
+  sql.exec('ROLLBACK TO edit_pokemon; RELEASE edit_pokemon');
   assert.equal((await removeCard('2',7)).status,403);
   assert.equal((await removeCard('1',88)).status,404);
   assert.equal((await removeCard('1',7)).status,409);

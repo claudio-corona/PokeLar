@@ -1,0 +1,421 @@
+import {canonicalSkill,pokemonSkillGroups,skillValue} from '../src/data/pokeroleSkills.ts';
+import {fail,membershipSQL,type Member} from './auth.ts';
+import {rankIndex} from './battle-catalog-moves.ts';
+import {typeKey,typeMatchups} from './battle-rules.ts';
+import {itemAttributeKeys,socialKeys,type ItemProgression} from './item-progression.ts';
+import {wildEntry} from './team.ts';
+import {moveToSlot,type State} from './roster.ts';
+import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
+
+type Fields=Record<string,unknown>;
+type Progress=ItemProgression&{vitals:Record<string,{hp:number;will:number;hpAttribute:string}>};
+type Card=Fields&{
+  name:string;rank:string;types:string;hpBase:number;hpMax:number;willMax:number;
+  hpCurrent:number;willCurrent:number;isReserve:boolean;slotNumber:number;
+  skills:Fields;attrLimits:Record<string,number>;baseStats:Fields;
+  battleProfile:Fields&{typeOverrides?:Record<string,number|'immune'>};
+};
+function fields(value:unknown){
+  if(!value||typeof value!=='object'||Array.isArray(value))fail(400,'INVALID_POKEMON_DATA');
+  return value as Fields;
+}
+function text(value:unknown,max=50000){
+  if(value==null)return '';
+  if(typeof value!=='string'||value.length>max)fail(400,'INVALID_POKEMON_TEXT');
+  return value.trim();
+}
+function points(value:unknown,max=100000){
+  if(typeof value==='string'&&/^\d+$/.test(value))value=Number(value);
+  if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0||value>max)fail(400,'INVALID_POKEMON_VALUE');
+  return value;
+}
+function patchSkills(previous:Fields,body:Fields){
+  const before=fields(body.expectedSkills),next=fields(body.skills);
+  if(Object.keys(before).length!==Object.keys(previous).length||
+    Object.keys(previous).some(k=>!Object.hasOwn(before,k)||before[k]!==previous[k]))
+    fail(409,'SKILLS_CHANGED','Le competenze sono cambiate. Riapri la scheda.');
+  const result={...previous};
+  const visible=new Set(pokemonSkillGroups.flatMap(g=>g.keys));
+  for(const [alias,value] of Object.entries(next)){
+    if(Object.hasOwn(previous,alias)&&previous[alias]===value)continue;
+    const key=canonicalSkill(alias);
+    if(!key||!visible.has(key)||alias!==key)fail(400,'INVALID_POKEMON_SKILL');
+    // Keep historical fields outside the editor. Only replace aliases of the skill actually edited.
+    for(const old of Object.keys(result))if(canonicalSkill(old)===key)delete result[old];
+    result[key]=points(value);
+  }
+  return result;
+}
+function patchEncounter(card:Card,raw:unknown){
+  const input=fields(raw),profile={...card.battleProfile};
+  if('state' in input){
+    const state=text(input.state);
+    if(!['libero','incontrato','in combattimento','fuggito','catturato','KO'].includes(state))fail(400,'INVALID_ENCOUNTER');
+    profile.state=state;
+  }
+  if('location' in input)profile.location=text(input.location,150);
+  if('behavior' in input)profile.behavior=text(input.behavior,1000);
+  for(const key of ['alpha','capturable'])if(key in input){
+    if(typeof input[key]!=='boolean')fail(400,'INVALID_ENCOUNTER');
+    profile[key]=input[key];
+  }
+  if('typeOverrides' in input){
+    const raw=input.typeOverrides;
+    const overrides:Record<string,number|'immune'>={};
+    for(const [key,value] of Object.entries(Array.isArray(raw)&&!raw.length?{}:fields(raw))){
+      const type=typeKey(key);
+      if(!type||!(value==='immune'||typeof value==='number'&&[-2,-1,0,1,2].includes(value)))fail(400,'INVALID_MATCHUP');
+      overrides[type]=value;
+    }
+    profile.typeOverrides=overrides;
+  }
+  card.battleProfile=profile;
+}
+
+function updateTraits(card:Card,progress:Progress,body:Fields,mode:string){
+  const rank=rankIndex(card.rank);
+  if(rank===null)fail(400,'INVALID_POKEMON_RANK');
+  const oldRank=progress.rank;
+  const bonus=rank>=6?3:0,skillBonus=rank>=6?2:0;
+  progress.rank=rank;
+  const stats='stats' in body?fields(body.stats):{};
+  const social='socialStats' in body?fields(body.socialStats):{};
+  const limits='attrLimits' in body?fields(body.attrLimits):{};
+  const attributes=progress.attributes;
+  for(const key of itemAttributeKeys){
+    if(key in stats)attributes[key]=points(stats[key]);
+    if(typeof attributes[key]!=='number')fail(409,'POKEMON_ATTRIBUTES_INCOMPLETE');
+    const field=key+'Max';
+    if(field in limits)card.attrLimits[field]=points(limits[field]);
+    if(field in limits||oldRank!==rank){
+      const base=card.attrLimits[field]??card.attrLimits[key];
+      if(base!=null)progress.limits[key]=base+(rank===7?2:0);
+    }
+  }
+  for(const key of socialKeys)if(key in social)progress.social[key]=points(social[key]);
+  const {vit,ins,dex,str,spe}=attributes;
+  const will=3+ins+bonus;
+  const base=points(card.hpBase)+bonus+(card.battleProfile?.alpha?2:0);
+  const preferInsight=card.attrLimits.ins!=null&&card.attrLimits.vit!=null?
+    card.attrLimits.ins>card.attrLimits.vit:progress.vitals.separate_hp_limit?.hpAttribute==='ins';
+  for(const key of ['tabletop','separate','separate_hp_limit']){
+    const hpAttribute=key==='separate_hp_limit'&&preferInsight?'ins':'vit';
+    progress.vitals[key]={hp:Math.max(1,base+attributes[hpAttribute]),will,hpAttribute};
+  }
+  const skills=card.skills??{};
+  const derived={
+    defense:vit+bonus,specialDefense:(mode==='tabletop'?vit:ins)+bonus,
+    evasion:dex+skillValue(skills,'evasion')+skillBonus,
+    physicalClash:str+skillValue(skills,'clash')+skillBonus,
+    specialClash:spe+skillValue(skills,'clash')+skillBonus,
+    initiative:dex+skillValue(skills,'alert')+bonus,
+    maxWill:will,maxHp:progress.vitals[mode].hp,moveLimit:3+ins,targetLimit:[1,2,3,4,5,6,8,10][rank],
+    skillBonus,defenseMode:mode
+  };
+  card.derived=derived;
+  card.stats=card.baseStats={...card.baseStats,...attributes,...('acc' in stats?{acc:points(stats.acc)}:{}),
+    ...Object.fromEntries(socialKeys.map(k=>[k.slice(0,3),progress.social[k]])),
+    def:derived.defense,spDef:derived.specialDefense,evasion:derived.evasion,clashP:derived.physicalClash,
+    clashS:derived.specialClash,initiative:String(derived.initiative)};
+  card.socialStats=card.baseSocialStats=progress.social;
+  card.hpMax=derived.maxHp;
+  card.willMax=will;
+  return bonus;
+}
+
+// The sheet uses assignment IDs for battle commands. Catalogue IDs are a different namespace.
+async function assignments(db:D1Database,kind:'moves'|'abilities',raw:unknown,previous:unknown){
+  if(!Array.isArray(raw)||raw.length>1000)fail(400,'INVALID_POKEMON_ASSIGNMENTS');
+  const moves=kind==='moves',key=moves?'moveId':'abilityId';
+  const old:Fields[]=Array.isArray(previous)?previous:[];
+  const rows=raw.map(fields);
+  const ids=new Set(rows.flatMap(r=>r[key]==null?[]:[points(r[key],Number.MAX_SAFE_INTEGER)]));
+  const table=moves?'battle_move_catalog':'battle_ability_catalog';
+  const catalogue=new Map<number,Fields>();
+  if(ids.size){
+    const data=await db.prepare(`SELECT id,record FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify([...ids])).all<{id:number;record:string}>();
+    for(const row of data.results)catalogue.set(row.id,JSON.parse(row.record));
+  }
+  const used=new Set<number>(),links=new Set<number>();
+  const result:Fields[]=[];
+  for(const row of rows){
+    const existing=row.id==null?undefined:old.find(o=>o.id===row.id);
+    if(row.id!=null&&(!existing||existing[key]!==row[key]||used.has(Number(row.id))))fail(409,'ASSIGNMENT_CHANGED');
+    const id=existing?Number(existing.id):crypto.getRandomValues(new Uint32Array(1))[0]+4294967296;
+    if(used.has(id))fail(409,'ASSIGNMENT_CHANGED');
+    used.add(id);
+    const link=row[key]==null?null:Number(row[key]);
+    const record=link==null?undefined:catalogue.get(link);
+    if(link!==null){
+      if(!record&&!existing||links.has(link)&&!existing)fail(400,'INVALID_CATALOGUE_LINK');
+      links.add(link);
+    }
+    const name=text(row.name,255);
+    if(!name)fail(400,'MISSING_ASSIGNMENT_NAME');
+    const entry:Fields={...existing,id,[key]:link,name};
+    for(const field of moves?['isLearned','isPrepared']:['isActive']){
+      if(field in row&&typeof row[field]!=='boolean')fail(400,'INVALID_ASSIGNMENT_FLAG');
+      entry[field]=row[field]??true;
+    }
+    if(moves){
+      for(const field of ['type','category','accuracyFormula','damageFormula','effects'])
+        entry[field]=text(row[field])||null;
+      for(const field of ['accuracyDice','damageDice'])
+        entry[field]=row[field]==null||row[field]===''?null:points(row[field]);
+    }else{
+      entry.description=text(row.description)||null;
+      if(record)Object.assign(entry,{catalogName:record.name_it,slug:record.slug,nameEn:record.name_en,
+        type:record.ability_type,trigger:record.trigger_text,mechanicalEffects:record.mechanical_effects,
+        catalogDescription:record.description});
+    }
+    result.push(entry);
+  }
+  return result;
+}
+
+const strings=['name','nickname','gender','rank','level','nature','types','size','statusCondition','evolutionLine',
+  'learnsetSummary','notes','masterNotes','spriteUrl'];
+const editable=[...strings,'moves','abilities','hpCurrent','willCurrent','happiness','loyalty','hungerPercent','slotNumber','isReserve',
+  'stats','attrLimits','socialStats','skills','battleProfile'];
+const dexFields=['speciesId','species','formName','dexNumber','hpBase','willBase','trainingPoints','moves','abilities','name','nickname','gender','rank','level','nature','types','size','hpCurrent','hpMax','derived',
+  'willCurrent','willMax','statusCondition','stats','attrLimits','socialStats','skills','evolutionLine','learnsetSummary','spriteUrl','notes'];
+const playerFields=[...dexFields.filter(k=>k!=='spriteUrl'),'baseStats','baseSocialStats','hpPercent','happiness','loyalty','hungerPercent',
+  'slotNumber','isReserve','progressionVersion','typeMatchups'];
+function project(source:Card,profile:string,keys:string[]){
+  const result=JSON.parse(profile);
+  for(const key of keys)if(Object.hasOwn(source,key))result[key]=source[key];
+  if(Object.hasOwn(result,'spriteUrl'))result.spriteUrl=source.spriteUrl;
+  return JSON.stringify(result);
+}
+
+async function loadPokemon(db:D1Database,m:Member,pid:number){
+  if(m.role!=='master')fail(403,'MASTER_REQUIRED');
+  if(!Number.isSafeInteger(pid))fail(404,'POKEMON_NOT_AVAILABLE');
+  const c=m.campaignId;
+  const row=await db.prepare(`SELECT a.card,h.trainer,r.revision,r.state,
+      coalesce(p.porygon,w.porygon,0) porygon,
+      CASE WHEN h.trainer IS NULL THEN w.profile ELSE p.profile END profile,
+      CASE WHEN h.trainer IS NULL THEN w.blocked ELSE h.blocked END blocked,
+      g.profile progression,d.profile dex,coalesce(rule.settings->>'$.defenseMode','tabletop') mode,
+      (SELECT count(*) FROM imports WHERE name IN ('adminPokemon','wildProfiles','trainingLocks')) ready
+    FROM admin_pokemon a LEFT JOIN holders h USING(campaign,pokemon)
+    LEFT JOIN roster r ON r.campaign=a.campaign AND r.trainer=h.trainer
+    LEFT JOIN profiles p ON p.campaign=a.campaign AND p.pokemon=a.pokemon
+    LEFT JOIN wild_profiles w ON w.campaign=a.campaign AND w.pokemon=a.pokemon
+    LEFT JOIN dex_members d ON d.campaign=a.campaign AND d.pokemon=a.pokemon
+    LEFT JOIN item_progression g ON g.campaign=a.campaign AND g.subject=a.pokemon AND g.kind='pokemon'
+    LEFT JOIN rules rule ON rule.campaign=a.campaign
+    WHERE a.campaign=? AND a.pokemon=?`).bind(c,pid)
+    .first<{card:string;trainer:number|null;revision:number|null;state:string|null;profile:string|null;
+      porygon:number;blocked:string|null;progression:string|null;dex:string|null;mode:string;ready:number}>();
+  if(!row)fail(404,'POKEMON_NOT_AVAILABLE');
+  if(row.ready!==3||!row.profile||!row.progression||!row.dex)fail(503,'ROSTER_IMPORT_REQUIRED');
+  const owner=row.trainer,state:State|null=row.state?JSON.parse(row.state):null;
+  const entry=state?.pokemon.find(p=>p.values.dbId===pid);
+  const card:Card=JSON.parse(row.card);
+  if(owner!==null&&!entry||owner===null&&card.trainerId!=null)fail(409,'ROSTER_STALE');
+  if(row.blocked||entry?.transferBlock||entry?.mega||card._battleMega)fail(409,'POKEMON_LOCKED','Scheda temporaneamente bloccata.');
+  const progress=(entry?.values.progression??JSON.parse(row.progression)) as Progress;
+  return {row:{...row,profile:row.profile,progression:row.progression,dex:row.dex},owner,state,entry,card,progress};
+}
+
+export async function editPokemon(db:D1Database,m:Member,account:string,pid:number,req:Request){
+  if(m.role!=='master')fail(403,'MASTER_REQUIRED');
+  if(!Number.isSafeInteger(pid))fail(404,'POKEMON_NOT_AVAILABLE');
+  const body=fields(await req.json()),c=m.campaignId;
+  if('dbId' in body&&body.dbId!==pid)fail(400,'INVALID_POKEMON_ID');
+  const {row,owner,state,entry,card,progress}=await loadPokemon(db,m,pid);
+  if(!body.progressionVersion||body.progressionVersion!==card.progressionVersion)
+    fail(409,'PROGRESSION_CHANGED','La progressione è cambiata. Riapri la scheda prima di salvare.');
+  const keys=Object.keys(body).filter(k=>!['dbId','progressionVersion','expectedSkills'].includes(k));
+  if(!keys.length)return [];
+  if(keys.some(k=>!editable.includes(k)))fail(501,'POKEMON_FIELD_NOT_MIGRATED','Modifica non ancora disponibile sul Worker.');
+  const previousHp=card.hpCurrent;
+  const previousName=card.name,previousAlpha=!!card.battleProfile?.alpha;
+  const previousReserve=entry?.values.isReserve;
+  if(entry){
+    for(const key of ['hpCurrent','hpMax','willCurrent','willMax','slotNumber','isReserve','hungerPercent','happiness','notes','statusCondition'] as const)
+      if(Object.hasOwn(entry.values,key))Object.assign(card,{[key]:entry.values[key]});
+  }
+  if('slotNumber' in body||'isReserve' in body){
+    if(!state||!entry)fail(400,'TRAINER_REQUIRED');
+    moveToSlot(state,entry,{slotNumber:'slotNumber' in body?body.slotNumber:card.slotNumber,
+      isReserve:'isReserve' in body?body.isReserve:card.isReserve});
+    card.slotNumber=entry.values.slotNumber;
+    card.isReserve=entry.values.isReserve;
+  }
+  for(const key of strings)if(key in body)card[key]=text(body[key],['name','nickname','rank','statusCondition','types'].includes(key)?150:50000)||null;
+  if(!card.name||!card.types||!card.rank)fail(400,'POKEMON_REQUIRED_FIELDS');
+  if('spriteUrl' in body&&card.spriteUrl&&!/^\/(?:api\/media\/asset\/\d+|sprites\/[a-zA-Z0-9._/-]+)$/.test(String(card.spriteUrl)))
+    fail(400,'INVALID_POKEMON_SPRITE');
+  for(const kind of ['moves','abilities'] as const)if(kind in body){
+    const live=entry?.values as Fields|undefined;
+    card[kind]=await assignments(db,kind,body[kind],live?.[kind]??card[kind]);
+  }
+  if('skills' in body)card.skills=patchSkills(card.skills??{},body);
+  if('battleProfile' in body)patchEncounter(card,body.battleProfile);
+  if('types' in body||'battleProfile' in body)card.typeMatchups=typeMatchups(card.types,card.battleProfile?.typeOverrides);
+  for(const key of ['happiness','loyalty'])if(key in body)
+    card[key]=body[key]==null||body[key]===''?null:String(points(body[key],5));
+  if('hungerPercent' in body)card.hungerPercent=points(body.hungerPercent,100);
+  if('statusCondition' in body&&!card.statusCondition)card.statusCondition='Sano';
+  const recalculate=keys.some(k=>['stats','attrLimits','skills','rank','socialStats'].includes(k))||previousAlpha!==!!card.battleProfile?.alpha;
+  const bonus=recalculate?updateTraits(card,progress,body,row.mode):0;
+  if('hpCurrent' in body){
+    const hp=points(body.hpCurrent,entry?.values.hpMax??card.hpMax);
+    if(entry&&(hp>0)!==(entry.values.hpCurrent>0))entry.values.potionStabilized=false;
+    card.hpCurrent=hp;
+  }
+  if('willCurrent' in body)card.willCurrent=points(body.willCurrent,entry?.values.willMax??card.willMax);
+  if(!entry){
+    card.hpCurrent=Math.min(card.hpMax,card.hpCurrent);
+    card.willCurrent=Math.min(card.willMax,card.willCurrent);
+  }
+  card.hpPercent=Math.round(100*card.hpCurrent/card.hpMax);
+  if(entry){
+    // Leave effective maxima to the roster trigger, which also includes time-limited effects.
+    for(const key of ['hpCurrent','willCurrent','hpPercent','notes','statusCondition','hungerPercent','happiness'] as const)
+      if(key in body||key==='hpPercent')Object.assign(entry.values,{[key]:key==='happiness'&&card[key]!=null?Number(card[key]):card[key]});
+    for(const key of playerFields)if(Object.hasOwn(entry.values,key)&&!['hpMax','willMax','happiness'].includes(key))
+      Object.assign(entry.values,{[key]:card[key]});
+  }
+  const scene=previousName!==card.name||entry&&previousReserve!==card.isReserve?
+    await planTeamScene(db,c,[{id:pid,name:card.name,trainer:owner,reserve:owner!==null&&card.isReserve}]):null;
+  const table=owner===null?'wild_profiles':'profiles';
+  // This fresh, server-generated marker gates every statement inside the same atomic batch.
+  const version=crypto.randomUUID();
+  card.progressionVersion=version;
+  const guard="EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)";
+  const args=[c,pid,version];
+  const writes=[db.prepare(`UPDATE admin_pokemon SET card=? WHERE campaign=? AND pokemon=? AND card=?
+    AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND role='master' AND revision=? AND status='active')
+    AND (SELECT trainer FROM holders WHERE campaign=? AND pokemon=?) IS ?
+    AND (SELECT revision FROM roster WHERE campaign=? AND trainer=?) IS ?
+    AND (SELECT profile FROM ${table} WHERE campaign=? AND pokemon=?)=?
+    AND (SELECT profile FROM item_progression WHERE campaign=? AND kind='pokemon' AND subject=?)=?
+    AND (SELECT profile FROM dex_members WHERE campaign=? AND pokemon=?)=?
+    AND coalesce((SELECT settings->>'$.defenseMode' FROM rules WHERE campaign=?),'tabletop')=?
+    AND (?=0 OR NOT EXISTS(SELECT 1 FROM campaign_clock k,json_each(k.effects) e WHERE k.campaign=?
+      AND CAST(e.value->>'$.pokemon_id' AS INTEGER)=? AND e.value->>'$.state'='active'
+      AND json_extract(e.value->>'$.effect_json','$.type')='healingBlock'
+      AND (k.hour IS NULL OR CAST(e.value->>'$.expire_hour' AS INTEGER)>k.hour)))
+    AND NOT EXISTS(SELECT 1 FROM pokemon_training_locks WHERE campaign=? AND pokemon=?)
+    AND ${teamUnlockedSQL} AND ${scene?.guard??'1'}`)
+    .bind(JSON.stringify(card),c,pid,row.card,account,c,m.revision,c,pid,owner,c,owner,row.revision,
+      c,pid,row.profile,c,pid,row.progression,c,pid,row.dex,c,row.mode,
+      Number(card.hpCurrent>(entry?.values.hpCurrent??previousHp)),c,pid,c,pid,...teamLockArgs(c,null,owner,pid),...scene?.params??[]),
+    db.prepare(`UPDATE ${table} SET profile=?,rank_index=?${owner===null?'':',master_notes=?'} WHERE campaign=? AND pokemon=? AND ${guard}`)
+      .bind(project(card,row.profile,playerFields),rankIndex(card.rank),...owner===null?[]:[card.masterNotes??null],c,pid,...args),
+    db.prepare(`UPDATE dex_members SET profile=? WHERE campaign=? AND pokemon=? AND ${guard}`)
+      .bind(project(card,row.dex,dexFields),c,pid,...args)];
+  if(recalculate){
+    writes.push(db.prepare(`UPDATE item_progression SET profile=? WHERE campaign=? AND kind='pokemon' AND subject=? AND ${guard}`)
+      .bind(JSON.stringify(progress),c,pid,...args));
+    writes.push(...traitWrites(db,c,pid,card,progress,bonus,guard,args));
+  }
+  if('happiness' in body)writes.push(db.prepare(`INSERT INTO pokemon_happiness_baseline SELECT ?,?,? WHERE ${guard}
+    ON CONFLICT(campaign,pokemon) DO UPDATE SET score=excluded.score`)
+    .bind(c,pid,card.happiness==null?null:Number(card.happiness),...args));
+  if('statusCondition' in body)writes.push(db.prepare(`UPDATE battle_condition_state SET revision=revision+1,record='{}'
+    WHERE campaign=? AND pokemon=? AND ${guard}`).bind(c,pid,...args));
+  if(state)writes.push(
+    db.prepare(`UPDATE holders SET name=? WHERE campaign=? AND pokemon=? AND ${guard}`).bind(card.name,c,pid,...args),
+    db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+      .bind(JSON.stringify(state),c,owner,...args));
+  writes.push(db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${guard}`)
+    .bind(c,account,'update_pokemon/'+pid,...args),...scene?.writes??[]);
+  const [result]=await db.batch(writes);
+  if(!result.meta.changes)fail(409,'POKEMON_EDIT_CONFLICT','Verifica incontri e allenamenti aperti, poi aggiorna la scheda.');
+  return owner===null?['master']:['master',String(owner)];
+}
+
+function traitWrites(db:D1Database,c:string,pid:number,card:Card,progress:Progress,bonus:number,guard:string,args:unknown[]){
+  const writes:D1PreparedStatement[]=[];
+  for(const mode of ['tabletop','separate','separate_hp_limit']){
+    const {hp,will}=progress.vitals[mode];
+    writes.push(db.prepare(`INSERT INTO vital_traits(campaign,pokemon,mode,hp,will,hp_base) SELECT ?,?,?,?,?,? WHERE ${guard}
+      ON CONFLICT(campaign,pokemon,mode) DO UPDATE SET hp=excluded.hp,will=excluded.will`)
+      .bind(c,pid,mode,hp,will,card.hpBase,...args));
+    if(mode==='separate_hp_limit')continue;
+    const special=mode==='tabletop'?'vit':'ins';
+    const cap=(key:string)=>progress.limits[key]==null?null:progress.limits[key]+bonus;
+    writes.push(db.prepare(`INSERT INTO defensive_traits SELECT ?,?,?,?,?,?,? WHERE ${guard}
+      ON CONFLICT(campaign,pokemon,mode) DO UPDATE SET defense=excluded.defense,special_defense=excluded.special_defense,
+        defense_limit=excluded.defense_limit,special_defense_limit=excluded.special_defense_limit`)
+      .bind(c,pid,mode,progress.attributes.vit+bonus,progress.attributes[special]+bonus,cap('vit'),cap(special),...args));
+  }
+  return writes;
+}
+
+export async function duplicatePokemon(db:D1Database,m:Member,account:string,source:number){
+  const {row,owner,state,entry,card,progress}=await loadPokemon(db,m,source);
+  const c=m.campaignId;
+  // Random IDs keep old combat and discovery references independent of new copies.
+  const id=crypto.getRandomValues(new Uint32Array(1))[0]+4294967296;
+  const slot=state?Math.max(0,...state.pokemon.filter(p=>p.values.isReserve).map(p=>p.values.slotNumber))+1:
+    await db.prepare(`SELECT coalesce(max(a.card->>'$.slotNumber'),0)+1 slot FROM admin_pokemon a
+      LEFT JOIN holders h USING(campaign,pokemon) WHERE a.campaign=? AND h.trainer IS NULL AND a.card->>'$.isReserve'=1`)
+      .bind(c).first<number>('slot');
+  if(!slot)fail(409,'INVALID_SLOT');
+  const version=crypto.randomUUID();
+  const live=entry?.values as Fields|undefined;
+  const battleProfile=card.battleProfile??{};
+  card.battleProfile={};
+  for(const key of ['state','location','behavior','alpha','capturable','typeOverrides'])
+    if(Object.hasOwn(battleProfile,key))card.battleProfile[key]=battleProfile[key];
+  const bonus=updateTraits(card,progress,{},row.mode);
+  progress.pending={attributes:0,social:0,skills:0};
+  progress.allocated={};
+  Object.assign(card,{id:'db-pkmn-'+id,dbId:id,trainerId:owner,name:card.name+' (Copia)',isReserve:true,slotNumber:slot,
+    statusCondition:'Sano',hpCurrent:card.hpMax,willCurrent:card.willMax,hpPercent:100,progressionVersion:version,
+    campaignEffects:[],pendingProgression:progress.pending,potionStabilized:false,heldItemId:null,heldInventoryId:null,
+    heldItemName:null,pokeballItemId:null,pokeballName:null,pokeballImageUrl:null});
+  for(const key of ['happiness','hungerPercent','notes','trainingPoints'])if(live&&Object.hasOwn(live,key))card[key]=live[key];
+  for(const kind of ['moves','abilities']){
+    const children=live?.[kind]??card[kind];
+    card[kind]=Array.isArray(children)?children.map(child=>({...child,id:crypto.getRandomValues(new Uint32Array(1))[0]+4294967296})):[];
+  }
+  const {megaSummary}=JSON.parse(row.profile);
+  if(megaSummary){
+    delete megaSummary.deviceName;
+    delete megaSummary.invalidDevice;
+    for(const form of megaSummary.forms??[])form.stoneEquipped=false;
+  }
+  const profile=project(card,JSON.stringify({megaSummary}),[...playerFields,'dbId','id','campaignEffects','pendingProgression',
+    'potionStabilized','heldItemId','heldInventoryId','heldItemName','pokeballItemId','pokeballName','modifiers']);
+  const guard="EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)";
+  const args=[c,id,version];
+  const writes=[db.prepare(`INSERT INTO admin_pokemon SELECT ?,?,? WHERE
+    EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND role='master' AND revision=? AND status='active')
+    AND (SELECT card FROM admin_pokemon WHERE campaign=? AND pokemon=?)=?
+    AND (SELECT trainer FROM holders WHERE campaign=? AND pokemon=?) IS ?
+    AND (SELECT revision FROM roster WHERE campaign=? AND trainer=?) IS ?
+    AND NOT EXISTS(SELECT 1 FROM admin_pokemon WHERE pokemon=?)
+    AND (? IS NOT NULL OR NOT EXISTS(SELECT 1 FROM admin_pokemon a LEFT JOIN holders h USING(campaign,pokemon)
+      WHERE a.campaign=? AND h.trainer IS NULL AND a.card->>'$.isReserve'=1 AND a.card->>'$.slotNumber'=?))
+    AND NOT EXISTS(SELECT 1 FROM pokemon_training_locks WHERE campaign=? AND pokemon=?)
+    AND ${teamUnlockedSQL}`).bind(c,id,JSON.stringify(card),account,c,m.revision,c,source,row.card,c,source,owner,c,owner,
+      row.revision,id,owner,c,slot,c,source,...teamLockArgs(c,null,owner,source)),
+    db.prepare(`INSERT INTO dex_members SELECT ?,?,? WHERE ${guard}`).bind(c,id,project(card,'{}',dexFields),...args),
+    db.prepare(`INSERT INTO item_progression SELECT ?,'pokemon',?,? WHERE ${guard}`).bind(c,id,JSON.stringify(progress),...args),
+    db.prepare(`INSERT INTO pokemon_happiness_baseline SELECT ?,?,? WHERE ${guard}`)
+      .bind(c,id,card.happiness==null?null:Number(card.happiness),...args),
+    ...traitWrites(db,c,id,card,progress,bonus,guard,args)];
+  if(state){
+    const copy=wildEntry(profile,!!row.porygon);
+    Object.assign(copy.values,{isReserve:true,slotNumber:slot});
+    state.pokemon.push(copy);
+    writes.push(db.prepare(`INSERT INTO holders SELECT ?,?,?,?,NULL WHERE ${guard}`).bind(c,owner,id,card.name,...args),
+      db.prepare(`INSERT INTO profiles SELECT ?,?,?,?,?,? WHERE ${guard}`)
+        .bind(c,id,progress.rank,row.porygon,profile,card.masterNotes??null,...args),
+      db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+        .bind(JSON.stringify(state),c,owner,...args));
+  }else writes.push(db.prepare(`INSERT INTO wild_profiles SELECT ?,?,?,?,?,NULL WHERE ${guard}`)
+    .bind(c,id,progress.rank,row.porygon,profile,...args));
+  writes.push(db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${guard}`)
+    .bind(c,account,'duplicate_pokemon/'+source+'/'+id,...args));
+  const [result]=await db.batch(writes);
+  if(!result.meta.changes)fail(409,'POKEMON_COPY_CONFLICT','Verifica incontri e allenamenti aperti, poi aggiorna la scheda.');
+  return {id,tags:owner===null?['master']:['master',String(owner)]};
+}

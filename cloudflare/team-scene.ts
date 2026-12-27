@@ -18,7 +18,7 @@ export function teamLockArgs(c:string,from:number|null,to:number|null,pid:number
 type SceneMember={id:number;name:string;trainer_id:number|null};
 type ScenePosition={pokemon_id:number|null;revision:number;pokemon_mode:string|null};
 type Scene={revision:number;pokemon?:SceneMember[];positions?:ScenePosition[]};
-export type TeamChange={id:number;name:string;trainer:number;reserve:boolean};
+export type TeamChange={id:number;name:string;trainer:number|null;reserve:boolean};
 
 // Keep token identities and visibility. A reserve member leaves the map. A Pokémon
 // following its previous owner stays in place until the new owner gives an order.
@@ -37,11 +37,11 @@ export async function planTeamScene(db:D1Database,c:string,changes:TeamChange[])
           Object.assign(position,{pokemon_mode:'ball',location_id:null,map_id:null,x:null,y:null,revision:Number(position.revision)+1});
         }
       }else{
-        if(old&&Number(old.trainer_id)!==trainer&&position?.pokemon_mode==='follow'){
+        if(old&&old.trainer_id!==trainer&&position?.pokemon_mode==='follow'){
           position.pokemon_mode='stay';
           position.revision=Number(position.revision)+1;
         }
-        if(old)old.trainer_id=trainer;
+        if(old)Object.assign(old,{trainer_id:trainer,name});
         else members.push({id,name,trainer_id:trainer});
       }
     }
