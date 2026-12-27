@@ -23,6 +23,15 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## AI Studio · Moduli di calcolo, parti 5–10
+
+- Integrati 20 moduli TypeScript e 20 gruppi di controlli nel comando di smoke esistente. Il bundle del Worker utilizza funzioni di tutti e 20. Il conteggio riguarda i moduli collegati e non misura la parità funzionale con PHP.
+- Combattimenti. Il Worker usa il calcolo della base del danno anche in modalità Lucky, i modificatori dell’attaccante, le penalità di precisione, i dadi opportunità, le immunità e gli assorbimenti. Campo Nebbioso annulla la Potenza delle mosse Drago e conserva i dadi dell’attributo. La gravità rimuove Levitazione. Parafulmine e Acquascolo possono intercettare attacchi singoli fra i bersagli autorizzati. Se più Pokémon attirano la mossa occorre selezionare un intercettore valido. Il conteggio dell’Aiuto considera soltanto i 6 e conserva anche chi concede zero dadi.
+- Schede e attività. Rango, valori derivati, identificazione dello strumento tenuto, dosi e blocco delle cure riusano funzioni condivise. L’editor Master conserva le competenze storiche escluse da MC02 senza assegnare rimborsi. Raccolta e creazione condividono il conteggio dei successi. Il Worker conserva l’autorità su casualità, autorizzazioni, revisioni e ricevute.
+- Entità. Sette tipi di enigma usano il valutatore condiviso. I circuiti di enigmi e macchinari usano lo stesso calcolo lato server. Rimangono i controlli sulla sessione, sulle celle bloccate e sulla revisione Master delle prove temporali.
+- Restano da completare gli effetti complessi e le scelte concatenate, le copie delle mosse di danza, la soppressione delle abilità e le deviazioni da effetti di campo. I pianificatori isolati per pulizia e rimborso delle competenze non eseguono modifiche sui dati.
+- Verificati TypeScript, smoke del Worker con SQLite e bundle locale. Nessuna nuova migrazione D1 o modifica a R2. Il push prepara lo staging e la pubblicazione del Worker resta separata.
+
 ## Combattimenti · Moduli AI Studio, parti 1–4
 
 - Integrati 25 moduli TypeScript con 25 gruppi di controlli nel comando di smoke esistente. Il Worker usa funzioni di 24 moduli. Per l’identità è collegata solo la lettura del numero Pokédex. Restano da integrare le abilità ereditate, le fusioni e le evoluzioni. Anche per i moduli collegati la copertura è parziale.

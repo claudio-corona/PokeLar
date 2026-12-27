@@ -1,3 +1,5 @@
+import {calculateDerivedStats,alphaHpBonus} from './battle-progression-helpers.ts';
+import {mergeVisiblePokemonSkills,filterRemovedPokemonSkills} from './battle-pokemon-skill-cleanup.ts';
 import {canonicalSkill,pokemonSkillGroups,skillValue} from '../src/data/pokeroleSkills.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
 import {dexNumberInt} from './battle-identity-helpers.ts';
@@ -34,12 +36,11 @@ function points(value:unknown,max=100000){
 }
 function patchSkills(previous:Fields,body:Fields){
   const before=fields(body.expectedSkills),next=fields(body.skills);
-  if(Object.keys(before).length!==Object.keys(previous).length||
-    Object.keys(previous).some(k=>!Object.hasOwn(before,k)||before[k]!==previous[k]))
-    fail(409,'SKILLS_CHANGED','Le competenze sono cambiate. Riapri la scheda.');
+  const merge=mergeVisiblePokemonSkills(previous,before,next);
+  if(!merge.ok)fail(merge.code,merge.code===409?'SKILLS_CHANGED':'INVALID_POKEMON_SKILL',merge.reason);
   const result={...previous};
   const visible=new Set(pokemonSkillGroups.flatMap(g=>g.keys));
-  for(const [alias,value] of Object.entries(next)){
+  for(const [alias,value] of Object.entries(filterRemovedPokemonSkills(merge.merged))){
     if(Object.hasOwn(previous,alias)&&previous[alias]===value)continue;
     const key=canonicalSkill(alias);
     if(!key||!visible.has(key)||alias!==key)fail(400,'INVALID_POKEMON_SKILL');
@@ -79,7 +80,7 @@ function updateTraits(card:Card,progress:Progress,body:Fields,mode:string){
   const rank=rankIndex(card.rank);
   if(rank===null)fail(400,'INVALID_POKEMON_RANK');
   const oldRank=progress.rank;
-  const bonus=rank>=6?3:0,skillBonus=rank>=6?2:0;
+  const bonus=rank>=6?3:0;
   progress.rank=rank;
   const stats='stats' in body?fields(body.stats):{};
   const social='socialStats' in body?fields(body.socialStats):{};
@@ -96,25 +97,20 @@ function updateTraits(card:Card,progress:Progress,body:Fields,mode:string){
     }
   }
   for(const key of socialKeys)if(key in social)progress.social[key]=points(social[key]);
-  const {vit,ins,dex,str,spe}=attributes;
-  const will=3+ins+bonus;
-  const base=points(card.hpBase)+bonus+(card.battleProfile?.alpha?2:0);
+  const skills=card.skills??{};
+  const hpBase=points(card.hpBase)+alphaHpBonus({alpha:card.battleProfile?.alpha===true});
+  const computed=calculateDerivedStats({attributes,rank:card.rank,mode,baseHp:hpBase,skills:{
+    alert:skillValue(skills,'alert'),evasion:skillValue(skills,'evasion'),clash:skillValue(skills,'clash')
+  }});
+  const will=computed.maxWill!;
+  const base=hpBase+bonus;
   const preferInsight=card.attrLimits.ins!=null&&card.attrLimits.vit!=null?
     card.attrLimits.ins>card.attrLimits.vit:progress.vitals.separate_hp_limit?.hpAttribute==='ins';
   for(const key of ['tabletop','separate','separate_hp_limit']){
     const hpAttribute=key==='separate_hp_limit'&&preferInsight?'ins':'vit';
     progress.vitals[key]={hp:Math.max(1,base+attributes[hpAttribute]),will,hpAttribute};
   }
-  const skills=card.skills??{};
-  const derived={
-    defense:vit+bonus,specialDefense:(mode==='tabletop'?vit:ins)+bonus,
-    evasion:dex+skillValue(skills,'evasion')+skillBonus,
-    physicalClash:str+skillValue(skills,'clash')+skillBonus,
-    specialClash:spe+skillValue(skills,'clash')+skillBonus,
-    initiative:dex+skillValue(skills,'alert')+bonus,
-    maxWill:will,maxHp:progress.vitals[mode].hp,moveLimit:3+ins,targetLimit:[1,2,3,4,5,6,8,10][rank],
-    skillBonus,defenseMode:mode
-  };
+  const derived={...computed,maxHp:progress.vitals[mode].hp};
   card.derived=derived;
   card.stats=card.baseStats={...card.baseStats,...attributes,...('acc' in stats?{acc:points(stats.acc)}:{}),
     ...Object.fromEntries(socialKeys.map(k=>[k.slice(0,3),progress.social[k]])),
@@ -188,6 +184,7 @@ const playerFields=['pokeballItemId','pokeballName','pokeballImageUrl',...dexFie
 function project(source:Card,profile:string,keys:string[]){
   const result=JSON.parse(profile);
   for(const key of keys)if(Object.hasOwn(source,key))result[key]=source[key];
+  if(result.skills)result.skills=filterRemovedPokemonSkills(result.skills);
   if(Object.hasOwn(result,'spriteUrl'))result.spriteUrl=source.spriteUrl;
   return JSON.stringify(result);
 }

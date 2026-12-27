@@ -1,3 +1,4 @@
+import {campaignHealBlockExpiry,campaignHealBlockMessage} from './battle-campaign-time.ts';
 import {battleHealingRule,planSpendPotion,doseMedicineFromProfile,guardedItemEffect} from './battle-medicine-rules.ts';
 import {berryEffects} from './item-conditions.ts';
 import {applyItemProfile,loadItemTarget,type ItemEffect} from './item-effects.ts';
@@ -283,14 +284,14 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
     if(full){
       const hour=context.hour!;
       if(!context.healingBlocked){
-        const expiry=(Math.floor(hour/24)+1)*24;
+        const expiry=campaignHealBlockExpiry(hour);
         records.push({
           id:records.reduce((max,record)=>Math.max(max,Number(record.id)||0),0)+1,
           trainer_id:Number(t),pokemon_id:pokemon,target_name:context.name,item_name:item.name,state:'active',
           activate_hour:hour,processed_hour:hour,expire_hour:expiry,effect_json:JSON.stringify({type:'healingBlock'})
         });
         outcome.scheduleChanged=true;
-        outcome.changes.push('Cure bloccate fino al giorno '+Math.floor(expiry/24)+'.');
+        outcome.changes.push(campaignHealBlockMessage(expiry));
       }
     }
   }else if(drink){

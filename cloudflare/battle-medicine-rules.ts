@@ -155,15 +155,7 @@ export function guardedItemEffect(effect:Record<string,unknown>):GuardedEffectRe
   return {status:'valid',effect:{...effect}};
 }
 
-export function doseMedicineFromProfile(
-  profile:{target?:unknown;effects?:readonly Record<string,unknown>[]}|null|undefined
-):{kind:'potion';capacity:number;target:unknown}|null{
-  const effects=profile?.effects??[];
-  if(effects.length!==1||effects[0]?.type!=='healingUnits') return null;
-  const capacity=effects[0].capacity;
-  if(typeof capacity!=='number'||!Number.isInteger(capacity)) return null;
-  return {kind:'potion',capacity,target:profile?.target};
-}
+export {doseMedicine as doseMedicineFromProfile} from './battle-item-use-rules.ts';
 
 export function potionCapacity(name:string):number{
   switch(slugText(name)){

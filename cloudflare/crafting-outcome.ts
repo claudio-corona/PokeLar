@@ -1,3 +1,4 @@
+import {countActivitySuccesses} from './battle-craft-rules.ts';
 import {fail} from './auth.ts';
 import type {Recipe} from './crafting-catalogue.ts';
 
@@ -17,7 +18,7 @@ export function craftingOutcome(recipe:OutcomeRecipe,inputs:Record<string,number
   if(pool!==null&&(!Number.isSafeInteger(pool)||pool<0||pool>1000)||pool===null&&pushFate)
     fail(409,'CRAFTING_INVALID_POOL');
   const dice=pool===null?null:Array.from({length:pool},die);
-  const rawSuccesses=dice?.filter(face=>face>=4).length??null;
+  const rawSuccesses=dice?countActivitySuccesses(dice):null;
   const successes=rawSuccesses===null?null:rawSuccesses+Number(pushFate);
   const threshold=successes??recipe.roll_policy.automatic_outcome_threshold;
   if(threshold===undefined||!Number.isSafeInteger(threshold)||threshold<0)fail(409,'CRAFTING_INVALID_OUTCOME');

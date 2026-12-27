@@ -1,10 +1,10 @@
+import {isValidActivityRequestKey as validKey} from './battle-activity-operations-helpers.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {prepareCrafting} from './crafting-preview.ts';
 import {craftingOutcome,type OutcomeRecipe} from './crafting-outcome.ts';
 import {appendInventory,snapshot as inventorySnapshot,type ComponentSnapshot} from './inventory.ts';
 import {trainerInBattle,roomAllowed} from './locations.ts';
 
-const validKey=(key:unknown):key is string=>typeof key==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(key);
 async function saved(db:D1Database,m:Member,account:string,key:string){
   return db.prepare('SELECT fingerprint,receipt FROM crafting_receipts WHERE campaign=? AND trainer=? AND account=? AND request_key=?')
     .bind(m.campaignId,m.trainerId,account,key).first<{fingerprint:string;receipt:string}>();

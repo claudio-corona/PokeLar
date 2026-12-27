@@ -1,3 +1,4 @@
+import {evaluatePuzzleAnswer} from './battle-puzzle-evaluator.ts';
 import {fail} from './auth.ts';
 import type {VirtualItem} from '../src/components/entities/circuitTypes.ts';
 import {circuitGrid,standardCircuit,checkCircuit} from './circuit-puzzles.ts';
@@ -158,63 +159,31 @@ export function memorySequence(run:PuzzleRun){
 function matchesFields(submission:Record<string,unknown>,fields:string[]){
   return Object.keys(submission).length===fields.length&&fields.every(field=>Object.hasOwn(submission,field));
 }
-const ordered=(expected:readonly unknown[],submitted:unknown)=>Array.isArray(submitted)&&
-  expected.length===submitted.length&&expected.every((value,index)=>value===submitted[index]);
-
 function evaluate(run:PuzzleRun,submission:Record<string,unknown>):Evaluation{
   const {config,params,phrase,sequence,order,sliders,tolerance}=run.steps[run.step];
   let solved:boolean;
   let feedback:Evaluation['feedback'];
   let timed=false;
   switch(config.type){
-    case 'cipher_decode': {
-      if(!matchesFields(submission,['decodedText'])||typeof submission.decodedText!=='string'||submission.decodedText.length>120)
+    case 'cipher_decode':
+    case 'memory_sequence':
+    case 'mastermind':
+    case 'data_reconstruction':
+    case 'frequency_sync':
+    case 'genetic_recomposition':
+    case 'timing_precision': {
+      const type=config.type;
+      if(type==='memory_sequence'&&!run.issued)fail(409,'MEMORY_NOT_ISSUED');
+      if(type==='cipher_decode'&&(typeof submission.decodedText!=='string'||submission.decodedText.length>120)||
+        (type==='memory_sequence'||type==='genetic_recomposition')&&(!Array.isArray(submission.sequence)||submission.sequence.length>8)||
+        type==='data_reconstruction'&&(!Array.isArray(submission.order)||submission.order.length>16))
         fail(400,'INVALID_PUZZLE_SUBMISSION');
-      solved=submission.decodedText.trim().toUpperCase()===phrase;
-      break;
-    }
-    case 'memory_sequence': {
-      if(!run.issued)fail(409,'MEMORY_NOT_ISSUED');
-      if(!matchesFields(submission,['sequence'])||!Array.isArray(submission.sequence)||submission.sequence.length>8)
-        fail(400,'INVALID_PUZZLE_SUBMISSION');
-      solved=ordered(memorySequence(run),submission.sequence);
-      break;
-    }
-    case 'mastermind': {
-      const expected=sequence!,allowed=params.mastermindSymbols as string[],guess=submission.guess;
-      if(!matchesFields(submission,['guess'])||!Array.isArray(guess)||guess.length!==expected.length||
-        guess.some(value=>!allowed.includes(value)))fail(400,'INVALID_PUZZLE_SUBMISSION');
-      const remaining=expected.filter((value,index)=>value!==guess[index]);
-      let exact=0,partial=0;
-      for(const [index,value] of guess.entries()){
-        if(value===expected[index]){exact++;continue;}
-        const match=remaining.indexOf(value);
-        if(match>=0){partial++;remaining.splice(match,1);}
-      }
-      solved=exact===expected.length;
-      feedback={exact,partial,guess};
-      break;
-    }
-    case 'data_reconstruction': {
-      if(!matchesFields(submission,['order'])||!Array.isArray(submission.order)||submission.order.length>16)
-        fail(400,'INVALID_PUZZLE_SUBMISSION');
-      solved=ordered(order!,submission.order);
-      break;
-    }
-    case 'frequency_sync': {
-      const fields=['frequency','amplitude','phase'] as const;
-      if(!matchesFields(submission,[...fields]))fail(400,'INVALID_PUZZLE_SUBMISSION');
-      solved=fields.every(field=>{
-        const value=submission[field];
-        return typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<=(field==='phase'?180:100)&&
-          Math.abs(value-sliders![field])<=tolerance!;
-      });
-      break;
-    }
-    case 'genetic_recomposition': {
-      if(!matchesFields(submission,['sequence'])||!Array.isArray(submission.sequence)||submission.sequence.length>8)
-        fail(400,'INVALID_PUZZLE_SUBMISSION');
-      solved=ordered(sequence!,submission.sequence);
+      const result=evaluatePuzzleAnswer({type,params,submission,secret:{phrase,sequence,order,solution:sequence,...sliders,tolerance},
+        round:run.round,stock:null,quantity:0});
+      if(!result.ok)fail(400,'INVALID_PUZZLE_SUBMISSION');
+      if(result.review)return {solved:false,review:true,message:result.message};
+      solved=result.solved;
+      if(type==='mastermind')feedback=result.feedback as Evaluation['feedback'];
       break;
     }
     case 'rotating_circuits':
@@ -223,12 +192,6 @@ function evaluate(run:PuzzleRun,submission:Record<string,unknown>):Evaluation{
       const result=checkCircuit(params.circuitGrid as CircuitGridConfig,submission.overrides);
       solved=result.success;
       feedback=result;
-      break;
-    }
-    case 'timing_precision': {
-      if(!matchesFields(submission,['hits']))fail(400,'INVALID_PUZZLE_SUBMISSION');
-      solved=submission.hits===params.timingRequiredHits;
-      timed=true;
       break;
     }
     case 'energy_stabilization': {

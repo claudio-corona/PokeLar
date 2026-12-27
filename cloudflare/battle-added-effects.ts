@@ -1,3 +1,4 @@
+import {opportunityPoolSize} from './battle-combat-modifiers.ts';
 import {applyHeldAddedGroups,type HeldCarrier,type HeldMoveRef} from './battle-held-passives.ts';
 import {fail} from './auth.ts';
 import {rollBattlePool,statusKeyFromLabel} from './battle-rules.ts';
@@ -110,9 +111,7 @@ export function applyTrait(effects:TraitEffects,stat:string,amount:number,extern
 
 // Each group shares one opportunity roll. Zero dice means a guaranteed effect
 // only when specified by the catalogue, never when reduced to zero by an ability.
-export function opportunity(dice:number,attacker:string[],defender:string[],enemy:boolean){
-  if(!dice||enemy&&defender.some(a=>['shield-dust','polvoscudo'].includes(a)))return [];
-  if(attacker.some(a=>['serene-grace','leggiadro'].includes(a)))dice+=2;
-  if(defender.some(a=>['wonder-skin','splendicute'].includes(a)))dice-=2;
-  return rollBattlePool({mode:'digital',pool:Math.max(0,dice)}).faces;
+export function opportunity(dice:number,attacker:string[],defender:string[],enemy:boolean,gear:import('./battle-held-passives.ts').HeldCarrier={}){
+  const pool=opportunityPoolSize({baseDice:dice,source:{...gear,abilities:attacker},target:{abilities:defender},enemy,isMove:true});
+  return pool?rollBattlePool({mode:'digital',pool}).faces:[];
 }

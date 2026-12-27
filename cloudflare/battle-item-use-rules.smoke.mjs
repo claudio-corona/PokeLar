@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {
+  guardedItemEffect,
+  doseMedicine,
+} from './battle-item-use-rules.ts';
+
+assert.deepEqual(
+  guardedItemEffect({type:'campaignFlag',flag:'repelWildPokemon',durationHours:8}),
+  {ok:true,effect:{type:'campaignFlag',flag:'repelWildPokemon',durationHours:8}}
+);
+assert.equal(
+  guardedItemEffect({type:'campaignFlag',flag:'repelWildPokemon',durationHours:4}).ok,
+  false
+);
+assert.deepEqual(
+  guardedItemEffect({type:'healingUnits',capacity:14}),
+  {ok:true,effect:{type:'healingUnits',capacity:14}}
+);
+assert.equal(guardedItemEffect({type:'healingUnits',capacity:10}).ok,false);
+assert.deepEqual(
+  guardedItemEffect({type:'revive',mode:'oneHp',outsideBattleOnly:true}),
+  {ok:true,effect:{type:'revive',mode:'oneHp',outsideBattleOnly:true}}
+);
+assert.equal(guardedItemEffect({type:'revive',mode:'halfHp',outsideBattleOnly:true}).ok,false);
+assert.deepEqual(guardedItemEffect({type:'healing',amount:3}),{ok:true,effect:null});
+assert.deepEqual(
+  guardedItemEffect({
+    type:'healing',
+    amount:4,
+    delayHours:1,
+    requiresRest:true,
+    normalDamageOnly:true,
+    outsideBattleOnly:true,
+    requireConscious:true,
+    maxLethalDamageHealed:1,
+  }),
+  {
+    ok:true,
+    effect:{
+      type:'healing',
+      amount:4,
+      delayHours:1,
+      requiresRest:true,
+      normalDamageOnly:true,
+      outsideBattleOnly:true,
+      requireConscious:true,
+      maxLethalDamageHealed:1,
+    },
+  }
+);
+assert.equal(
+  guardedItemEffect({type:'healing',amount:4,requiresRest:true,delayHours:2}).ok,
+  false
+);
+assert.equal(
+  guardedItemEffect({type:'healing',amount:4,maxLethalDamageHealed:2}).ok,
+  false
+);
+
+assert.deepEqual(
+  doseMedicine({effects:[{type:'healingUnits',capacity:4}],target:'pokemon'}),
+  {kind:'potion',capacity:4,target:'pokemon'}
+);
+assert.equal(
+  doseMedicine({effects:[{type:'healing',amount:2}],target:'pokemon'}),
+  null
+);
+assert.equal(
+  doseMedicine({effects:[{type:'healingUnits',capacity:4},{type:'revive'}],target:'pokemon'}),
+  null
+);

@@ -1,3 +1,4 @@
+import {evaluateCraftRoll} from './battle-craft-rules.ts';
 import table from '../database/seeds/activities/FORAGING_TABLES.json' with {type:'json'};
 import {trainerSkillEntries} from '../src/data/pokeroleSkills.ts';
 import {fail,hash,type Member} from './auth.ts';
@@ -91,9 +92,8 @@ export async function prepareForaging(db:D1Database,member:Member,account:string
   const pokemonBonus=pokemon?1:0;
   const moduleBonus=module?2:0,timeBonus=table.time_bonus_by_ut[ut];
   const pool=attributeValue+skillValue+moduleBonus+timeBonus+pokemonBonus;
-  if(mode==='digital'?evidence!==null:mode==='manual'?
-    !Array.isArray(evidence)||evidence.length!==pool||!evidence.every(face=>validUT(face)&&face>=1&&face<=6):
-    !validUT(evidence)||evidence>pool)fail(400,'INVALID_FORAGING_EVIDENCE','Dadi o successi dichiarati non validi.');
+  if(mode==='digital'?evidence!==null:!evaluateCraftRoll(pool,mode,evidence).ok)
+    fail(400,'INVALID_FORAGING_EVIDENCE','Dadi o successi dichiarati non validi.');
   const vitals=JSON.parse(snapshot.vitals??'{}') as {hpCurrent?:number;willCurrent?:number};
   if(pushFate&&(pool<1||!(Number(vitals.hpCurrent)>0)||!(Number(vitals.willCurrent)>0)))
     fail(409,'FORAGING_WILL_UNAVAILABLE','Pushing Fate non disponibile per questa ricerca.');

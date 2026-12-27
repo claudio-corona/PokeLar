@@ -1,3 +1,4 @@
+import {campaignHealBlockMessage} from './battle-campaign-time.ts';
 import {saveTrainer,deriveTrainer} from './trainer-editor.ts';
 import {saveTrainerDex} from './trainer-sheets.ts';
 import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
@@ -121,7 +122,7 @@ function pokemon(entry:Entry,data:Fields){
   const p=entry.values;
   const before=p.hpCurrent;
   applyVitals(p,data);
-  if(entry.healingBlock!==null&&p.hpCurrent>before)fail(409,'HEAL_BLOCK','Cure bloccate fino al giorno '+Math.floor(entry.healingBlock/24)+'.');
+  if(entry.healingBlock!==null&&p.hpCurrent>before)fail(409,'HEAL_BLOCK',campaignHealBlockMessage(entry.healingBlock));
   if((before>0)!==(p.hpCurrent>0))p.potionStabilized=false;
   p.hpPercent=Math.round(100*p.hpCurrent/p.hpMax);
   if('notes' in data)p.notes=text(data.notes);

@@ -1,5 +1,6 @@
+import {isClosePhysicalMove} from './battle-effects-helpers.ts';
 import {abilitySlugs} from './battle-held.ts';
-import {hasMoveProperty,itemMoveCategory,type HeldMoveRef,type HeldMoveRules} from './battle-held-passives.ts';
+import {hasMoveProperty,type HeldMoveRef,type HeldMoveRules} from './battle-held-passives.ts';
 
 /**
  * Pure TypeScript port of battle protection, bypass, and Substitute helpers from:
@@ -102,10 +103,7 @@ export function battleIsClosePhysical(
   rules:HeldMoveRules|null|undefined,
   attacker:Pick<ProtectionActor,'abilities'>|null|undefined
 ):boolean{
-  if(itemMoveCategory(move)!=='physical')return false;
-  if(hasMoveProperty(rules,'a-distanza','ranged'))return false;
-  const slugs=abilitySlugs(attacker?.abilities);
-  return !slugs.includes('long-reach')&&!slugs.includes('distacco');
+  return isClosePhysicalMove(move??{},rules??{},attacker??{});
 }
 
 /** Mirror of pokelar_battle_bypasses_protection from public/api/battle_protection.php. */

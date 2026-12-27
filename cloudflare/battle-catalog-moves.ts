@@ -1,3 +1,4 @@
+import {progressionRankIndex as rankIndex} from './battle-progression-helpers.ts';
 // Pure TypeScript port of the pure core of public/api/battle_catalog_moves.php.
 // Zero DB/PDO/network/filesystem/RNG access and zero input mutation.
 
@@ -28,15 +29,7 @@ function hasOnlyKeys(obj:Record<string,unknown>,allowed:readonly string[]):boole
 }
 
 // Same rank order and aliases as pokelar_rank_index in progression.php.
-export function rankIndex(rank:string|null|undefined):number|null{
-  const names=[
-    ['starter','iniziale','principiante'],['rookie','dilettante','esordiente','debuttante'],
-    ['standard','intermedio'],['advanced','avanzato'],['expert','esperto'],['ace','asso'],
-    ['master','maestro'],['champion','campione']
-  ];
-  const index=names.findIndex(aliases=>aliases.includes(rank?.trim().toLowerCase()??''));
-  return index<0?null:index;
-}
+export {rankIndex};
 
 export function validateCatalogMoveRule(rule:Record<string,unknown>):{ok:true}|{ok:false;reason:string}{
   const kind=rule.kind;

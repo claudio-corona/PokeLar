@@ -1,3 +1,12 @@
+import {resolveRedirectTargets} from './battle-redirect-targets.ts';
+import {damageEffectDice} from './battle-damage-effects.ts';
+import {planDrawInBoost} from './battle-effects-helpers.ts';
+import {grantHelpAnotherDice} from './battle-dance-and-maneuvers.ts';
+import {attackEffectiveness} from './battle-attack-effectiveness.ts';
+import {absorbsDamageByAbility} from './battle-effective-move.ts';
+import {lowHpAbility,isCriticalBlocked} from './battle-ability-combat.ts';
+import {computeDamageBase} from './battle-damage-base.ts';
+import {printedAccuracyPenalty} from './battle-combat-modifiers.ts';
 import {disobedienceLevel,planDisobedienceRequest,planDisobedienceDecision} from './battle-disobedience-helpers.ts';
 import {v6EnvironmentView,v6NaturalIds,V6_TERRAINS} from './battle-v6-helpers.ts';
 import {heldItemFromCard} from './battle-held-unit-split.ts';
@@ -10,7 +19,7 @@ import {switcherOwnerToken,canUseSwitcher} from './battle-move-switcher.ts';
 import {rankIndex,catalogDamagePool,piercesBattleProtection} from './battle-catalog-moves.ts';
 import {computeMechanicDamageDice,type MechanicRule,type MechanicParticipant} from './battle-move-mechanics.ts';
 import {chooseEquipment,equipment as heldCarrier,equipmentChoices,equippedMove,equippedTraits,readEquipment} from './battle-equipment.ts';
-import {applyHeldAddedGroups,hasMoveProperty,heldBlocksAdded,heldBonus,heldChanceDice} from './battle-held-passives.ts';
+import {applyHeldAddedGroups,hasMoveProperty,heldBlocksAdded,heldBonus} from './battle-held-passives.ts';
 import {battleIsClosePhysical,bypassesProtection} from './battle-protection.ts';
 import {computeBattleHpRoom} from './battle-wounds.ts';
 import {manualRangeAccess} from './battle-move-timing.ts';
@@ -131,6 +140,7 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  abilityStats?:Record<string,{spe:number}>;
   healBlockedUntil?:number;
   protectedRound?:number;
   decoyHp?:number;
@@ -460,9 +470,7 @@ function assertActionCapacity(state:BattleState,key:string,cost:number,exclude?:
 }
 
 function lowHpMoveAbility(p:BattleParticipant|undefined,moveType:unknown){
-  const names:Record<string,string[]>={bug:['swarm','aiutinsetto'],fire:['blaze','aiutofuoco'],water:['torrent','acquaiuto'],grass:['overgrow','erbaiuto']};
-  const aliases=names[typeKey(cleanText(moveType,40))??'']??[];
-  return p?.abilities?.find(ability=>aliases.includes(ability));
+  return p?lowHpAbility({abilities:p.abilities},{type:cleanText(moveType,40)}):null;
 }
 
 function applyBattleActionModifiers(state:BattleState,p:BattleParticipant,input:Record<string,unknown>,roll:BattleRoll,master:boolean,options:{damage?:boolean;ignorePain?:boolean}={}){
@@ -512,6 +520,7 @@ function simpleCriticalFateOutcome(state:BattleState,pending:PendingAction,boost
     'super-luck','supersorte','sniper','cecchino','battle-armor','lottascudo','shell-armor','guscioscudo']);
   if([...source?.abilities??[],...target.abilities??[]].some(ability=>!supported.has(ability)))return null;
   const preview=computeDamageWithWeather({rawSuccesses:1,defense:0,attackType:move.type??'',defenderTypes:target.types,
+    ...damageAbilityContext(state,source,target,move.type??''),
     damaging:true,weather:activeWeather(state),terrain:activeTerrain(state),category:damageCategory(move.category)});
   if(preview.typeMod===null||preview.damage===0)return null;
   const options={attackType:move.type??'',attackerTypes:source?.types??'',damaging:true,
@@ -548,18 +557,18 @@ async function updateFateDecisions(db:D1Database,campaign:string,state:BattleSta
 }
 
 function damageAbilityContext(state:BattleState,source:BattleParticipant|undefined,target:BattleParticipant,type:string){
-  if(target.abilities?.some(a=>['levitate','levitazione'].includes(a))&&Object.values(state.effects).some(e=>e.presetId==='gravity'||e.key==='gravity'||e.kind==='gravity'))
-    fail(501,'GROUNDED_ABILITY_IMMUNITY_NOT_MIGRATED');
+  const gravity=Object.values(state.effects).some(e=>e.presetId==='gravity'||e.key==='gravity'||e.kind==='gravity');
   if((target.abilities?.length||source?.abilities?.length)&&
     Object.values(state.participants).some(p=>p.active&&(p.hpCurrent??0)>0&&p.abilities?.some(a=>['neutralizing-gas','reagente'].includes(a))))
     fail(501,'ATTACK_ABILITY_SUPPRESSION_NOT_MIGRATED');
-  const gear=heldCarrier(target),remove=heldBonus(gear,'removeTypeImmunity',{type})>0;
-  const defenderAbilities=remove&&typeKey(type)==='ground'?target.abilities?.filter(a=>!['levitate','levitazione'].includes(a)):target.abilities;
-  return {heldImmunity:heldBonus(gear,'typeImmunity',{type})>0,
-    ignoreChartImmunities:remove||heldBonus(gear,'removeTypeImmunities',{type})>0,
+  const hostile=!!source&&source.team!==target.team;
+  const effectiveness=attackEffectiveness({move:{type},hostile,attacker:{abilities:source?.abilities},
+    target:{...heldCarrier(target),types:target.types,abilities:target.abilities,hpCurrent:target.hpCurrent,hpMax:target.hpMax,
+      battleGravity:gravity,battleGroundVulnerable:gravity}});
+  return {effectiveness,
     heldSuperEffective:heldBonus(heldCarrier(source),'damageFlat',{type}),
-    attackerAbilities:source?.abilities,defenderAbilities,defenderHpCurrent:target.hpCurrent,defenderHpMax:target.hpMax,
-    hostile:!!source&&source.team!==target.team,allied:!!source&&source.key!==target.key&&source.team===target.team};
+    attackerAbilities:source?.abilities,defenderAbilities:target.abilities,defenderHpCurrent:target.hpCurrent,defenderHpMax:target.hpMax,
+    hostile,allied:!!source&&source.key!==target.key&&source.team===target.team};
 }
 
 function damageCategory(raw:unknown):'physical'|'special'|'support'{
@@ -716,7 +725,7 @@ async function clashImpact(db:D1Database,campaign:string,state:BattleState,sourc
   const fx=ensureCombatEffect(state,target.key);
   let lost=Math.max(0,damage-previous),healing=0;
   if(!hostile&&hasAbility(target,'friend-guard','amicoscudo','telepathy','telepatia'))lost=0;
-  if(absorb&&abilityImmunity&&hp>0&&(state.healing?.[target.key]??0)<3){
+  if(absorb&&absorbsDamageByAbility(abilityImmunity)&&hp>0&&(state.healing?.[target.key]??0)<3){
     healing=await allowedHealAmount(db,campaign,target,state,1);
     state.healing??={};
     state.healing[target.key]=(state.healing[target.key]??0)+healing;
@@ -860,8 +869,14 @@ function damagePlan(state:BattleState,p:PendingAction,reads:DefenseMap,body:Body
   const stages=state.combatEffects[p.key]?.statStages;
   const statStageMod=ladder?.modifiers.statStageMod??statStageBonus(category==='special'?stages?.spa??0:stages?.atk??0);
   const ability=lowHpMoveAbility(source,attackType);
-  const abilityDice=ladder?.modifiers.abilityDice??(ability&&(source?.hpCurrent??0)*2<=(source?.hpMax??0)?2:0);
+
   const attackWeather=source?conditionWeather(state,source):activeWeather(state),terrain=activeTerrain(state);
+  // The target-specific environment below already accounts for terrain and weather pool modifiers.
+  const sourceDice=damageEffectDice({state:{},weather:attackWeather,sourceKey:p.key,
+    move:{type:attackType,category},rules:{...props,slug:p.move?.slug,name_en:p.move?.slug},
+    attacker:source??{},isClosePhysical:p.move?.contact===true&&category==='physical'});
+  const abilityDice=ladder?.modifiers.abilityDice??Object.values(sourceDice).reduce((sum,n)=>sum+n,0);
+  const abilityModifiers=ladder?(abilityDice?{'Abilità':abilityDice}:{}):sourceDice;
   const fieldByTarget:Record<string,{defense:number;criticalBlocked:boolean;missed:boolean;profile:ReturnType<typeof profileDamage>;dice:number;order:number;weatherDice:number;terrainDice:number}>={};
   let highestDefense:number|null=null;
   for(const key of p.targets){
@@ -877,8 +892,8 @@ function damagePlan(state:BattleState,p:PendingAction,reads:DefenseMap,body:Body
     const override=single&&typeof body.defense==='number'&&Number.isInteger(body.defense)?body.defense:baseDef;
     const adjusted=liveValue(override,traitDelta(equippedTraits(target,fx?.traits),category==='special'?'specialDefense':'defense'));
     const defense=Math.max(0,adjusted+defStage+coverForParticipant(state,key).bonus+env.defense);
-    const criticalBlocked=damageBonuses.critical>0&&!computeDamageBonuses({...common,defenderAbilities:target.abilities,
-      luckyChantActive:(fx?.luckyChantRound??-1)>=state.round,infatuated:!!source&&battleInfatuated(state,p.key,key)}).critical;
+    const criticalBlocked=damageBonuses.critical>0&&(isCriticalBlocked({abilities:target.abilities})||!computeDamageBonuses({...common,
+      luckyChantActive:(fx?.luckyChantRound??-1)>=state.round,infatuated:!!source&&battleInfatuated(state,p.key,key)}).critical);
     const order=defense+(criticalBlocked?damageBonuses.critical:0);
     const missed=targetMissed(p,key);
     const profile=profileDamage(state,p,key,reads.cards);
@@ -886,7 +901,7 @@ function damagePlan(state:BattleState,p:PendingAction,reads:DefenseMap,body:Body
       dice:statStageMod+weatherDice+terrainDice+profile.amount};
     if(!missed&&!p.damageByTarget?.[key]&&!moveBlocked(state,p,key))highestDefense=Math.max(highestDefense??order,order);
   }
-  return {options,damageBonuses,fieldByTarget,highestDefense,ability,abilityDice,statStageMod,itemDice};
+  return {options,damageBonuses,fieldByTarget,highestDefense,ability,abilityDice,abilityModifiers,statStageMod,itemDice};
 }
 
 function cleanText(val:unknown,max=1000):string{
@@ -1008,14 +1023,7 @@ function moveAccuracy(state:BattleState,p:BattleParticipant,move:BattleMove,valu
   let accuracyBase=battleFormulaPool(move.accuracyFormula,values,move.power)??undefined;
   const traits=state.combatEffects[p.key]?.traits;
   const weather=conditionWeather(state,p);
-  let printed=move.printedPenalty??0;
-  if(move.slug==='thunder'||move.slug==='hurricane'){
-    if(weather==='pioggia')printed=0;
-    if(weather==='sole-cocente')printed=4;
-  }else if(move.slug==='blizzard'){
-    if(['neve','grandine','bufera'].includes(weather??''))printed=0;
-    if(weather==='sole-cocente')printed=4;
-  }
+  let printed=printedAccuracyPenalty({weather,rules:{slug:move.slug,accuracy_penalty:move.printedPenalty},applyHeld:false});
   const eyes=printed&&hasAbility(p,'compound-eyes','insettocchi')?2:0;
   printed=Math.max(0,printed-heldBonus(heldCarrier(p),'lowAccuracyReduction'));
   const previewAccuracyDice=eyes+heldBonus(heldCarrier(p),'accuracyDice')+traitDelta(traits,'accuracyDice');
@@ -1187,7 +1195,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       ...view,...(master?{damageLadder,originalTargets,targetPenalties,availableDefenses}:{}),
       ...(plan?{damageBonuses:plan.damageBonuses,fieldByTarget:plan.fieldByTarget,
         highestDefense:plan.highestDefense,
-        conditionalDamageDice:{...(plan.ability&&plan.abilityDice?{[plan.ability]:plan.abilityDice}:{}),...(plan.itemDice?{strumento:plan.itemDice}:{})}}:{}),
+        conditionalDamageDice:{...plan.abilityModifiers,...(plan.itemDice?{strumento:plan.itemDice}:{})}}:{}),
       ...(p.damageByTarget?{damageByTarget:Object.fromEntries(Object.entries(p.damageByTarget).filter(([key])=>master||view.targets.includes(key)).map(([key,staged])=>[
         key,{...staged,details:staged.details??{damageRoll:staged.damageRoll,effect:staged.typeMod,damageRule:staged.damageRule}}
       ]))}:{})
@@ -1621,13 +1629,14 @@ function hasTeamAbility(state:BattleState,p:BattleParticipant,...names:string[])
 function liveTraits(state:BattleState,p:BattleParticipant,values:RosterPokemon['values']){
   const fx=state.combatEffects[p.key],traits=equippedTraits(p,fx?.traits);
   const initiative=heldBonus(heldCarrier(p),'initiative');
-  if(!traits&&!fx?.steadfast&&!initiative)return values;
+  if(!traits&&!fx?.steadfast&&!fx?.abilityStats&&!initiative)return values;
   const stats={...values.stats},derived={...values.derived},socialStats={...values.socialStats};
   for(const key of ['tough','cool','beauty','cute','clever']){
     if(typeof socialStats[key]==='number')socialStats[key]=liveValue(socialStats[key],traitDelta(traits,key));
   }
   for(const name of ['str','dex','vit','ins','spe','defense','specialDefense']){
-    const delta=traitDelta(traits,name)+(name==='dex'&&fx?.steadfast?1:0)+
+    const delta=traitDelta(traits,name)+(name==='spe'?Object.values(fx?.abilityStats??{}).reduce((sum,stat)=>sum+stat.spe,0):0)+
+      (name==='dex'&&fx?.steadfast?1:0)+
       (name==='str'&&fx?.defiant||name==='spe'&&fx?.competitive?2:0);
     const record=name.endsWith('Defense')||name==='defense'?derived:stats;
     if(!delta||typeof record[name]!=='number')continue;
@@ -1695,7 +1704,7 @@ async function resolveAddedEffects(db:D1Database,campaign:string,state:BattleSta
         if(profileConditionBlocked(state,source,recipient,effect.condition,p.move?.properties??''))continue;
         if(dice&&effect.condition==='freeze'&&['neve','grandine','bufera'].includes(conditionWeather(state,recipient)??''))dice++;
       }
-      faces??=opportunity(heldChanceDice(dice,gear),source.abilities??[],recipient.abilities??[],enemy);
+      faces??=opportunity(dice,source.abilities??[],recipient.abilities??[],enemy,gear);
       const passed=!dice||faces.includes(6);
       if(effect.kind==='condition'){
         const requested=effect.condition;
@@ -2740,6 +2749,7 @@ export async function mutateBattle(
       const known=pokemon?.values.moves?.find(move=>move.id===body.moveId);
       if(!known||!known.isLearned||!known.isPrepared)fail(409,'MOVE_NOT_PREPARED');
       move={...known};
+      let ruleTarget='';
       if(move.moveId){
         const catalogueId=move.moveId;
         const power=await db.prepare('SELECT power FROM teaching_moves WHERE id=?').bind(move.moveId).first<string>('power');
@@ -2748,6 +2758,7 @@ export async function mutateBattle(
         if(book){
           tx.catalogueReads.set(move.moveId,book);
           const record=JSON.parse(book);
+          ruleTarget=cleanText(record.target,100);
           mode=targetMode(record.target,record.slug);
           const {groups,mechanic:serverRule,...metadata}=battleCatalogueMetadata(record);
           mechanic=serverRule;
@@ -2799,15 +2810,24 @@ export async function mutateBattle(
             targets=[drawn];
           }
           targets=selectTargets(state,p,mode,candidates,targetLimit(pokemon.values),targets);
+          if(mode==='single'&&targets.length===1){
+            // Only already authorized and reachable participants can intercept.
+            const redirect=resolveRedirectTargets({round:state.round,source:p,sourceOutOfRange:p.outOfRange,
+              attacker:p,move,ruleSlug:move.slug,ruleTarget,targets,
+              participants:candidates.map(key=>({member:state.participants[key],card:state.participants[key]}))});
+            if(!redirect.ok)fail(409,'REDIRECT_CHOICE_REQUIRED',redirect.reason);
+            targets=redirect.targets;
+          }
           if(effectProfile&&!targets.length)fail(400,'TARGET_REQUIRED');
         }
         const values=liveTraits(state,p,pokemon.values) as unknown as Record<string,unknown>;
         ({accuracyBase,accuracyPenalty,accuracyModifier}=moveAccuracy(state,p,move,values));
-        damageBase=battleFormulaPool(move.damageFormula,values,move.power)??undefined;
-        if(state.combatRules.damageMode==='lucky'&&damageBase!==undefined&&move.power!==undefined){
-          const parts=move.damageFormula?.match(/^(.+?)\s*\+\s*(?:\d+|potenza|power)\s*$/iu);
-          const dice=parts?battleFormulaPool(parts[1],values):null;
-          if(dice!==null){lucky={power:move.power,included:damageBase-dice};damageBase=dice;}
+        const damage=computeDamageBase({state:{damageMode:state.combatRules.damageMode,effects:state.effects},
+          move,rules:{power:move.power},attacker:values});
+        damageBase=damage.base??undefined;
+        if(damage.lucky&&damage.base!==null){
+          lucky=damage.lucky;
+          damageBase=damage.base-lucky.included;
         }
         if(mechanic?.kind==='dynamicDamagePool'){
           if(targets.length!==1)fail(400,'SINGLE_TARGET_REQUIRED');
@@ -3096,7 +3116,7 @@ export async function mutateBattle(
       if(damageMode==='lucky'){
         const attack=typeKey(atkType);
         const cancelled=calc.typeMod===null||(weather==='desertico'&&attack==='water')||
-          (weather==='temporale'&&attack==='fire')||(terrain==='terrain-fairy'&&attack==='dragon');
+          (weather==='temporale'&&attack==='fire');
         const luckyRaw=Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)-defense+(calc.typeMod??0));
         const luckyBase=Math.max(0,(luckyRaw>0?Math.max(1,luckyRaw+calc.weatherMod):0)+calc.screenMod);
         const adjusted=adjustAbilityDamage(luckyBase,{attackType:atkType,category,typeMod:calc.typeMod,...damageAbilityContext(state,source,target,atkType)});
@@ -3105,7 +3125,7 @@ export async function mutateBattle(
       }
       const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,abilityDice,weatherDice,terrainDice,defense,fullPool};
       const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{...progress,damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
-        weatherReduction:Math.max(0,-calc.weatherMod),minimumOnHit:damageMode!=='lucky'&&pending.roll?.passed===true,...(calc.abilityDamageAdjustments?{abilityDamageAdjustments:calc.abilityDamageAdjustments}:{}),...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),...(profile.trace?.length?{mechanicTrace:profile.trace}:{}),poolModifiers:{...(profile.amount?{'Meccanica mossa':profile.amount}:{}),stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(plan.itemDice?{strumento:plan.itemDice}:{}),meteo:weatherDice,terreno:terrainDice,...(abilityDice?{[ability!]:abilityDice}:{})}}};
+        weatherReduction:Math.max(0,-calc.weatherMod),minimumOnHit:damageMode!=='lucky'&&pending.roll?.passed===true,...(calc.abilityDamageAdjustments?{abilityDamageAdjustments:calc.abilityDamageAdjustments}:{}),...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),...(profile.trace?.length?{mechanicTrace:profile.trace}:{}),poolModifiers:{...(profile.amount?{'Meccanica mossa':profile.amount}:{}),stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(plan.itemDice?{strumento:plan.itemDice}:{}),meteo:weatherDice,terreno:terrainDice,...plan.abilityModifiers}}};
       pending.damageByTarget[targetKey]=staged;
       newEvents.push({kind:'roll_damage',label:`Danno: ${pending.label} → ${target.publicName}`,key:pending.key,targetKey,public:false,damage:calc.damage,damageRule:damageMode,roll:damageRoll,details:staged.details});
       responsePayload={pendingId:id,targetKey,...staged};
@@ -3315,15 +3335,13 @@ export async function mutateBattle(
       responsePayload={mega:true};
     }else if(pending.kind==='help'&&pending.maneuverParent&&state.pending[pending.maneuverParent]){
       const parent=state.pending[pending.maneuverParent];
-      parent.maneuverHelp??={};
-      if(Object.keys(parent.maneuverHelp).length<3){
-        const total=Object.values(parent.maneuverHelp).reduce((a,b)=>a+b,0);
-        const sixes=pending.roll?.faces.filter(f=>f===6).length??1;
-        const granted=Math.min(Math.max(1,sixes),Math.max(0,6-total));
-        parent.maneuverHelp[pending.key]=granted;
-        responsePayload={helpDice:granted};
-        newEvents.push({kind:'maneuver',label:`${source?.publicName??pending.key}: +${granted} dadi di aiuto`,key:pending.key});
-      }
+      if(parent.roll||Object.hasOwn(parent.maneuverHelp??{},pending.key))
+        fail(409,'HELP_UNAVAILABLE','Il tiro non può più ricevere Aiuto.');
+      const help=grantHelpAnotherDice({existingHelp:parent.maneuverHelp,helperKey:pending.key,faces:pending.roll?.faces??[]});
+      if(!help.ok)fail(409,'HELP_UNAVAILABLE',help.reason);
+      parent.maneuverHelp=help.nextHelp;
+      responsePayload={helpDice:help.granted};
+      newEvents.push({kind:'maneuver',label:`${source?.publicName??pending.key}: +${help.granted} dadi di aiuto`,key:pending.key});
     }else if(pending.kind==='cover'&&pending.maneuverParent&&state.pending[pending.maneuverParent]){
       const parent=state.pending[pending.maneuverParent];
       const ally=pending.targets[0];
@@ -3434,7 +3452,16 @@ export async function mutateBattle(
         if(damaging&&immunity.typeMod===null){
           immuneTargets.add(tkey);
           let healed=0;
-          if(immunity.abilityImmunity&&(body.absorbHealing==null||body.absorbHealing===true)){
+          const boost=planDrawInBoost({hpCurrent:target.hpCurrent??0,abilities:target.abilities,moveType:atkType,
+            existingAbilityStats:state.combatEffects[tkey]?.abilityStats});
+          if(boost&&immunity.abilityImmunity===boost.label){
+            const effects=ensureCombatEffect(state,tkey);
+            effects.abilityStats??={};
+            effects.abilityStats[boost.abilityKey]=boost.statPatch;
+            newEvents.push({kind:'ability',key:tkey,label:`${target.publicName} · ${boost.label} · Speciale +1`});
+          }
+          const absorbs=absorbsDamageByAbility(immunity.abilityImmunity);
+          if(absorbs&&(body.absorbHealing==null||body.absorbHealing===true)){
             if((target.hpCurrent??0)>0){
               const room=Math.max(0,3-(state.healing?.[tkey]??0));
               const amount=await allowedHealAmount(db,campaign,target,state,Math.min(1,room));
@@ -3446,7 +3473,7 @@ export async function mutateBattle(
               }
             }
           }
-          appliedByTarget[tkey]={delta:healed,...(immunity.abilityImmunity?{healed,blocked:'absorption'}:{blocked:'immunity'})};
+          appliedByTarget[tkey]={delta:healed,...(absorbs?{healed,blocked:'absorption'}:{blocked:'immunity'})};
           continue;
         }
         const staged=pending.damageByTarget?.[tkey];

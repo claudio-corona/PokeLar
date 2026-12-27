@@ -288,6 +288,7 @@ export function computeDamageWithWeather(opts:{
   category?:'physical'|'special'|'support';
   hasReflect?:boolean;
   hasLightScreen?:boolean;
+  effectiveness?:{modifier:number|null;immunity:string|null};
   heldImmunity?:boolean;heldSuperEffective?:number;ignoreChartImmunities?:boolean;minimumOnHit?:boolean;poolAdjustedEnvironment?:boolean;
   attackerAbilities?:string[];defenderAbilities?:string[];hostile?:boolean;allied?:boolean;defenderHpCurrent?:number;defenderHpMax?:number;
 }):{damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;abilityImmunity?:string;abilityDamageAdjustments?:Record<string,number>}{
@@ -295,13 +296,14 @@ export function computeDamageWithWeather(opts:{
   const attacker=opts.attackerAbilities??[],defender=opts.defenderAbilities??[];
   const bypass=opts.hostile===true&&attacker.some(a=>['mold-breaker','rompiforma','teravolt','turboblaze','piroturbina'].includes(a));
   if(opts.damaging&&opts.heldImmunity)return {damage:0,typeMod:null,beforeDefense:0,weatherMod:0,screenMod:0};
-  const rawMod=opts.damaging?typeModifier(opts.attackType,opts.defenderTypes,{},true,opts.ignoreChartImmunities||bypass):0;
+  const rawMod=!opts.damaging?0:opts.effectiveness?opts.effectiveness.modifier:
+    typeModifier(opts.attackType,opts.defenderTypes,{},true,opts.ignoreChartImmunities||bypass);
   // Vento misterioso removes extra super-effective damage against Flying targets
   const defTypes=opts.defenderTypes.split(/[\s/,;|]+/).map(typeKey).filter((t):t is string=>t!==null);
   const typeMod=opts.weather==='vento-misterioso'&&defTypes.includes('flying')&&rawMod!==null&&rawMod>0?0:rawMod;
-  const absorption=opts.damaging?damageAbsorption(opts):undefined;
+  const absorption=!opts.damaging?undefined:opts.effectiveness?opts.effectiveness.immunity:damageAbsorption(opts);
   if(absorption)return {damage:0,typeMod:null,beforeDefense:0,weatherMod:0,screenMod:0,abilityImmunity:absorption};
-  const immune=opts.damaging&&(!bypass&&(
+  const immune=opts.damaging&&(!opts.effectiveness&&!bypass&&(
     atk==='ground'&&defender.some(a=>['levitate','levitazione'].includes(a))||
     typeMod!==null&&typeMod<=0&&defender.some(a=>['wonder-guard','magidifesa'].includes(a)))||
     opts.allied===true&&defender.some(a=>['telepathy','telepatia'].includes(a)));
@@ -331,7 +333,7 @@ export function computeDamageWithWeather(opts:{
   if(opts.terrain==='terrain-electric'&&atk==='electric')terrainMod=1;
   else if(opts.terrain==='terrain-grass'&&atk==='grass')terrainMod=1;
   else if(opts.terrain==='terrain-psychic'&&atk==='psychic')terrainMod=1;
-  else if(opts.terrain==='terrain-fairy'&&atk==='dragon')return {damage:0,typeMod,beforeDefense:0,weatherMod:0,screenMod:0};
+  // Misty Terrain already removed Dragon Power before the roll. Attribute successes still apply.
   let screenMod=0;
   if(opts.category==='physical'&&opts.hasReflect)screenMod=-1;
   if(opts.category==='special'&&opts.hasLightScreen)screenMod=-1;

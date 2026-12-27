@@ -1,3 +1,4 @@
+import {filterRemovedPokemonSkills} from './battle-pokemon-skill-cleanup.ts';
 import {fail,type Member} from './auth.ts';
 import {defenseModeJoin} from './defensive-traits.ts';
 import {projectRoster,rosterEffectsSQL,type RosterDefense,type RosterEffect,type RosterProgression} from './roster.ts';
@@ -36,6 +37,7 @@ export async function adminPokemon(db:D1Database,m:Member,id:number|null){
       if(!row.currentValues||row.trainerName===null)fail(409,'ROSTER_STALE');
       Object.assign(card,JSON.parse(row.currentValues),{trainerId:row.trainer,trainerName:row.trainerName,trnrCode:row.trnrCode});
     }
+    if(card.skills)card.skills=filterRemovedPokemonSkills(card.skills as Record<string,unknown>);
     return card;
   });
   projectRoster(null,pokemon,(clock.results[0]??null) as {hour:number|null}|null,effects.results as RosterEffect[],

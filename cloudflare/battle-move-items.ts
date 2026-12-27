@@ -1,3 +1,4 @@
+import {heldIdentity} from './battle-held-event-helpers.ts';
 import {statusSlug} from './battle-rules.ts';
 import {abilitySlugs} from './battle-held.ts';
 import {battleMechanics,type ProtectionMechanic,type ProtectionMoveRules} from './battle-protection.ts';
@@ -36,7 +37,7 @@ const PROTECTED_CATEGORY_PATTERN=/evolut|mega-(?:stone|pietr)|megapietr|z-crysta
 
 /** Mirror of pokelar_item_held_identity from public/api/item_held_events.php. */
 export function heldItemIdentity(card:ItemMoveHeldRef):string{
-  return `${card.heldItemId??0}:${card.heldInventoryId??0}:${card.originalHolder??card.dbId??0}`;
+  return heldIdentity({...card,dbId:card.dbId??0});
 }
 
 /** Mirror of pokelar_battle_item_move_managed from public/api/battle_move_items.php. */

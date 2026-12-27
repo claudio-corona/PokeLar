@@ -1,5 +1,5 @@
-import {evaluateCircuitGrid} from '../src/components/entities/circuitEngine.ts';
-import type {CircuitCell,CircuitGridConfig} from '../src/components/entities/circuitTypes.ts';
+import {evaluateMachineCircuit,type MachineCellOverride} from './battle-machine-circuit.ts';
+import type {CircuitGridConfig} from '../src/components/entities/circuitTypes.ts';
 import {fail} from './auth.ts';
 
 const cellTypes=['empty','source','destination','elemental_cell','conductor','battery','resistor','switch','diverter',
@@ -46,18 +46,7 @@ export const standardCircuit:CircuitGridConfig={rows:4,cols:4,cells:[
 
 export function checkCircuit(grid:CircuitGridConfig,input:unknown){
   if(!input||typeof input!=='object'||Array.isArray(input))fail(400,'INVALID_CIRCUIT_CONTROLS');
-  const cells=new Map(grid.cells.map(cell=>[`${cell.row},${cell.col}`,cell]));
-  const controls:Record<string,{rotation?:CircuitCell['rotation'];switchClosed?:boolean}>={};
-  for(const [key,value] of Object.entries(input)){
-    const cell=cells.get(key);
-    if(!cell||!value||typeof value!=='object'||Array.isArray(value))fail(400,'INVALID_CIRCUIT_CONTROLS');
-    const {rotation,switchClosed}=value as {rotation?:CircuitCell['rotation'];switchClosed?:boolean};
-    const keys=Object.keys(value);
-    if(keys.some(field=>field!=='rotation'&&field!=='switchClosed')||cell.locked&&keys.length||
-      rotation!==undefined&&!rotations.includes(rotation)||
-      switchClosed!==undefined&&(cell.type!=='switch'||typeof switchClosed!=='boolean'))fail(400,'INVALID_CIRCUIT_CONTROLS');
-    controls[key]={rotation,switchClosed};
-  }
-  const result=evaluateCircuitGrid(grid,controls);
-  return {total:result.destinationsTotal,satisfied:result.destinationsSatisfied,success:result.allSatisfied};
+  const result=evaluateMachineCircuit(grid,input as Record<string,MachineCellOverride>);
+  if(!result.ok)fail(400,'INVALID_CIRCUIT_CONTROLS');
+  return {total:result.total,satisfied:result.satisfied,success:result.success};
 }
