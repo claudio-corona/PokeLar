@@ -25,11 +25,17 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 ## Combattimenti · Moduli AI Studio, parti 1–4
 
-- Integrati 25 moduli TypeScript con 25 gruppi di controlli nel comando di smoke esistente. Il Worker usa funzioni di 22 moduli. Restano da collegare ai flussi applicativi disobbedienza, identità ed evoluzioni. Anche per i moduli collegati la copertura è parziale.
+- Integrati 25 moduli TypeScript con 25 gruppi di controlli nel comando di smoke esistente. Il Worker usa funzioni di 23 moduli. Restano da collegare ai flussi applicativi identità ed evoluzioni. Anche per i moduli collegati la copertura è parziale.
 - Il Worker legge da D1 strumenti tenuti e dati specie, applica modificatori e condizioni ai calcoli, verifica le scelte sui bonus e tiene traccia dei consumi. Sono stati integrati anche controlli su Volontà, azioni, protezioni, cambi, terreni e mosse condizionali. La risoluzione conserva le verifiche di proprietà, revisione e ricevuta.
 - Sull'estratto MariaDB con 890 mosse, 553 hanno un profilo meccanico esplicito. Il lettore del catalogo accetta 145 profili contro i precedenti 96. I 49 aggiuntivi comprendono 32 modificatori del dado danno, 7 bonus condizionali, 5 pool dinamici, 4 eccezioni alle protezioni e 1 vincolo di tipo. Il conteggio misura la lettura del profilo. La verifica di un combattimento completo richiede anche bersagli, effetti e reazioni. I profili non supportati restano bloccati.
 - Per lo staging applicare `0072_battle_species.sql` e importare il gruppo `battleSpecies` con l'esportatore aggiornato. Nessuna modifica a R2. L'estratto verificato contiene 1.396 specie senza stadio evolutivo esplicito. I bonus vincolati allo stadio restano esclusi come nel PHP.
 - Verificati localmente compilazione TypeScript, smoke del Worker con azione su due bersagli e reinvio della conferma, esportazione MariaDB e controllo di importazione. Restano da completare gli effetti a segno, le combinazioni speciali di mosse e strumenti, la separazione persistente delle unità equipaggiate e il collaudo nello staging.
+
+## Combattimenti · Lealtà e ordini rifiutati
+
+- Squadra e combattimento confrontano i ranghi con la stessa regola. Per un grado di differenza il Master tira Lealtà contro tre successi. Il Worker usa il valore della scheda e conserva l’esito fino al cambio del round. Con due o più gradi di differenza gli ordini soggetti alla regola passano direttamente al Master.
+- Dopo il rifiuto il Master può far eseguire l’ordine, sostituirlo o far perdere l’azione. La conferma esegue nuovamente le verifiche del giocatore. La sostituzione resta legata allo stesso Pokémon e alla stessa eventuale reazione. La perdita consuma un’azione e, per una difesa rifiutata, registra la mancata difesa. I dati originali dell’ordine restano sul server.
+- Le eccezioni per passaggio, rinuncia alla difesa, ritiro e ricarica seguono il PHP. Restano i limiti delle singole azioni non ancora migrate. Verificati compilazione e smoke con i due livelli, i permessi e le tre decisioni. Nessun aggiornamento dello schema.
 
 ## Campagna · Medicinali, vitamine ed effetti attivi
 

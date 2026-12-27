@@ -1,3 +1,4 @@
+import {disobedienceLevel} from './battle-disobedience-helpers.ts';
 import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
 import {changeEquipment,snapshot,type bag} from './inventory.ts';
@@ -28,8 +29,7 @@ export async function members(db:D1Database,m:Member,t:string,state:State,invent
     const row=profiles.get(values.dbId);
     if(!row)fail(409,'ROSTER_STALE');
     const p={...JSON.parse(row.profile),...values,masterNotes:row.masterNotes};
-    const delta=row.rank===null||row.ownerRank===null?null:row.rank-row.ownerRank;
-    p.disobedience=delta===null?null:delta<=0?'none':delta===1?'low':'high';
+    p.disobedience=disobedienceLevel(row.rank,row.ownerRank);
     if(p.megaSummary){
       const device=inventory.items.find(i=>i.dbId===row.device&&i.quantity>0);
       p.megaSummary.deviceName=device?.name??null;

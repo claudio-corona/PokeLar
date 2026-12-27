@@ -1,10 +1,15 @@
 // Pure TypeScript port of the validation & planning core of public/api/battle_disobedience.php.
 // Zero DB/PDO/network/RNG access and zero input mutation.
 
+export function disobedienceLevel(rank:number|null,owner:number|null){
+  if(rank===null||owner===null)return null;
+  return rank<=owner?'none':rank===owner+1?'low':'high';
+}
+
 export type DisobedienceLevel='none'|'low'|'high'|string;
 
 export type DisobedienceMove={
-  id:string|number;
+  id?:string|number;
   name?:string;
   isLearned?:boolean;
   [key:string]:unknown;
@@ -54,7 +59,7 @@ export type DisobedienceState={
   turnSequence?:number;
   obedience?:Readonly<Record<string,boolean>>;
   pending:Readonly<Record<string,DisobediencePendingEntry>>;
-  participants?:Readonly<Record<string,DisobedienceParticipant>>;
+  participants?:Readonly<Record<string,Omit<DisobedienceParticipant,'trainerId'>&{trainerId:number|null}>>;
 };
 
 export type DisobedienceRequestPlan=
@@ -110,7 +115,7 @@ export function planDisobedienceRequest(opts:{
   let move:DisobedienceMove|null=null;
   if(kind==='move'||kind==='clash'||kind==='specialClash'){
     move=(pokemon.moves??[]).find((m)=>m.id===body.moveId&&Boolean(m.isLearned))??null;
-    if(!move) return {status:'blocked',reason:'Seleziona una mossa appresa.'};
+    if(!move||move.id==null) return {status:'blocked',reason:'Seleziona una mossa appresa.'};
   }
   if(reaction!==null){
     if(typeof reaction!=='string') return {status:'blocked',reason:'Reazione non valida.'};

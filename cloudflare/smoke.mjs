@@ -1809,6 +1809,45 @@ assert.equal(sql.prepare("SELECT status FROM audio_encounters WHERE campaign='ma
 assert.ok(sql.prepare("SELECT count(*) c FROM scene_battle_subjects WHERE campaign='master' AND battle=?").get(bid)?.c>=2);
 assert.equal((await (await call('2','camera/current')).json()).image,null);
 
+{
+  sql.exec("SAVEPOINT loyalty; UPDATE trainers SET rank='Starter' WHERE id=2 AND campaign='master'");
+  const changeRank=rank=>{
+    const roster=structuredClone(battleTrainerState);
+    Object.assign(roster.pokemon.find(p=>p.values.dbId===70).values,{rank,loyalty:0,nature:'Calma'});
+    sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(roster));
+  };
+  changeRank('Rookie');
+  const post=(id,cmd)=>call(id,`battle/${bid}`,'POST',{key:'p:70',...cmd});
+  const get=async()=> (await (await call('2',`battle/${bid}`)).json()).battle.state;
+  const order={action:'submit',kind:'help',targets:['t:2']};
+  assert.equal((await get()).participants.find(p=>p.key==='p:70').obedience,'low');
+  assert.equal((await post('2',order)).status,409);
+  assert.equal((await post('2',{action:'obedience'})).status,403);
+  const check=await (await post('1',{action:'obedience',pool:9})).json();
+  assert.equal(check.roll.passed,false);
+  assert.equal((await post('1',{action:'obedience'})).status,409);
+  const pendingId=(await (await post('2',order)).json()).pendingId;
+  assert.ok(pendingId);
+  assert.equal((await get()).pending.find(p=>p.id===pendingId).requestedBody,undefined);
+  const decide={action:'disobedience_decision',choice:'lose',pendingId};
+  assert.equal((await post('2',decide)).status,403);
+  assert.equal((await post('1',{action:'resolve',pendingId,decision:'apply'})).status,409);
+  assert.equal((await post('1',decide)).status,200);
+  assert.equal((await get()).participants.find(p=>p.key==='p:70').roundActions,1);
+  changeRank('Standard');
+  assert.equal((await get()).participants.find(p=>p.key==='p:70').obedience,'high');
+  for(const choice of ['execute','replace']){
+    const pendingId=(await (await post('2',order)).json()).pendingId;
+    const decided=await (await post('1',{...decide,choice,pendingId,replacement:{key:'t:2',kind:'pass'}})).json();
+    assert.ok(decided.pendingId,JSON.stringify(decided));
+    const result=(await get()).pending.find(p=>p.id===decided.pendingId);
+    assert.equal(result.key,'p:70');
+    assert.equal(result.kind,choice==='execute'?'help':'pass');
+    assert.equal((await post('1',{action:'resolve',pendingId:result.id,decision:'cancel'})).status,200);
+  }
+  sql.exec('ROLLBACK TO loyalty; RELEASE loyalty');
+}
+
 // Proiezione PG + caching ?version=
 const myBattle1=await (await call('2','battle/me')).json();
 assert.equal(myBattle1.battle.state.notes,undefined);
@@ -1895,7 +1934,7 @@ assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',pu
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'participant',key:'p:70',hpDelta:-2})).status,200);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',purpose:'pain'})).status,501);
 const subDisob=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'move',targets:[npcKey]})).json();
-assert.equal((await call('1',`battle/${bid}`,'POST',{action:'obedience',key:'p:70',decision:'lose',pendingId:subDisob.pendingId})).status,200);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'resolve',key:'p:70',decision:'cancel',pendingId:subDisob.pendingId})).status,200);
 
 // 7C: Switcher 70 -> 71 + limite switcherRound
 const subSwitch=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'switcher',switchToPokemonId:71})).json();
