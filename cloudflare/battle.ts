@@ -369,7 +369,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
     if(['neve','grandine','bufera'].includes(localWeather??'')&&abilities.some(a=>['ice-body','corpogelo'].includes(a)))baseHeal+=1;
     const actualHeal=await allowedHealAmount(db,campaign,{...p,hpCurrent:(p.hpCurrent??0)-roundDmg},state,baseHeal);
     if(roundDmg||actualHeal){
-      const applied=await applyParticipantHpDelta(db,campaign,p,actualHeal-roundDmg);
+      const applied=await applyParticipantHpDelta(db,campaign,state,p,actualHeal-roundDmg);
       newEvents.push({kind:'tick',key:p.key,label:`${p.publicName} · fine round · -${roundDmg} / +${actualHeal} PS`,damage:roundDmg,healing:actualHeal,applied});
     }
     const fx=state.combatEffects[p.key];
@@ -382,7 +382,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
     if(roundHeal>0&&(p.hpCurrent??0)>0){
       const actual=await allowedHealAmount(db,campaign,p,state,roundHeal);
       if(actual>0){
-        await applyParticipantHpDelta(db,campaign,p,actual);
+        await applyParticipantHpDelta(db,campaign,state,p,actual);
         newEvents.push({kind:'tick',label:`${p.publicName}: +${actual} PS rigenerazione`,key:p.key});
       }
     }
@@ -396,14 +396,14 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
           const isPoison=(p.types??'').split(/[\s/,;|]+/).map(typeKey).includes('poison');
           if(isPoison)heldHeal=1;
           else if((p.hpCurrent??0)>0){
-            await applyParticipantHpDelta(db,campaign,p,-1);
+            await applyParticipantHpDelta(db,campaign,state,p,-1);
             newEvents.push({kind:'held',label:`${p.publicName}: Fangopece infligge 1 danno`,key:p.key});
           }
         }
       }
       if(heldHeal){
         const amount=await allowedHealAmount(db,campaign,p,state,heldHeal);
-        if(amount>0){await applyParticipantHpDelta(db,campaign,p,amount);newEvents.push({kind:'held',key:p.key,label:`${p.publicName} · +${amount} PS`});}
+        if(amount>0){await applyParticipantHpDelta(db,campaign,state,p,amount);newEvents.push({kind:'held',key:p.key,label:`${p.publicName} · +${amount} PS`});}
       }
     }
   }
@@ -541,7 +541,7 @@ async function updateFateDecisions(db:D1Database,campaign:string,state:BattleSta
     const roll=pending.roll,p=state.participants[pending.key];
     if(!roll||!p?.active||(!['move','evade'].includes(pending.kind)&&!isClash(pending.kind))||!reactionReady(state,pending)||pending.declinedFate||pending.fatePrompt===false||
       roll.willFate||roll.chanceDie||pending.accuracyLocked||pending.counted||Object.keys(pending.damageByTarget??{}).length||
-      Object.keys(pending.responsesByTarget??{}).length||p.pokemonId&&state.battleForms[String(p.pokemonId)]?.mega?.active||
+      Object.keys(pending.responsesByTarget??{}).length||
       p.pokemonId&&!p.trainerId||state.will[p.key]?.round===state.round&&state.will[p.key].roundMode==='reroll')continue;
     if(pending.kind==='move'&&(!pending.targets.length||pending.targets.some(key=>!state.participants[key]?.active)))continue;
     const boosted=applyFateRoll(roll);
@@ -755,7 +755,7 @@ async function clashImpact(db:D1Database,campaign:string,state:BattleState,sourc
     fx.decoyHp-=intercepted;
     return {damage,applied:{before:hp,after:hp,delta:0,intercepted}};
   }
-  const applied=await applyParticipantHpDelta(db,campaign,target,healing-lost);
+  const applied=await applyParticipantHpDelta(db,campaign,state,target,healing-lost);
   return {damage,applied:{...applied,typeMod,abilityImmunity}};
 }
 
@@ -1190,7 +1190,8 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
             obedience:disobedienceLevel(rankIndex(projection.valuesByPokemon.get(p.pokemonId)?.rank??p.rank),projection.ownerRank.get(p.trainerId)??null),
             obeying:state.obedience[p.key]??null
           }:{}),
-          pokemon:p.pokemonId?{...projection.valuesByPokemon.get(p.pokemonId),...(mega?.active?{statusCondition:battleStatusLabel(Object.keys(state.conditions[p.key]??{}),'')}: {})}:undefined,
+          pokemon:p.pokemonId?{...projection.valuesByPokemon.get(p.pokemonId),...(mega?.active?{hpCurrent:p.hpCurrent,hpMax:p.hpMax,willCurrent:p.willCurrent,willMax:p.willMax,
+            statusCondition:battleStatusLabel(Object.keys(state.conditions[p.key]??{}),'')}: {})}:undefined,
           name:p.name,hp:{current:p.hpCurrent??0,max:p.hpMax??0},roundActions:reservedActions(state,p.key),
           finishedRound:Boolean(state.finishedActions?.[p.key]),
           ...(Object.values(state.effects).some(e=>e.grapple&&e.owner===p.key)?{grappling:true}:{}),
@@ -1493,19 +1494,13 @@ async function applyRosterVitalDelta(
 }
 
 async function spendBattleWill(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,purpose:'pain'|'reroll'|'fate'){
-  if(p.pokemonId&&state.battleForms[String(p.pokemonId)]?.mega?.active)fail(501,'MEGA_WILL_NOT_MIGRATED');
-  if(p.trainerId){
-    const changes=mutationStates.get(db)!.rosters;
-    const loaded=changes.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
-    const vitals=p.pokemonId?loaded?.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId)?.values:loaded?.state.trainer;
-    if(!loaded||!vitals)fail(409,'BATTLE_PARTICIPANT_STALE');
-    p.hpCurrent=vitals.hpCurrent;p.hpMax=vitals.hpMax;p.willCurrent=vitals.willCurrent;p.willMax=vitals.willMax;
-    changes.set(p.trainerId,loaded);
-  }else if(p.pokemonId)fail(501,'WILD_POKEMON_WILL_NOT_MIGRATED');
+  const mega=!!(p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active);
+  if(p.pokemonId&&!p.trainerId&&!mega)fail(501,'WILD_POKEMON_WILL_NOT_MIGRATED');
+  await refreshActionVitals(db,campaign,state,p);
   if((p.hpCurrent??0)<1||(p.willCurrent??0)<1)fail(409,'WILL_UNAVAILABLE','Il partecipante non può spendere Volontà.');
   const plan=planSpendWill(state,p,{hpCurrent:p.hpCurrent!,hpMax:p.hpMax??0,willCurrent:p.willCurrent!,willMax:p.willMax??0},purpose);
   if(plan.status==='blocked')fail(409,purpose==='pain'?'NO_PAIN_PENALTY':'WILL_MODE_LOCKED',plan.reason);
-  const applied=await applyRosterVitalDelta(db,campaign,p,0,-1,1);
+  const applied=mega?null:await applyRosterVitalDelta(db,campaign,p,0,-1,1);
   if(!applied)p.willCurrent=plan.willAfter;
   state.will[p.key]=plan.nextWillEntry;
   return {purpose,before:plan.willBefore,after:p.willCurrent};
@@ -1514,11 +1509,14 @@ async function spendBattleWill(db:D1Database,campaign:string,state:BattleState,p
 async function applyParticipantHpDelta(
   db:D1Database,
   campaign:string,
+  state:BattleState,
   p:BattleParticipant,
   hpDelta:number,
   willDelta=0
 ):Promise<{before:number;after:number;delta:number}>{
-  const applied=await applyRosterVitalDelta(db,campaign,p,hpDelta,willDelta);
+  // Transformed vitals live only in this encounter, even while the Pokémon is on the bench.
+  const mega=p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active;
+  const applied=mega?null:await applyRosterVitalDelta(db,campaign,p,hpDelta,willDelta);
   if(applied)return applied;
   const before=p.hpCurrent??0;
   p.hpCurrent=Math.max(0,Math.min(p.hpMax??0,before+hpDelta));
@@ -1668,7 +1666,7 @@ async function addConditionWithEscalation(
     if(hasAbility(target,'steadfast','cuordeciso'))fx.steadfast=true;
   }
   if(fresh&&!battleStatusDamageSuppressed(target,esc.final)&&BATTLE_CONDITIONS[esc.final].damage>0)
-    await applyParticipantHpDelta(db,campaign,target,-BATTLE_CONDITIONS[esc.final].damage);
+    await applyParticipantHpDelta(db,campaign,state,target,-BATTLE_CONDITIONS[esc.final].damage);
   return {applied:esc.final,label:BATTLE_CONDITIONS[esc.final].label};
 }
 
@@ -1762,7 +1760,7 @@ async function closeoutHeal(db:D1Database,campaign:string,state:BattleState,p:Ba
   const room=Math.max(0,3-(healing[p.key]??0));
   const allowed=await allowedHealAmount(db,campaign,p,state,Math.min(amount,room));
   if(!allowed)return 0;
-  const applied=await applyParticipantHpDelta(db,campaign,p,allowed);
+  const applied=await applyParticipantHpDelta(db,campaign,state,p,allowed);
   healing[p.key]=(healing[p.key]??0)+applied.delta;
   return applied.delta;
 }
@@ -1773,7 +1771,7 @@ async function finishCloseoutRound(db:D1Database,campaign:string,state:BattleSta
     if(!entry)continue;
     if(!p.active)delete entry.perishAt;
     if(entry.perishAt===state.round+1){
-      const applied=await applyParticipantHpDelta(db,campaign,p,-(p.hpCurrent??0));
+      const applied=await applyParticipantHpDelta(db,campaign,state,p,-(p.hpCurrent??0));
       events.push({kind:'tick',label:p.publicName+' · Ultimocanto',key:p.key,applied});
       delete entry.perishAt;
     }
@@ -1845,7 +1843,7 @@ async function applyCloseoutHit(db:D1Database,campaign:string,state:BattleState,
         const before=recipient.willCurrent??0;
         if(effect.kind==='fieldSpend'&&(before<1||!recipient.hpCurrent))fail(409,'WILL_UNAVAILABLE','Serve un Pokémon cosciente con 1 punto Volontà.');
         const after=effect.kind==='setWill'?effect.value:before-1;
-        await applyParticipantHpDelta(db,campaign,recipient,0,after-before);
+        await applyParticipantHpDelta(db,campaign,state,recipient,0,after-before);
         if(effect.kind==='fieldSpend'){
           const will=state.will[recipient.key]??={painIgnored:0,round:state.round,roundMode:null,spentLast:false};
           will.spentLast=after===0;
@@ -1883,7 +1881,7 @@ async function applyCloseoutHit(db:D1Database,campaign:string,state:BattleState,
         break;
       }
       case 'hpDelta':
-        results.push(await applyParticipantHpDelta(db,campaign,recipient,effect.delta));
+        results.push(await applyParticipantHpDelta(db,campaign,state,recipient,effect.delta));
         break;
       case 'fieldHeal':
         results.push({healed:await closeoutHeal(db,campaign,state,recipient,effect.amount)});
@@ -2175,18 +2173,18 @@ async function executeMoveHooks(
       const raw=Math.max(1,Math.floor(damageDealt*(hook.ratio??0.5)));
       const heal=await allowedHealAmount(db,campaign,attacker,state,raw);
       if(heal>0){
-        await applyParticipantHpDelta(db,campaign,attacker,heal);
+        await applyParticipantHpDelta(db,campaign,state,attacker,heal);
         eventsOut.push({kind:'hook',label:`${attacker.publicName}: recupera ${heal} PS (drenaggio)`,key:attacker.key});
       }
     }else if(hook.kind==='recoil'&&attacker&&damageDealt>0){
       const raw=Math.max(1,hook.value??Math.floor(damageDealt*(hook.ratio??0.33)));
-      await applyParticipantHpDelta(db,campaign,attacker,-raw);
+      await applyParticipantHpDelta(db,campaign,state,attacker,-raw);
       eventsOut.push({kind:'hook',label:`${attacker.publicName}: ${raw} danni da contraccolpo`,key:attacker.key});
     }else if(hook.kind==='heal-percent'&&recipient){
       const raw=hook.value??Math.max(1,Math.round((recipient.hpMax??0)*(hook.ratio??0.5)));
       const heal=await allowedHealAmount(db,campaign,recipient,state,raw);
       if(heal>0){
-        await applyParticipantHpDelta(db,campaign,recipient,heal);
+        await applyParticipantHpDelta(db,campaign,state,recipient,heal);
         eventsOut.push({kind:'hook',label:`${recipient.publicName}: recupera ${heal} PS`,key:recipient.key});
       }
     }else if((hook.kind==='wish'||hook.kind==='healing-wish'||hook.kind==='lunar-dance')&&recipient){
@@ -2207,7 +2205,7 @@ async function executeMoveHooks(
       state.conditions[recipient.key]={};
       if(removed>0&&hook.ratio){
         const heal=await allowedHealAmount(db,campaign,recipient,state,Math.max(1,Math.round((recipient.hpMax??0)*hook.ratio)));
-        if(heal>0)await applyParticipantHpDelta(db,campaign,recipient,heal);
+        if(heal>0)await applyParticipantHpDelta(db,campaign,state,recipient,heal);
       }
       eventsOut.push({kind:'hook',label:`${recipient.publicName}: purificato (${removed} condizioni)`,key:recipient.key});
     }else if(hook.kind==='stat-stage'&&recipient&&hook.stat){
@@ -2242,7 +2240,7 @@ async function executeMoveHooks(
     }else if(hook.kind==='substitute'&&attacker){
       const cost=hook.value??2;
       if((attacker.hpCurrent??0)>cost){
-        await applyParticipantHpDelta(db,campaign,attacker,-cost);
+        await applyParticipantHpDelta(db,campaign,state,attacker,-cost);
         ensureCombatEffect(state,attacker.key).decoyHp=cost;
         eventsOut.push({kind:'hook',label:`${attacker.publicName}: crea Sostituto (${cost} PS)`,key:attacker.key});
       }
@@ -2262,7 +2260,7 @@ async function executeMoveHooks(
       if(count>0){
         fx.stockpile=0;
         const heal=await allowedHealAmount(db,campaign,attacker,state,count*2);
-        if(heal>0)await applyParticipantHpDelta(db,campaign,attacker,heal);
+        if(heal>0)await applyParticipantHpDelta(db,campaign,state,attacker,heal);
         eventsOut.push({kind:'hook',label:`${attacker.publicName}: Introenergia (+${heal} PS)`,key:attacker.key});
       }
     }else if(hook.kind==='spit-up'&&attacker&&target){
@@ -2270,14 +2268,14 @@ async function executeMoveHooks(
       const count=fx.stockpile??0;
       if(count>0){
         fx.stockpile=0;
-        await applyParticipantHpDelta(db,campaign,target,-count);
+        await applyParticipantHpDelta(db,campaign,state,target,-count);
         eventsOut.push({kind:'hook',label:`${target.publicName}: ${count} danni da Sfogo`,key:target.key});
       }
     }else if(hook.kind==='pain-split'&&attacker&&target){
       const avg=Math.max(1,Math.floor(((attacker.hpCurrent??0)+(target.hpCurrent??0))/2));
       const dA=avg-(attacker.hpCurrent??0),dT=avg-(target.hpCurrent??0);
-      await applyParticipantHpDelta(db,campaign,attacker,dA);
-      await applyParticipantHpDelta(db,campaign,target,dT);
+      await applyParticipantHpDelta(db,campaign,state,attacker,dA);
+      await applyParticipantHpDelta(db,campaign,state,target,dT);
       eventsOut.push({kind:'hook',label:`Malcomune: PS livellati a ${avg}`,key:attacker.key});
     }
   }
@@ -2360,17 +2358,23 @@ export async function mutateBattle(
         if(form.mega?.active){
           const pkey=`p:${pidStr}`;
           const part=state.participants[pkey];
+          delete state.battleForms[pidStr];
           if(part){
+            const exhausted=(part.hpCurrent??0)<=0||(part.willCurrent??0)<=0;
+            await refreshActionVitals(db,campaign,state,part);
+            if(exhausted){
+              const applied=await applyParticipantHpDelta(db,campaign,state,part,-(part.hpCurrent??0));
+              newEvents.push({kind:'mega',key:pkey,label:part.publicName+' · esaurimento a fine Megaevoluzione',applied});
+            }
             part.defense=form.mega.baseDefense;
             part.specialDefense=form.mega.baseSpecialDefense;
             if(form.mega.baseTypes!==undefined)part.types=form.mega.baseTypes;
           }
           if(form.mega.originalConditions){state.conditions[pkey]=form.mega.originalConditions;restoredMega.add(pkey);}
           if(form.mega.originalWill)state.will[pkey]=form.mega.originalWill;
-          if(form.mega.originalStabilized){
-            ensureCombatEffect(state,pkey).stabilized=form.mega.originalStabilized;
-          }
-          delete state.battleForms[pidStr];
+          else delete state.will[pkey];
+          if(state.combatEffects[pkey])delete state.combatEffects[pkey].stabilized;
+          if(form.mega.originalStabilized)ensureCombatEffect(state,pkey).stabilized=form.mega.originalStabilized;
         }
       }
       for(const [key,conditions] of Object.entries(state.conditions)){
@@ -2581,6 +2585,8 @@ export async function mutateBattle(
     const p=state.participants[key];
     if(!p)fail(404,'PARTICIPANT_NOT_FOUND');
     if(body.remove===true){
+      if(p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active)
+        fail(409,'MEGA_STILL_ACTIVE','Ritira il Pokémon e termina la lotta prima di rimuoverlo.');
       if(state.ambush&&(state.ambush.source===key||state.ambush.target===key))state.ambush=null;
       delete state.participants[key];
       delete state.conditions[key];
@@ -2599,7 +2605,7 @@ export async function mutateBattle(
       if(typeof body.hpDelta==='number'||typeof body.willDelta==='number'){
         const hpDelta=typeof body.hpDelta==='number'&&Number.isInteger(body.hpDelta)?body.hpDelta:0;
         const willDelta=typeof body.willDelta==='number'&&Number.isInteger(body.willDelta)?body.willDelta:0;
-        const applied=await applyParticipantHpDelta(db,campaign,p,hpDelta,willDelta);
+        const applied=await applyParticipantHpDelta(db,campaign,state,p,hpDelta,willDelta);
         newEvents.push({kind:'vitals',label:`${p.publicName}: ${applied.delta>=0?'+':''}${applied.delta} PS`,key,applied});
       }
       if(typeof body.addCondition==='string'){
@@ -3489,10 +3495,10 @@ export async function mutateBattle(
       await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId,itemFx.maxUses);
       if(itemFx.hpDelta&&itemFx.hpDelta>0){
         const heal=await allowedHealAmount(db,campaign,target,state,itemFx.hpDelta);
-        if(heal>0)appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,target,heal,itemFx.willDelta??0);
+        if(heal>0)appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,state,target,heal,itemFx.willDelta??0);
         else appliedByTarget[target.key]={delta:0,blocked:true};
       }else if(itemFx.willDelta){
-        appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,target,0,itemFx.willDelta);
+        appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,state,target,0,itemFx.willDelta);
       }
       if(itemFx.cureCondition){
         if(itemFx.cureCondition==='all')state.conditions[target.key]={};
@@ -3515,7 +3521,7 @@ export async function mutateBattle(
       const hx=pending.heldPayload??{};
       if(hx.hpDelta&&hx.hpDelta>0){
         const heal=await allowedHealAmount(db,campaign,source,state,hx.hpDelta);
-        if(heal>0)appliedByTarget[source.key]=await applyParticipantHpDelta(db,campaign,source,heal,hx.willDelta??0);
+        if(heal>0)appliedByTarget[source.key]=await applyParticipantHpDelta(db,campaign,state,source,heal,hx.willDelta??0);
       }
       if(hx.cureCondition){
         if(hx.cureCondition==='all')state.conditions[source.key]={};
@@ -3532,7 +3538,7 @@ export async function mutateBattle(
       newEvents.push({kind:'held',label:`${source.publicName}: attiva ${source.heldItem||'strumento tenuto'}`,key:source.key});
     }else if(pending.kind==='switcher'&&source&&source.trainerId&&pending.switchToPokemonId){
       if(state.pursuitMarks[source.key]){
-        await applyParticipantHpDelta(db,campaign,source,-2);
+        await applyParticipantHpDelta(db,campaign,state,source,-2);
         delete state.pursuitMarks[source.key];
         newEvents.push({kind:'hook',label:`${source.publicName}: 2 danni da Inseguimento al cambio!`,key:source.key});
       }
@@ -3543,22 +3549,32 @@ export async function mutateBattle(
       const nextKey=`p:${nextMon.values.dbId}`;
       const monName=nextMon.values.name||nextMon.values.species||'Pokémon';
       source.active=false;
-      state.participants[nextKey]={
-        key:nextKey,team:source.team,kind:'pokemon',sourceId:nextMon.values.dbId,isPlayer:source.isPlayer,isPokemon:true,
-        trainerId:source.trainerId,pokemonId:nextMon.values.dbId,active:true,visible:true,
-        publicName:monName,name:monName,owner:source.owner,species:nextMon.values.species,
-        speciesId:nextMon.values.speciesId??null,rank:nextMon.values.rank,
-        statusCondition:nextMon.values.statusCondition,
-        heldItem:nextMon.values.heldItemName??undefined,
-        abilityOptions:battleAbilityOptions(nextMon.values.abilities),
-        abilities:abilitySlugs([state.abilitySelections![String(nextMon.values.dbId)].ability]),
-        initiative:source.initiative,turnOrder:source.turnOrder,
-        types:[nextMon.values.type1,nextMon.values.type2].filter(Boolean).join('/'),
-        hpCurrent:nextMon.values.hpCurrent,hpMax:nextMon.values.hpMax,
-        willCurrent:nextMon.values.willCurrent,willMax:nextMon.values.willMax,
-        defense:nextMon.values.def??1,specialDefense:nextMon.values.spd??1
-      };
-      await initialBattleConditions(db,campaign,state,state.participants[nextKey]);
+      const returning=state.participants[nextKey];
+      if(state.battleForms[nextMon.values.dbId]?.mega?.active){
+        if(!returning?.hpCurrent||returning.active||returning.trainerId!==source.trainerId)
+          fail(409,'SWITCH_POKEMON_UNAVAILABLE');
+        returning.active=true;
+        returning.team=source.team;
+        returning.initiative=source.initiative;
+        returning.turnOrder=source.turnOrder;
+      }else{
+        state.participants[nextKey]={
+          key:nextKey,team:source.team,kind:'pokemon',sourceId:nextMon.values.dbId,isPlayer:source.isPlayer,isPokemon:true,
+          trainerId:source.trainerId,pokemonId:nextMon.values.dbId,active:true,visible:true,
+          publicName:monName,name:monName,owner:source.owner,species:nextMon.values.species,
+          speciesId:nextMon.values.speciesId??null,rank:nextMon.values.rank,
+          statusCondition:nextMon.values.statusCondition,
+          heldItem:nextMon.values.heldItemName??undefined,
+          abilityOptions:battleAbilityOptions(nextMon.values.abilities),
+          abilities:abilitySlugs([state.abilitySelections![String(nextMon.values.dbId)].ability]),
+          initiative:source.initiative,turnOrder:source.turnOrder,
+          types:[nextMon.values.type1,nextMon.values.type2].filter(Boolean).join('/'),
+          hpCurrent:nextMon.values.hpCurrent,hpMax:nextMon.values.hpMax,
+          willCurrent:nextMon.values.willCurrent,willMax:nextMon.values.willMax,
+          defense:nextMon.values.def??1,specialDefense:nextMon.values.spd??1
+        };
+        await initialBattleConditions(db,campaign,state,state.participants[nextKey]);
+      }
       if(state.activeKey===source.key)state.activeKey=nextKey;
       state.switcherRound[switcherOwnerToken(source)]=state.round;
       syncScene=true;
@@ -3566,11 +3582,15 @@ export async function mutateBattle(
       responsePayload={switchedTo:nextKey};
     }else if(pending.kind==='mega'&&source&&source.pokemonId){
       if(source.trainerId&&state.megaUsed?.[String(source.trainerId)]!==undefined)fail(409,'MEGA_ALREADY_USED','L’Allenatore ha già usato la Megaevoluzione.');
+      await refreshActionVitals(db,campaign,state,source);
+      if(!source.active||!source.trainerId||!source.hpCurrent||!source.willCurrent)fail(409,'MEGA_UNAVAILABLE');
       const applied=await applyRosterVitalDelta(db,campaign,source,0,-1,1);
-      if(!applied&&source.willCurrent!==undefined)source.willCurrent-=1;
+      if(!applied)fail(409,'BATTLE_PARTICIPANT_STALE');
       const bonus=pending.megaBonus??{};
       const originalConditions=state.conditions[source.key]?JSON.parse(JSON.stringify(state.conditions[source.key])) as Record<string,BattleConditionRecord>:{};
-      const originalWill=state.will[source.key]?{...state.will[source.key]}:undefined;
+      const originalWill={...(state.will[source.key]??{painIgnored:0,round:state.round,roundMode:null}),spentLast:applied.willAfter===0};
+      source.hpCurrent=source.hpMax;
+      source.willCurrent=source.willMax;
       const originalStabilized=state.combatEffects[source.key]?.stabilized?{...state.combatEffects[source.key].stabilized!}:undefined;
       state.battleForms[String(source.pokemonId)]={
         mega:{
@@ -3591,7 +3611,7 @@ export async function mutateBattle(
       source.specialDefense=(source.specialDefense??1)+(bonus.specialDefense??1);
       if(bonus.types)source.types=bonus.types;
       newEvents.push({kind:'mega',label:`${source.publicName} megaevolve!`,key:source.key});
-      responsePayload={mega:true};
+      responsePayload={mega:true,transformationWill:{before:applied.willBefore,after:applied.willAfter}};
     }else if(pending.kind==='help'&&pending.maneuverParent&&state.pending[pending.maneuverParent]){
       const parent=state.pending[pending.maneuverParent];
       if(parent.roll||Object.hasOwn(parent.maneuverHelp??{},pending.key))
@@ -3739,7 +3759,7 @@ export async function mutateBattle(
               const room=Math.max(0,3-(state.healing?.[tkey]??0));
               const amount=await allowedHealAmount(db,campaign,target,state,Math.min(1,room));
               if(amount>0){
-                const applied=await applyParticipantHpDelta(db,campaign,target,amount);
+                const applied=await applyParticipantHpDelta(db,campaign,state,target,amount);
                 healed=applied.delta;
                 state.healing??={};state.healing[tkey]=(state.healing[tkey]??0)+healed;
                 newEvents.push({kind:'ability',key:tkey,label:`${target.publicName} · Assorbimento · +${healed} PS`});
@@ -3797,7 +3817,7 @@ export async function mutateBattle(
           newEvents.push({kind:'move',label:target.publicName+' · Resistenza · 1 PS',key:tkey});
         }
         if(remainingDmg>0){
-          const applied=await applyParticipantHpDelta(db,campaign,target,-remainingDmg,0);
+          const applied=await applyParticipantHpDelta(db,campaign,state,target,-remainingDmg,0);
           totalDamageDealt+=Math.abs(applied.delta);
           appliedByTarget[tkey]={...applied,typeMod:calc.typeMod,weatherMod:calc.weatherMod,screenMod:calc.screenMod,...(staged?.damageRule?{damageRule:staged.damageRule}:{}),...(focusSashSaved?{focusSash:true}:{})};
           if(heldBonus(heldCarrier(target),'consumeHeld')&&target.trainerId&&target.pokemonId){
@@ -3806,7 +3826,7 @@ export async function mutateBattle(
           }
           if(passiveHeld==='rocky-helmet'&&pending.move?.contact===true&&source&&source.key!==target.key&&(source.hpCurrent??0)>0&&
             !hasAbility(source,'magic-guard','magicscudo','wonder-guard','magidifesa')){
-            await applyParticipantHpDelta(db,campaign,source,-1,0);
+            await applyParticipantHpDelta(db,campaign,state,source,-1,0);
             newEvents.push({kind:'held',label:`${target.publicName}: Bitorzolelmo infligge 1 danno a ${source.publicName}`,key:source.key});
           }
         }else{
@@ -3817,7 +3837,7 @@ export async function mutateBattle(
           hasMoveProperty({properties_text:pending.move.properties},'contraccolpo','recoil')&&
           !pending.hooks?.some(h=>h.kind==='recoil')&&!hasAbility(source,'rock-head','testadura','magic-guard','magicscudo','wonder-guard','magidifesa')){
           const roll=rollBattlePool({mode:'digital',pool:Math.min(100,recoilPool),formula:'Contraccolpo'});
-          const applied=roll.successes?await applyParticipantHpDelta(db,campaign,source,-roll.successes):undefined;
+          const applied=roll.successes?await applyParticipantHpDelta(db,campaign,state,source,-roll.successes):undefined;
           newEvents.push({kind:'held',key:source.key,label:source.publicName+' · Contraccolpo',roll,applied,public:false});
         }
         const venom=applyVenomDrench(state,target);
@@ -3849,7 +3869,7 @@ export async function mutateBattle(
     // An area move pays its single sacrifice only after all targets have been resolved.
     if(pending.effectProfile?.closeoutHit==='sacrifice'&&decision!=='cancel'&&pending.targets.length===1&&source?.pokemonId){
       await refreshActionVitals(db,campaign,state,source);
-      const sacrifice=await applyParticipantHpDelta(db,campaign,source,-(source.hpCurrent??0));
+      const sacrifice=await applyParticipantHpDelta(db,campaign,state,source,-(source.hpCurrent??0));
       addedEffects.push({group:'sacrifice',recipient:source.key,opportunity:[],effects:[sacrifice]});
     }
     if(pending.kind==='move'&&pending.reactionTo&&decision!=='cancel'&&state.combatRules.autoRoll&&pending.targets.length<=1){

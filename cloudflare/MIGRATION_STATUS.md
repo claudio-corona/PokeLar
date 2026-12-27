@@ -23,6 +23,12 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Riserve della Megaevoluzione
+
+- L’attivazione consuma una Volontà sulla scheda base. La forma temporanea parte con le riserve piene e conserva PS e Volontà separati durante danni, cure, spese, ritiri e rientri. Alla chiusura si rileggono i valori della scheda base. L’esaurimento di PS o Volontà nella forma temporanea porta a zero i PS della forma base.
+- La spesa per il dolore, il rilancio e Forza il destino riusa i vincoli del motore. I controlli mirati coprono l’isolamento delle riserve, la ricevuta della spesa, il ripristino delle condizioni e l’esaurimento. Imboscata ha superato la compilazione e lo smoke su SQLite nel workflow di staging.
+- La trasformazione resta gestita dal Master con i massimali già disponibili. Restano da collegare il catalogo delle forme Mega con i massimali specifici, i requisiti degli strumenti e la scelta dell’abilità. Nessun cambio di schema o pubblicazione del Worker.
+
 ## Combattimenti · Imboscata prima dell’iniziativa
 
 - Dichiarazione e opposizione usano Destrezza + Furtività e Intuito + Allerta. In caso di parità vince il difensore. Le schede persistenti determinano i dadi sul server. Per i partecipanti personalizzati il Master indica la riserva.

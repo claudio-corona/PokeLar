@@ -2022,10 +2022,22 @@ const subMega=await (await call('1',`battle/${bid}`,'POST',{action:'submit',key:
 assert.equal((await (await call('1',`battle/${bid}`,'POST',{action:'resolve',id:subMega.pendingId,decision:'apply'})).json()).mega,true);
 assert.equal((await (await call('1',`battle/${bid}`)).json()).battle.state.participants.find(p=>p.key==='p:70').mega,true);
 
-// 7D: Disobbedienza; Mega Will requires its separate vital pool before migration.
-assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',purpose:'pain'})).status,501);
-assert.equal((await call('1',`battle/${bid}`,'POST',{action:'participant',key:'p:70',hpDelta:-2})).status,200);
-assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',purpose:'pain'})).status,501);
+// Mega HP and Will stay separate. Only the transformation cost reaches the roster.
+const megaBase=id=>JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state)
+  .pokemon.find(mon=>mon.values.dbId===id).values;
+const baseAfterTransform=megaBase(70);
+const megaSpend={action:'will',key:'p:70',purpose:'pain',requestId:'mega-pain-once'};
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'will',key:'p:70',purpose:'pain'})).status,409);
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'participant',key:'p:70',hpDelta:-3})).status,200);
+for(let replay=0;replay<2;replay++){
+  const spend=await (await call('2',`battle/${bid}`,'POST',megaSpend)).json();
+  assert.equal(spend.willCurrent,3,JSON.stringify(spend));
+}
+const transformed=(await (await call('1',`battle/${bid}`)).json()).battle.state.participants.find(p=>p.key==='p:70');
+assert.equal(transformed.hp.current,2);
+assert.equal(transformed.will.current,3);
+assert.equal(megaBase(70).hpCurrent,baseAfterTransform.hpCurrent);
+assert.equal(megaBase(70).willCurrent,baseAfterTransform.willCurrent);
 const subDisob=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'move',targets:[npcKey]})).json();
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'resolve',key:'p:70',decision:'cancel',pendingId:subDisob.pendingId})).status,200);
 
@@ -2053,6 +2065,8 @@ assert.equal((await (await call('1',`battle/${bid}`)).json()).battle.state.round
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'pause'})).status,200);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'resume'})).status,200);
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'end',outcome:'Cattura riuscita'})).status,200);
+assert.equal(megaBase(70).hpCurrent,baseAfterTransform.hpCurrent);
+assert.equal(megaBase(70).willCurrent,baseAfterTransform.willCurrent);
 assert.equal(sql.prepare("SELECT count(*) c FROM scene_battle_subjects WHERE campaign='master' AND battle=?").get(bid).c,0);
 assert.equal((await (await call('2','camera/current')).json()).image?.assetId,camAsset);
 assert.equal((await call('1',`battle/${bid}`,'DELETE')).status,200);
@@ -2248,9 +2262,16 @@ assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'resolve',id:specC
 // 7G.1b: Ripen richiede Master (ora che Unnerve non è più attivo)
 assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'p:77',kind:'held'})).status,501);
 
-// End ripristina condizioni pre-Mega su p:75
+// Exhaustion in the transformed form faints the base Pokémon only on encounter close.
+const preExhaustion=megaBase(75);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'participant',key:'p:75',willDelta:-4})).status,200);
+assert.equal(megaBase(75).hpCurrent,preExhaustion.hpCurrent);
+assert.equal(megaBase(75).willCurrent,preExhaustion.willCurrent);
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'end',outcome:'Test 7G completato'})).status,200);
 const lucarioAfterEnd=(await (await call('1',`battle/${bid7g}`)).json()).battle.state.participants.find(p=>p.key==='p:75');
+assert.equal(megaBase(75).hpCurrent,0);
+assert.equal(lucarioAfterEnd.hp.current,0);
+assert.equal(lucarioAfterEnd.will.current,preExhaustion.willCurrent);
 assert.equal(lucarioAfterEnd.conditions.some(c=>c.id==='burn'),true);
 assert.equal((await call('1',`battle/${bid7g}`,'DELETE')).status,200);
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(trainer2State));
