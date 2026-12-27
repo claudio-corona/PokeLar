@@ -1,3 +1,4 @@
+import {trainerTest,profileColumns,profileJoins,type RollProfile} from './entity-rolls.ts';
 import {planCloseoutHit,planCloseoutVenomDrench,resolveCloseoutHitRollOutcome,type CloseoutHitMode,type CloseoutHitMember} from './battle-closeout-hit.ts';
 import {resolveRedirectTargets} from './battle-redirect-targets.ts';
 import {damageEffectDice} from './battle-damage-effects.ts';
@@ -195,7 +196,7 @@ type BattleState={
   pursuitMarks:Record<string,boolean>;
   switcherRound:Record<string,number>;
   maneuverUses:Record<string,Record<string,number>>;
-  ambush?:{source:string;target:string}|null;
+  ambush?:{source:string;target:string;used?:boolean}|null;
 };
 type BattleRow={id:number;campaign:string;name:string;status:BattleStatus;revision:number;last_nonce?:string|null;state_json:string;created_at:string;updated_at:string};
 type EventRow={id:number;round_number:number;data_json:string;created_at:string};
@@ -1102,6 +1103,41 @@ async function projectMoveTargets(db:D1Database,campaign:string,state:BattleStat
     });
   }
   return counters;
+}
+
+function assertAmbushPair(state:BattleState,source:BattleParticipant,targets:string[]){
+  if(Object.values(state.participants).some(m=>m.initiative!=null))
+    fail(409,'INITIATIVE_ALREADY_SET','Dichiara Imboscata prima dell’iniziativa.');
+  const target=targets.length===1?state.participants[targets[0]]:undefined;
+  if(!source.active||!target?.active||target.team===source.team||
+      manualRangeAccess(source,target,undefined).status==='blocked'||!target.isPokemon&&(state.official||!target.inArena))
+    fail(409,'INVALID_AMBUSH_TARGET','Scegli un avversario in campo e a portata.');
+  return target;
+}
+
+// Only participants created at the table lack a sheet. Their pool is supplied by the Master.
+async function ambushInput(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,
+  defending:boolean,raw:unknown,master:boolean){
+  await refreshActionVitals(db,campaign,state,p);
+  const formula=defending?'Intuito + Allerta':'Destrezza + Furtività';
+  const input=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Body:undefined;
+  let pool:number|null=null;
+  if(p.trainerId&&p.pokemonId){
+    const {card}=await orderProfile(db,campaign,p);
+    pool=battleFormulaPool(formula,liveTraits(state,p,card) as unknown as Body);
+  }else if(p.trainerId){
+    const sheet=await db.prepare(`SELECT ${profileColumns} FROM roster r ${profileJoins}
+      WHERE r.campaign=? AND r.trainer=?`).bind(campaign,p.trainerId).first<RollProfile>();
+    // A combat maneuver uses attribute + skill without the module rank bonus.
+    if(sheet)pool=trainerTest({...sheet,rank:null},String(p.trainerId),defending?'alert':'stealth')?.pool??null;
+  }else if(master&&!p.pokemonId&&typeof input?.pool==='number')pool=input.pool;
+  if(pool===null||!Number.isInteger(pool)||pool<0||pool>100)
+    fail(409,'AMBUSH_POOL_REQUIRED','Riserva non disponibile. Per un partecipante personalizzato indica i dadi come Master.');
+  if(!state.combatRules.autoRoll&&!input)fail(400,'AMBUSH_ROLL_REQUIRED','Registra il tiro di '+formula+'.');
+  const prepared:Body=state.combatRules.autoRoll?{mode:'digital'}:input!;
+  if((prepared.mode??'successes')==='successes'&&
+    (typeof prepared.successes!=='number'||prepared.successes>pool))fail(400,'INVALID_AMBUSH_SUCCESSES');
+  return {...prepared,pool,formula,difficulty:1,automatic:0,chanceDie:false,ignorePain:false};
 }
 
 function checkTargetRange(state:BattleState,p:PendingAction,target:BattleParticipant){
@@ -2291,6 +2327,7 @@ export async function mutateBattle(
 
   const state=hydrateState(row.state_json);
   await readEquipment(db,campaign,state,tx);
+  const ambushPending=Object.values(state.pending).some(p=>p.kind==='ambush'||p.requestedBody?.kind==='ambush');
   const initialRound=state.round;
   const conditionsBefore=JSON.parse(JSON.stringify(state.conditions)) as BattleState['conditions'];
   const registeredBefore=new Set(Object.keys(state.participants));
@@ -2300,13 +2337,19 @@ export async function mutateBattle(
   let syncScene=false;
   let responsePayload:Record<string,unknown>={};
 
+  if((state.ambush||ambushPending)&&(
+    (['participant','add'].includes(action)&&(body.initiative!=null||body.rollInitiative||body.focus))||
+    action==='reorder'||action==='finish_actions'))
+    fail(409,'AMBUSH_IN_PROGRESS','Completa Imboscata prima di assegnare l’iniziativa o terminare le azioni.');
   if(Object.hasOwn(ALLOWED_STATUS_TRANSITIONS,action)){
     if(!master)fail(403,'MASTER_ONLY');
     if(!ALLOWED_STATUS_TRANSITIONS[action].includes(status))fail(409,'INVALID_STATUS_TRANSITION');
+    if(action==='start'&&ambushPending)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi le richieste prima di iniziare.');
     if((action==='start'||action==='resume')&&!abilitiesReady(state))
       fail(409,'BATTLE_ABILITIES_REQUIRED','Conferma una sola abilità per ogni Pokémon prima della lotta.');
     status=action==='start'||action==='resume'?'active':action==='pause'?'paused':'ended';
-    if(status==='active'&&!state.activeKey){
+    if(status==='active'&&state.ambush)state.activeKey=state.ambush.source;
+    else if(status==='active'&&!state.activeKey){
       state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state))[0]??null;
     }
     if(status==='ended'){
@@ -2538,6 +2581,7 @@ export async function mutateBattle(
     const p=state.participants[key];
     if(!p)fail(404,'PARTICIPANT_NOT_FOUND');
     if(body.remove===true){
+      if(state.ambush&&(state.ambush.source===key||state.ambush.target===key))state.ambush=null;
       delete state.participants[key];
       delete state.conditions[key];
       if(state.activeKey===key)state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state))[0]??null;
@@ -2725,7 +2769,7 @@ export async function mutateBattle(
     if(!master)fail(403,'MASTER_ONLY');
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
     if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi o annulla le richieste prima di avanzare.');
-    if(state.ambush)fail(501,'AMBUSH_ADVANCE_NOT_MIGRATED');
+    if(state.ambush&&action==='next')fail(409,'AMBUSH_IN_PROGRESS','Completa il turno di Imboscata.');
     for(const effects of Object.values(state.combatEffects)){
       const decisions=effects as CombatEffectsEntry&{escapeOptions?:unknown;dance?:unknown};
       if(decisions.escapeOptions||decisions.dance)fail(501,'BATTLE_TURN_DECISION_NOT_MIGRATED');
@@ -2751,7 +2795,8 @@ export async function mutateBattle(
       }
       const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
       const index=state.activeKey?order.indexOf(state.activeKey):-1;
-      state.activeKey=order.length?order[(index+1)%order.length]:null;
+      state.activeKey=state.ambush?(order[0]??null):order.length?order[(index+1)%order.length]:null;
+      state.ambush=null;
       state.turnSequence+=1;
       newEvents.push({kind:'turn',key:state.activeKey,label:'Turno successivo',public:false});
     }else{
@@ -2765,7 +2810,12 @@ export async function mutateBattle(
     const p=state.participants[key];
     if(!p||!p.active)fail(404,'PARTICIPANT_NOT_FOUND');
     if(!master&&(p.trainerId!==Number(member.trainerId??0)))fail(403,'FORBIDDEN_PARTICIPANT');
-    if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
+    if(status!=='active'&&!(status==='draft'&&kind==='ambush'))fail(409,'BATTLE_NOT_ACTIVE');
+    if((ambushPending&&!approved)||state.ambush&&kind!=='noDefense'&&(state.ambush.target===key||
+       (!body.reactionTo&&(state.ambush.source!==key||state.ambush.used||kind!=='move'))))
+      fail(409,'AMBUSH_IN_PROGRESS','Attendi la conclusione dell’azione di Imboscata.');
+    if(kind==='ambush'&&(body.reactionTo!=null||Object.keys(state.pending).length))
+      fail(409,'AMBUSH_NOT_AVAILABLE');
 
     if(p.pokemonId&&!state.abilitySelections?.[String(p.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
     if(isConditionBlockingAction(state,key,isClash(kind)?'react':kind,k=>battleConditionImmune(p,k,null,false)))
@@ -2780,7 +2830,7 @@ export async function mutateBattle(
       fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Questo effetto richiede ancora la definizione autorevole del Master.');
     if(state.finishedActions?.[key]&&kind==='react')fail(501,'BATTLE_REACTION_COST_NOT_MIGRATED');
     const requestedModule=cleanText(body.module,32).toUpperCase();
-    const isFree=['pass','react','help','cover','mega','held','noDefense'].includes(kind)||
+    const isFree=kind==='ambush'||!!state.ambush&&kind==='move'||['pass','react','help','cover','mega','held','noDefense'].includes(kind)||
       (kind==='module'&&state.moduleRules[requestedModule]!=='action');
     assertActionCapacity(state,key,isFree?0:1);
 
@@ -2914,7 +2964,7 @@ export async function mutateBattle(
         if(usedStab)fail(409,'STABILIZE_USED','Stabilizzare già tentato in questa ora di campagna.');
       }
     }else if(kind==='ambush'){
-      if(Object.values(state.participants).some(m=>m.initiative!==null))fail(409,'INITIATIVE_ALREADY_SET');
+      assertAmbushPair(state,p,targets);
     }else if(kind==='react'&&typeof body.reactionTo==='string'&&state.pending[body.reactionTo]){
       const reactRule=parseReactionRule(typeof body.reactionTag==='string'?body.reactionTag:cleanText(body.label,120));
       const parentPending=state.pending[body.reactionTo];
@@ -3043,6 +3093,10 @@ export async function mutateBattle(
     const defense=!!parent?.roll&&isDefense(kind);
     const autoDefense=defense&&state.combatRules.autoRoll&&!!p.trainerId&&!!p.pokemonId;
     let inputRoll=kind==='noDefense'?undefined:body.roll;
+    if(kind==='ambush'){
+      inputRoll=await ambushInput(db,campaign,state,p,false,body.roll,master);
+      if((p.hpCurrent??0)<1)fail(409,'AMBUSH_NOT_AVAILABLE');
+    }
     if(kind==='move'&&body.moveId!==undefined&&state.combatRules.autoRoll)
       inputRoll=normalizeDigitalCommand({...body,action:'submit',kind}).roll;
     if(defense){
@@ -3146,6 +3200,7 @@ export async function mutateBattle(
         }
       }
     }
+    if(state.ambush&&kind==='move'&&!pendingItem.reactionTo)state.ambush.used=true;
     if(pendingItem.reactionTo)state.pending[pendingItem.reactionTo].accuracyLocked=true;
     state.pending[id]=pendingItem;
     newEvents.push({kind:'submit',label:`${p.publicName}: ${pendingItem.label}`,key,roll});
@@ -3153,7 +3208,7 @@ export async function mutateBattle(
     };
     if(action==='submit')await submitOrder(body,master,member);
     else{
-      if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
+      if(status!=='active'&&!(status==='draft'&&ambushPending))fail(409,'BATTLE_NOT_ACTIVE');
       const plan=planDisobedienceDecision({state,actorRole:member.role,body});
       if(!plan.ok)fail(plan.code,'INVALID_DISOBEDIENCE_DECISION',plan.reason);
       const order=state.pending[plan.removePendingId];
@@ -3592,12 +3647,26 @@ export async function mutateBattle(
         };
         newEvents.push({kind:'maneuver',label:`${source.publicName} blocca ${target.publicName} in presa`,key:source.key});
       }
-    }else if(pending.kind==='ambush'&&source){
-      const target=state.participants[pending.targets[0]??''];
-      if(target&&(decision==='apply'||decision==='hit'||decision==='confirm')){
-        state.ambush={source:source.key,target:target.key};
-        newEvents.push({kind:'maneuver',label:`Imboscata pronta su ${target.publicName}`,key:source.key});
+    }else if(pending.kind==='ambush'){
+      if(!source||!pending.roll||state.ambush)fail(409,'AMBUSH_NOT_AVAILABLE');
+      const target=assertAmbushPair(state,source,pending.targets);
+      let passed=['apply','hit','confirm'].includes(decision)&&pending.roll.passed;
+      if(passed){
+        await refreshActionVitals(db,campaign,state,target);
+        if((target.hpCurrent??0)>0){
+          const opposition=body.opposition as Body|undefined;
+          const input=await ambushInput(db,campaign,state,target,true,opposition?.[target.key],master);
+          const roll=rollBattlePool(input);
+          applyBattleActionModifiers(state,target,input,roll,master);
+          passed=effectiveBattleSuccesses(pending.roll)>effectiveBattleSuccesses(roll);
+          appliedByTarget[target.key]={opposition:roll,passed};
+        }
       }
+      if(passed){
+        state.ambush={source:source.key,target:target.key};
+        if(status==='active')state.activeKey=source.key;
+      }
+      newEvents.push({kind:'maneuver',label:passed?'Imboscata pronta su '+target.publicName:'Imboscata fallita',key:source.key,public:false});
     }else if(pending.kind==='move'&&['apply','hit','confirm'].includes(decision)){
       if((pending.move?.id&&!pending.roll?.passed)||resolutionTargets.some(t=>targetMissed(pending,t)))fail(409,'ACCURACY_FAILED');
       for(const key of resolutionTargets){

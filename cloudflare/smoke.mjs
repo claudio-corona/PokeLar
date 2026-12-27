@@ -2349,6 +2349,55 @@ sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,ma
     moves:[{id:8002,moveId:880,name:'Pistolacqua',type:'Acqua',category:'Speciale',accuracyFormula:'Destrezza + Canalizzazione',damageFormula:'Speciale + Potenza',isLearned:true,isPrepared:true}]}));
 sql.prepare("INSERT INTO teaching_moves(id,category,power) VALUES (880,'Speciale','2')").run();
 sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringify({id:880,power:'2',reaction:null,properties_text:null}));
+// Before initiative, opposed ambush ties favor the defender. Only a winning
+// ambusher gets a single free move, then the ordinary order starts at its head.
+{
+  sql.exec('SAVEPOINT battle_ambush');
+  const id=(await (await call('1','battle','POST',{name:'Imboscata'})).json()).id;
+  const path='battle/'+id;
+  const post=async(body,status=200)=>{
+    const res=await call('1',path,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  const view=async()=>(await (await call('1',path)).json()).battle.state;
+  await post({action:'add',kind:'pokemon',custom:true,name:'Avversario',team:'red'});
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'settings',combatRules:{autoPass:false,autoRoll:false}});
+  const key='p:80',target=(await view()).participants.find(p=>p.key!==key).key;
+  const declare={action:'submit',kind:'ambush',key,targets:[target],roll:{mode:'successes',successes:2,pool:99,automatic:99}};
+  const oppose=n=>({[target]:{mode:'successes',successes:n,pool:3}});
+  await post({...declare,roll:{mode:'successes',successes:99,pool:99}},400);
+  const tie=await post(declare);
+  assert.equal(tie.roll.pool,3);
+  assert.equal(tie.roll.automatic,0);
+  await post({action:'start'},409);
+  await post({action:'participant',key,initiative:8},409);
+  await post({action:'resolve',decision:'confirm',pendingId:tie.pendingId,opposition:oppose(2)});
+  assert.equal((await view()).ambush,null);
+  const win={action:'resolve',decision:'confirm',pendingId:(await post(declare)).pendingId,opposition:oppose(1),requestId:'ambush-confirm'};
+  await post(win);
+  await post(win);
+  await post({action:'start'});
+  assert.equal((await view()).activeKey,key);
+  await post({action:'next'},409);
+  const move={action:'submit',kind:'move',targets:[target],key,roll:{mode:'successes',successes:1,pool:2}};
+  await post({...move,key:target,targets:[key]},409);
+  const attack=await post(move);
+  await post({...move,key:target,kind:'evade',reactionTo:attack.pendingId},409);
+  await post({action:'resolve',pendingId:attack.pendingId,decision:'miss'});
+  await post(move,409);
+  await post({action:'advance_turn'});
+  const after=await view();
+  assert.equal(after.ambush,null);
+  assert.equal(after.round,1);
+  assert.equal(after.participants.find(p=>p.key===key).roundActions,0);
+  await post({action:'participant',key,initiative:8});
+  await post(declare,409);
+  sql.exec('ROLLBACK TO battle_ambush; RELEASE battle_ambush');
+}
+
 const profileBattle=(await (await call('1','battle','POST',{name:'Canonical profile'})).json()).id;
 assert.equal((await call('1',`battle/${profileBattle}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blu'})).status,200);
 const profileView=(await (await call('2',`battle/${profileBattle}`)).json()).battle;

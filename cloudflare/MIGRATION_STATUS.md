@@ -23,6 +23,12 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Imboscata prima dell’iniziativa
+
+- Dichiarazione e opposizione usano Destrezza + Furtività e Intuito + Allerta. In caso di parità vince il difensore. Le schede persistenti determinano i dadi sul server. Per i partecipanti personalizzati il Master indica la riserva.
+- Il Master può risolvere la manovra in preparazione. L’iniziativa resta sospesa fino al termine dell’azione anticipata. La mossa è gratuita, il bersaglio sorpreso non può reagire e il cambio turno riparte dal primo combattente senza chiudere il round.
+- Aggiunti casi allo smoke Worker per riserve, parità, replay, difese e transizione al turno ordinario. La verifica di compilazione e SQLite è affidata al workflow di staging. Nessuna modifica a D1, R2 o interfaccia. La patch Sincrodanza e Melma è ancora da integrare.
+
 ## AI Studio · Effetti delle mosse a segno
 
 - `battle-closeout-hit.ts` riconosce 54 modalità di `closeoutHit`. Il Worker abilita 33 modalità. Nel catalogo storico di `9a000d0` superano la validazione 35 delle 59 mosse con questa regola. Il conteggio misura i profili accettati, senza implicare un collaudo di ogni mossa in partita.
