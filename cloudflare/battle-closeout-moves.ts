@@ -1,3 +1,4 @@
+import {CLOSEOUT_HIT_MODES} from './battle-closeout-hit.ts';
 import {typeKey} from './battle-rules.ts';
 import {battleCloseoutMode,type ProtectionMoveRules} from './battle-protection.ts';
 
@@ -33,6 +34,23 @@ export type CloseoutPokemonRecord={
   loweredRound?:number;
   echo?:number;
   electricCharge?:boolean;
+  normalElectric?:boolean;
+  laserFocus?:boolean;
+  miracleEye?:boolean;
+  lockOn?:boolean;
+  mindReader?:Record<string,boolean>;
+  endure?:{round:number;consumedTurn:number|null};
+  venomDrench?:{round:number;source:string};
+  identifiedBy?:Record<string,boolean>;
+  noDodge?:boolean;
+  grounded?:boolean;
+  airborne?:boolean;
+  airborneUntil?:number;
+  fireWeakness?:boolean;
+  halfWeight?:boolean;
+  perishAt?:number;
+  lifeDewUntil?:number;
+  lifeDew?:number;
   attempted?:Readonly<Record<string,number>>;
   retaliated?:Readonly<Record<string,boolean>>;
   incoming?:Readonly<Record<string,CloseoutCounterRecord>>;
@@ -86,16 +104,7 @@ const CLOSEOUT_OPTIONS:Readonly<Record<string,readonly (string|number)[]>>={
   ],
   sceneTypeExchange:['copy','randomPrimary','dropFire','dropElectric'],
   moveRestriction:['support','previousRound','knownByOpponent','allOtherMoves'],
-  closeoutHit:[
-    'willOne','willThree','grounded','growth','transform','clearBurn','transferConditions',
-    'chargeElectric','normalElectric','airborne','noDodge','airborneNoDodge','sacrifice','statPenalty',
-    'halfHpPower','halfHpAll','strengthKo','freezeDry','fireWeakness','extraDodges','minimize',
-    'present','perish','pollen','lifeDew','endure','foresight','autotomize','randomBoost',
-    'minimumStat','electrify','lockOn','mindReader','laserFocus','glaive','jealousy',
-    'venomDrench','uproar','destiny','miracleEye','clearEvade','nightmare','curse',
-    'conversion2','powder','rage','grudge','upperHand','futureSight','physicalShell',
-    'bide','shellTrap','encore','sleepTalk'
-  ],
+  closeoutHit:CLOSEOUT_HIT_MODES,
   closeoutDice:[
     'firstAction','lastMiss','fusionFire','fusionElectric','misty','psychic',
     'lastRespects','lashOut','retaliate','echo','synchronized'

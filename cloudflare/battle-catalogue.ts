@@ -1,9 +1,18 @@
+import {isCloseoutHitMode,type CloseoutHitMode} from './battle-closeout-hit.ts';
 import {validateCatalogMoveRule} from './battle-catalog-moves.ts';
 import {validateDamageWhen,type MechanicRule} from './battle-move-mechanics.ts';
 import {validateCloseoutRule} from './battle-closeout-moves.ts';
 import {validateMoveExtension} from './battle-move-extensions.ts';
 import {addedGroups} from './battle-added-effects.ts';
 import {fail} from './auth.ts';
+
+// The planner knows additional modes whose decisions or lifecycle are not wired yet.
+const activeHits=new Set<CloseoutHitMode>([
+  'willOne','willThree','growth','strengthKo','halfHpPower','halfHpAll','statPenalty','autotomize',
+  'grounded','airborne','noDodge','airborneNoDodge','fireWeakness','freezeDry','foresight','miracleEye',
+  'chargeElectric','normalElectric','laserFocus','present','sacrifice','lifeDew','perish','upperHand',
+  'jealousy','transferConditions','clearBurn','pollen','venomDrench','lockOn','mindReader','endure','minimumStat'
+]);
 
 function damageRule(rule:Record<string,unknown>){
   const valid=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&Math.abs(n)<=100;
@@ -22,7 +31,7 @@ function damageRule(rule:Record<string,unknown>){
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -36,7 +45,9 @@ export function cataloguePreview(record:Record<string,unknown>){
       if(!validateCatalogMoveRule(first).ok)return null;
       catalog=first;
       if(p.mechanics.length===2){
-        if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
+        if(second?.kind==='closeoutHit'&&isCloseoutHitMode(second.mode)&&activeHits.has(second.mode)&&
+          validateCloseoutRule(second).status==='ok')flags.closeoutHit=second.mode;
+        else if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
           ['firstAction','lastMiss','fusionFire','fusionElectric','echo'].includes(second.mode)&&
           validateCloseoutRule(second).status==='ok')flags.closeoutDice=second.mode;
         else if((second?.kind==='dynamicDamagePool'||second?.kind==='pierceBattleProtection')&&validateCatalogMoveRule(second).ok)

@@ -23,6 +23,14 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## AI Studio · Effetti delle mosse a segno
+
+- `battle-closeout-hit.ts` riconosce 54 modalità di `closeoutHit`. Il Worker abilita 33 modalità. Nel catalogo storico di `9a000d0` superano la validazione 35 delle 59 mosse con questa regola. Il conteggio misura i profili accettati, senza implicare un collaudo di ogni mossa in partita.
+- Il motore applica gli effetti per i Pokémon con ID persistente e gestisce i modificatori di precisione, danno, tipo, condizioni e attributi. Goccia Vitale e Ultimocanto usano la chiusura del round comune. Il sacrificio delle mosse ad area viene applicato una sola volta alla risoluzione dell’ultimo bersaglio.
+- Il server verifica la versione della mossa prima del danno e della conferma. Stato, effetti e ricevuta usano la scrittura atomica esistente. Nessuna nuova migrazione D1 o modifica R2.
+- I profili incompleti restano esclusi con risposta 501. Restano da collegare, tra gli altri, le mosse differite, la trasformazione, Ripeti e Sonnolalia.
+- Controlli locali con TypeScript, bundle del Worker e smoke su SQLite. I casi mirati includono meteo soppresso, parità di attributi, bonus di precisione monouso, catalogo modificato, annullamento, ripetizione del comando e sacrificio su due bersagli.
+
 ## AI Studio · Moduli di calcolo, parti 5–10
 
 - Integrati 20 moduli TypeScript e 20 gruppi di controlli nel comando di smoke esistente. Il bundle del Worker utilizza funzioni di tutti e 20. Il conteggio riguarda i moduli collegati e non misura la parità funzionale con PHP.

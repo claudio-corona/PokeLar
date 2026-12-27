@@ -6,6 +6,7 @@ import './battle-automation-helpers.smoke.mjs';
 import './battle-campaign-time.smoke.mjs';
 import './battle-catalog-moves.smoke.mjs';
 import './battle-closeout-moves.smoke.mjs';
+import './battle-closeout-hit.smoke.mjs';
 import './battle-combat-modifiers.smoke.mjs';
 import './battle-conditions-helpers.smoke.mjs';
 import './battle-craft-rules.smoke.mjs';
@@ -3363,6 +3364,76 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   setProfile.run(prior);
   setBook.run(book);
   sql.exec("DELETE FROM held_catalog WHERE campaign='master' AND item=9901");
+}
+
+// Closeout is resolved from the catalogued version, once per command and once per area sacrifice.
+{
+  sql.exec('SAVEPOINT hit_profiles');
+  const key='p:80';
+  sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(metadataRoster));
+  const card=JSON.parse(sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile);
+  card.derived.targetLimit=2;
+  card.moves.find(m=>m.id===8002).effects='Descrizione della mossa';
+  sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(JSON.stringify(card));
+  const catalog=(mode,area=false)=>sql.prepare('UPDATE battle_move_catalog SET record=? WHERE id=880').run(JSON.stringify({
+    id:880,slug:area?'explosion':'growth',target:area?'Area':'Chi la usa',
+    mechanics_json:JSON.stringify({version:1,mechanics:[{kind:'catalogMove',category:area?'Speciale':'Supporto',
+      moveType:'Normale',accuracy:'Destrezza + Canalizzazione',damage:area?'Speciale + 2':'—',power:area?'2':'—',
+      properties:'',penalty:0,reaction:''},{kind:'closeoutHit',mode}]})
+  }));
+  catalog('growth');
+  const id=(await (await call('1','battle','POST',{name:'Closeout'})).json()).id;
+  const path='battle/'+id;
+  const post=async(body,actor='1',status=200)=>{
+    const res=await call(actor,path,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  const view=async()=>(await (await call('1',path)).json()).battle.state;
+  const self=async()=>(await view()).participants.find(p=>p.key===key);
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  for(const name of ['First','Second'])await post({action:'add',kind:'pokemon',custom:true,name,team:'red',hpMax:50,types:'normal'});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'settings',combatRules:{actionLimit:5,damageMode:'maximum',autoRoll:false}});
+  await post({action:'start'});
+  const move={action:'submit',kind:'move',moveId:8002,key,targets:[],roll:{mode:'successes',successes:4}};
+  const resolve={action:'resolve',decision:'confirm'};
+  catalog('bide');
+  await post(move,'2',501);
+  catalog('lockOn');
+  await post({...resolve,pendingId:(await post(move,'2')).pendingId});
+  catalog('growth');
+  const command={...resolve,pendingId:(await post(move,'2')).pendingId,requestId:'growth-confirm'};
+  assert.equal((await view()).pending[0].roll.automatic,2);
+  catalog('halfHpAll');
+  await post(command,'1',409);
+  catalog('growth');
+  const growth=await post(command);
+  assert.deepEqual(growth.addedEffects[0].effects.map(e=>e.amount),[1,1]);
+  assert.deepEqual((await post(command)).addedEffects,growth.addedEffects);
+  catalog('lifeDew');
+  const dew=await post(move,'2');
+  assert.equal((await view()).pending[0].roll.automatic,0);
+  await post({...resolve,pendingId:dew.pendingId,decision:'cancel'});
+  assert.equal((await self()).will.current,3);
+  const spend={...resolve,pendingId:(await post(move,'2')).pendingId,requestId:'life-dew-confirm'};
+  await post(spend);
+  await post(spend);
+  assert.equal((await self()).will.current,2);
+  catalog('sacrifice',true);
+  const targets=(await view()).participants.filter(p=>p.key!==key).map(p=>p.key);
+  const {pendingId}=await post({...move,targets},'2');
+  catalog('present',true);
+  await post({action:'roll_damage',pendingId,targetKey:targets[0]},'1',409);
+  catalog('sacrifice',true);
+  for(const [index,targetKey] of targets.entries()){
+    await post({action:'roll_damage',pendingId,targetKey});
+    const hit={...resolve,pendingId,targetKey,requestId:'sacrifice-hit-'+index};
+    await post(hit);
+    await post(hit);
+    assert.equal((await self()).hp.current,index===0?7:0);
+  }
+  sql.exec('ROLLBACK TO hit_profiles; RELEASE hit_profiles');
 }
 
 // Canonical groups use one roll per recipient, with one self effect across the entire attack.
