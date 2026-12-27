@@ -1,3 +1,4 @@
+import {appendInventory,type ComponentSnapshot} from './inventory.ts';
 import {parseItemTriggerProfile,computeCaptureSeal,type ItemTriggerProfile} from './battle-item-triggers.ts';
 import {trainerSkillEntries} from '../src/data/pokeroleSkills.ts';
 import {trainerTest,trainerRollSheet,profileColumns,profileJoins,type RollProfile} from './entity-rolls.ts';
@@ -147,6 +148,7 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  runAwayDice?:number;
   abilityStats?:Record<string,{spe:number}>;
   healBlockedUntil?:number;
   protectedRound?:number;
@@ -173,7 +175,10 @@ type MegaFormRecord={
   originalWill?:{painIgnored:number;spentLast:boolean;roundMode:'reroll'|'fate'|null;round:number};
   originalStabilized?:{campaignHour:number|null};
 };
+type ReturnedBall={trainer:number;inventory:number;item:ComponentSnapshot};
 type BattleState={
+  roundBalls?:ReturnedBall[];
+  recoverableBalls?:ReturnedBall[];
   round:number;activeKey:string|null;turnSequence:number;official:boolean;sceneEnded:boolean;roundComplete?:boolean;
   allowNormal:boolean;description:string;notes:string;registerDex:boolean;location:string;outcome:string;
   moduleRules:Record<string,string>;
@@ -413,6 +418,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
     }
   }
   await finishCloseoutRound(db,campaign,state,newEvents);
+  await restoreBalls(db,campaign,state,'roundBalls',newEvents);
   delete state.roundComplete;
   state.round+=1;
   state.obedience={};
@@ -2202,6 +2208,41 @@ async function prepareBallThrow(db:D1Database,campaign:string,state:BattleState,
     automatic:0,chanceDie:false,ignorePain:false,formula:'Forza o Destrezza + Lancio'};
 }
 
+function queueBall(state:BattleState,queue:'roundBalls'|'recoverableBalls',trainer:number,ball:BagItem){
+  if(!ball.itemId||!ball.name)fail(409,'CAPTURE_BALL_CHANGED');
+  const item:ComponentSnapshot={...ball as ComponentSnapshot,itemId:ball.itemId,name:ball.name,
+    section:ball.section||'BORSA',isStackable:(ball as ComponentSnapshot).isStackable??true};
+  (state[queue]??=[]).push({trainer,inventory:ball.dbId,item});
+}
+
+async function restoreBalls(db:D1Database,campaign:string,state:BattleState,queue:'roundBalls'|'recoverableBalls',
+  events:Record<string,unknown>[]){
+  const balls=state[queue];
+  if(!balls?.length)return;
+  const tx=mutationStates.get(db)!;
+  for(const {trainer,inventory,item} of balls){
+    if(!Number.isSafeInteger(trainer)||!Number.isSafeInteger(inventory)||!item?.itemId||!item.name)
+      fail(409,'INVALID_CAPTURE_LEDGER');
+    let bag=tx.bags.get(trainer);
+    if(!bag){
+      const row=await db.prepare('SELECT token,items FROM bags WHERE campaign=? AND trainer=?')
+        .bind(campaign,trainer).first<{token:string;items:string}>();
+      if(!row)fail(409,'BAG_NOT_AVAILABLE');
+      bag={token:row.token,items:JSON.parse(row.items)};
+      tx.bags.set(trainer,bag);
+    }
+    const original=bag.items.find(i=>i.dbId===inventory&&i.itemId===item.itemId&&i.name===item.name);
+    if(original){
+      original.quantity++;
+      if(original.availableQuantity!==undefined)original.availableQuantity++;
+    }else{
+      appendInventory({trainer,...bag} as Parameters<typeof appendInventory>[0],item,1,null);
+    }
+    events.push({kind:'capture',trainerId:trainer,label:item.name+' recuperata',public:false});
+  }
+  delete state[queue];
+}
+
 async function captureDestination(db:D1Database,campaign:string,trainerId:number,requested:unknown){
   if(!Number.isSafeInteger(trainerId)||trainerId<=0)fail(400,'CAPTURE_TRAINER_REQUIRED');
   if(requested!==undefined&&typeof requested!=='boolean')fail(400,'INVALID_CAPTURE_RESERVE');
@@ -3576,6 +3617,8 @@ export async function mutateBattle(
       const profile=await captureContract(db,campaign,item);
       if(JSON.stringify(profile)!==JSON.stringify(pending.captureProfile??null))fail(409,'CAPTURE_BALL_CHANGED');
       if(!pending.roll&&body.forceCapture!==true)fail(409,'CAPTURE_THROW_REQUIRED','Registra prima il lancio della Poké Ball.');
+      for(const field of ['captureDefended','captureBroken','captureEscape'])
+        if(body[field]!==undefined&&typeof body[field]!=='boolean')fail(400,'INVALID_CAPTURE_OUTCOME');
       const interrupted=pending.roll?.passed===false||body.captureDefended===true;
       if(interrupted){
         if(body.captureBroken===true)verifyBall(await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId));
@@ -3604,7 +3647,19 @@ export async function mutateBattle(
           ?{mode:'guaranteed',pool:0,successes:0,automatic:difficulty,passed:true,difficulty,formula:'Master Ball · sigillo garantito'}
           :rollBattlePool({mode:'digital',...input,pool,difficulty,automatic:preview.bonus,chanceDie:false,formula:'Efficacia del sigillo'});
         if(roll.successes>pool)fail(400,'INVALID_CAPTURE_SUCCESSES');
-        const captured=roll.passed||body.forceCapture===true;
+        let escapeRoll:BattleRoll|undefined;
+        if(roll.passed&&!preview.knockedOut&&body.captureEscape===true&&hasAbility(victim,'run-away','fugafacile')){
+          const base=body.captureEscapePool,threshold=body.captureEscapeDifficulty;
+          if(typeof base!=='number'||!Number.isInteger(base)||base<0||base>100||
+             typeof threshold!=='number'||!Number.isInteger(threshold)||threshold<1||threshold>100)
+            fail(400,'INVALID_CAPTURE_ESCAPE');
+          const fx=state.combatEffects[victimKey];
+          escapeRoll=rollBattlePool({mode:'digital',pool:Math.min(100,base+(fx?.runAwayDice??0)),
+            difficulty:threshold,formula:'Fugafacile · fuga dalla Poké Ball'});
+          if(fx)delete fx.runAwayDice;
+        }
+        const captured=(roll.passed||body.forceCapture===true)&&!escapeRoll?.passed;
+        let captureResult='Pokémon catturato';
         if(captured){
           const happiness=Math.min(5,(preview.knockedOut?0:2)+(seal?.happinessBonus??0));
           const caughtId=addCapturedPokemonToRoster(destination,victim,
@@ -3613,10 +3668,22 @@ export async function mutateBattle(
           victim.captured=true;
           syncScene=true;
           responsePayload={pokemonDbId:caughtId};
+        }else if(escapeRoll?.passed){
+          captureResult='Fugafacile · il Pokémon esce dalla Poké Ball';
+          queueBall(state,'recoverableBalls',pending.trainerId,current);
+        }else if(hasTeamAbility(state,source,'ball-fetch','raccattapalle')){
+          captureResult='Fallimento · Raccattapalle a fine round';
+          queueBall(state,'roundBalls',pending.trainerId,current);
+        }else if(roll.successes+preview.bonus<=difficulty-3){
+          captureResult='Fallimento critico · Poké Ball inutilizzabile';
+        }else{
+          captureResult='Fallimento · Poké Ball recuperabile a fine scena';
+          queueBall(state,'recoverableBalls',pending.trainerId,current);
         }
-        responsePayload={...responsePayload,captured,sealRoll:roll};
+        responsePayload={...responsePayload,captured,sealRoll:roll,captureResult,...(escapeRoll?{escapeRoll}:{})};
         newEvents.push({kind:'capture',label:captured?`${victim.publicName} catturato con ${pending.captureBall}!`:
-          `${victim.publicName} si libera da ${pending.captureBall}.`,key:victimKey,public:true,roll});
+          victim.publicName+' · '+captureResult,key:victimKey,public:true,roll});
+        if(escapeRoll)newEvents.push({kind:'capture',label:'Fugafacile',key:victimKey,public:true,roll:escapeRoll});
       }
     }else if(pending.kind==='item'&&source){
       if(!pending.inventoryId||!pending.trainerId)fail(400,'MISSING_ITEM');
@@ -4113,6 +4180,10 @@ export async function mutateBattle(
   await updateFateDecisions(db,campaign,state,status);
   finishAutomaticDefenses(state,status,newEvents);
   await continueAutomaticPass(db,campaign,state,status,action,newEvents);
+  if(action==='close_scene'||action==='end'){
+    await restoreBalls(db,campaign,state,'roundBalls',newEvents);
+    await restoreBalls(db,campaign,state,'recoverableBalls',newEvents);
+  }
   restoreAbilities(state);
   await persistBattleConditions(db,campaign,state,conditionsBefore,registeredBefore);
   const nextRev=row.revision+1;

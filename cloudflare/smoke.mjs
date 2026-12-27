@@ -2285,6 +2285,22 @@ assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'close_scene'})).s
   change.run(JSON.stringify(original));
   await post({...seal,captureNight:false},400);
   assert.equal(ball().quantity,1);
+  // A missed seal spends the last Ball, then restores one unit at scene close only.
+  for(const successes of [0,2]){
+    sql.exec('SAVEPOINT missed_seal');
+    const missed=await post({...seal,reserve:true,captureRoll:{mode:'successes',successes}});
+    assert.equal(missed.captured,false);
+    assert.match(missed.captureResult,successes===0?/critico/:/fine scena/);
+    const count=()=>inventory().filter(i=>i.itemId===13).reduce((n,i)=>n+i.quantity,0);
+    assert.equal(count(),0);
+    const close={action:'close_scene',requestId:'close-capture-001'};
+    const receipt=await post(close);
+    assert.equal(count(),successes===0?0:1);
+    assert.deepEqual(await post(close),receipt);
+    await post({action:'close_scene'});
+    assert.equal(count(),successes===0?0:1);
+    sql.exec('ROLLBACK TO missed_seal; RELEASE missed_seal');
+  }
   const team=()=>JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
   const filled=team();
   Object.assign(filled.pokemon.find(p=>p.values.dbId===75).values,{slotNumber:6,isReserve:false});
