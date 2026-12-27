@@ -217,7 +217,7 @@ type RosterPokemon={
     statusCondition?:string|null;nature?:string|null;moves?:BattleMove[];dbId:number;name?:string;species?:string;speciesId?:number;rank?:string;
     hpCurrent:number;hpMax:number;willCurrent:number;willMax:number;
     types?:string;stats?:Record<string,number>;socialStats?:Record<string,number>;derived?:Record<string,number>;type1?:string;type2?:string;def?:number;spd?:number;
-    heldInventoryId?:number|null;heldItemId?:number|null;heldEquipment?:unknown;heldItemName?:string|null;abilities?:(string|{slug?:string;name?:string;nameEn?:string;isActive?:boolean})[];isReserve?:number|boolean;pokeballId?:number;happiness?:number;loyalty?:number;
+    heldInventoryId?:number|null;heldItemId?:number|null;heldEquipment?:unknown;heldItemName?:string|null;abilities?:(string|{slug?:string;name?:string;nameEn?:string;isActive?:boolean})[];isReserve?:number|boolean;slotNumber?:number;pokeballId?:number;pokeballItemId?:number;pokeballName?:string;happiness?:number;loyalty?:number;
   };
 };
 type RosterState={
@@ -2202,20 +2202,29 @@ async function prepareBallThrow(db:D1Database,campaign:string,state:BattleState,
     automatic:0,chanceDie:false,ignorePain:false,formula:'Forza o Destrezza + Lancio'};
 }
 
-async function addCapturedPokemonToRoster(
-  db:D1Database,
-  campaign:string,
-  trainerId:number,
-  target:BattleParticipant,
-  reserve:boolean,
-  happiness:number,
-  loyalty:number,
-  ball?:BagItem
-):Promise<number|null>{
+async function captureDestination(db:D1Database,campaign:string,trainerId:number,requested:unknown){
+  if(!Number.isSafeInteger(trainerId)||trainerId<=0)fail(400,'CAPTURE_TRAINER_REQUIRED');
+  if(requested!==undefined&&typeof requested!=='boolean')fail(400,'INVALID_CAPTURE_RESERVE');
+  const reserve=requested===true;
   const tx=mutationStates.get(db);
   if(!tx)fail(409,'BATTLE_TRANSACTION_REQUIRED');
   const loaded=tx.rosters.get(trainerId)??await loadRoster(db,campaign,trainerId);
-  if(!loaded)return null;
+  if(!loaded)fail(409,'CAPTURE_TRAINER_UNAVAILABLE');
+  const group=loaded.state.pokemon.filter(mon=>Boolean(mon.values.isReserve)===reserve);
+  const slotNumber=group.reduce((last,mon)=>Math.max(last,mon.values.slotNumber??0),group.length)+1;
+  if(!Number.isSafeInteger(slotNumber))fail(409,'ROSTER_STALE');
+  if(!reserve&&slotNumber>6)fail(409,'TEAM_FULL','Squadra piena. Usa la riserva.');
+  return {tx,loaded,trainerId,reserve,slotNumber};
+}
+
+function addCapturedPokemonToRoster(
+  destination:Awaited<ReturnType<typeof captureDestination>>,
+  target:BattleParticipant,
+  happiness:number,
+  loyalty:number,
+  ball?:BagItem
+):number{
+  const {tx,loaded,trainerId,reserve,slotNumber}=destination;
   const newDbId=4294967296+crypto.getRandomValues(new Uint32Array(1))[0];
   const parts=(target.types??'').split(/[\s/,;|]+/).filter(Boolean);
   loaded.state.pokemon.push({
@@ -2229,7 +2238,7 @@ async function addCapturedPokemonToRoster(
       hpCurrent:target.hpCurrent??0,hpMax:target.hpMax??6,
       willCurrent:target.willCurrent??0,willMax:target.willMax??4,
       def:target.defense??1,spd:target.specialDefense??1,
-      isReserve:reserve?1:0,happiness,loyalty
+      isReserve:reserve,slotNumber,happiness,loyalty
     }
   });
   tx.rosters.set(trainerId,loaded);
@@ -2843,10 +2852,10 @@ export async function mutateBattle(
     if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80);
     const target=state.participants[key];
-    if(!target||!target.isPokemon||target.trainerId!==null||!target.active)fail(404,'CAPTURE_TARGET_NOT_FOUND');
+    if(!target||!target.isPokemon||target.trainerId!==null||!target.active||target.captured)fail(404,'CAPTURE_TARGET_NOT_FOUND');
     const trainerId=Number(body.trainerId);
-    const reserve=Boolean(body.reserve);
-    const caughtId=await addCapturedPokemonToRoster(db,campaign,trainerId,target,reserve,2,1);
+    const destination=await captureDestination(db,campaign,trainerId,body.reserve);
+    const caughtId=addCapturedPokemonToRoster(destination,target,2,1);
     target.active=false;
     target.captured=true;
     newEvents.push({kind:'capture',label:`${target.publicName} catturato!`,key,public:true});
@@ -3568,13 +3577,14 @@ export async function mutateBattle(
       if(JSON.stringify(profile)!==JSON.stringify(pending.captureProfile??null))fail(409,'CAPTURE_BALL_CHANGED');
       if(!pending.roll&&body.forceCapture!==true)fail(409,'CAPTURE_THROW_REQUIRED','Registra prima il lancio della Poké Ball.');
       const interrupted=pending.roll?.passed===false||body.captureDefended===true;
-      if(!interrupted||body.captureBroken===true)
-        verifyBall(await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId));
       if(interrupted){
+        if(body.captureBroken===true)verifyBall(await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId));
         const result=body.captureBroken===true?'Poké Ball rotta':body.captureDefended===true?'Lancio respinto':'Lancio fallito';
         responsePayload={captured:false,captureResult:result};
         newEvents.push({kind:'capture',label:result,key:victimKey,public:true});
       }else{
+        const destination=await captureDestination(db,campaign,pending.trainerId,body.reserve);
+        verifyBall(await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId));
         const preview=capturePreview({rank:victim.rank,hpCurrent:victim.hpCurrent??0,hpMax:victim.hpMax??6,
           conditions:Object.keys(state.conditions[victimKey]??{})});
         const difficulty=preview.difficulty??body.captureDifficulty??(body.forceCapture===true?1:null);
@@ -3597,9 +3607,8 @@ export async function mutateBattle(
         const captured=roll.passed||body.forceCapture===true;
         if(captured){
           const happiness=Math.min(5,(preview.knockedOut?0:2)+(seal?.happinessBonus??0));
-          const caughtId=await addCapturedPokemonToRoster(db,campaign,pending.trainerId,victim,Boolean(body.reserve),
+          const caughtId=addCapturedPokemonToRoster(destination,victim,
             happiness,preview.knockedOut?0:1,current);
-          if(!caughtId)fail(409,'CAPTURE_TRAINER_UNAVAILABLE');
           victim.active=false;
           victim.captured=true;
           syncScene=true;

@@ -25,6 +25,9 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 ## Combattimenti · Lancio e sigilli delle Poké Ball
 
+- La destinazione viene verificata prima del sigillo. Lo slot segue la numerazione della squadra o della riserva. Oltre il sesto slot attivo il Master può riprovare in riserva senza ripetere il lancio. La cattura diretta verifica anche l’allenatore destinatario e lo stato dell’esemplare. Aggiunto controllo su squadra piena, conservazione della Ball e replay in riserva.
+- `0074` applicata su D1 di staging con importazione completata nel workflow `52161817057`.
+
 - La migrazione `0074_battle_capture_catalog.sql` e il gruppo incrementale `battleCapture` importano da MariaDB i profili dei sigilli per campagna. Le esportazioni precedenti lasciano il gruppo in attesa. I profili vengono letti da D1. Nessuna chiamata a PHP durante il gioco.
 - Il lancio usa il maggiore fra Forza e Destrezza più Lancio. Il Master può indicare il tiro del sigillo, il contesto, la difficoltà per ranghi fuori tabella e il peso mancante. I tiri automatici sono eseguiti dal Worker. Lancio fallito o respinto conserva la Ball salvo rottura. Il consumo verifica l’identità della Ball e la versione del profilo.
 - I sigilli supportano dadi fissi, round, peso, Destrezza, notte, grotta, cattura garantita e bonus di Felicità. Rimane il percorso Master per le Ball senza profilo. Aggiunto controllo SQLite su respinta, sostituzione dell’oggetto, limite dei successi, notte e replay. Gas Reagente ha superato i controlli di staging.

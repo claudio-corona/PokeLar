@@ -2285,10 +2285,23 @@ assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'close_scene'})).s
   change.run(JSON.stringify(original));
   await post({...seal,captureNight:false},400);
   assert.equal(ball().quantity,1);
-  const result=await post(seal);
+  const team=()=>JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+  const filled=team();
+  Object.assign(filled.pokemon.find(p=>p.values.dbId===75).values,{slotNumber:6,isReserve:false});
+  sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(filled));
+  await post(seal,409);
+  assert.equal(ball().quantity,1);
+  assert.deepEqual(team(),filled);
+  const reserveSeal={...seal,reserve:true};
+  const result=await post(reserveSeal);
   assert.equal(result.sealRoll.pool,8);
   assert.equal(result.captured,true);
-  assert.deepEqual(await post(seal),result);
+  assert.deepEqual(await post(reserveSeal),result);
+  const caught=team().pokemon.filter(p=>p.values.dbId===result.pokemonDbId);
+  assert.equal(caught.length,1);
+  assert.equal(caught[0].values.isReserve,true);
+  assert.ok(caught[0].values.slotNumber>0);
+  assert.equal(caught[0].values.pokeballItemId,13);
   assert.equal(ball(),undefined);
   sql.exec('ROLLBACK TO battle_capture; RELEASE battle_capture');
 }
@@ -2298,7 +2311,7 @@ assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'t:2'
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'submit',key:'t:2',kind:'capture',targets:[tyraKey],inventoryId:9004})).status,501);
 const specCap=await (await call('1',`battle/${bid7g}`,'POST',{action:'submit',key:'t:2',kind:'capture',targets:[tyraKey],inventoryId:9004,capturePool:7})).json();
 assert.ok(specCap.pendingId,JSON.stringify(specCap));
-assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'resolve',id:specCap.pendingId,decision:'apply',forceCapture:true})).status,200);
+assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'resolve',id:specCap.pendingId,decision:'apply',forceCapture:true,reserve:true})).status,200);
 
 // 7G.1b: Ripen richiede Master (ora che Unnerve non è più attivo)
 assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'p:77',kind:'held'})).status,501);
