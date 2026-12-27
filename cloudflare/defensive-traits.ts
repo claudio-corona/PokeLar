@@ -1,3 +1,4 @@
+import {projectVitaminBonuses} from './battle-vitamin-rules.ts';
 export type DefensiveTraits={
   defense:number|null;special_defense:number|null;defense_limit:number|null;special_defense_limit:number|null;
 };
@@ -9,19 +10,12 @@ export function isDefensiveTrait(effect:Effect){
 
 export function projectDefense(base:DefensiveTraits,effects:Effect[]){
   const derived:Record<string,number>={};
-  for(const [stat,value,limit] of [
-    ['defense',base.defense,base.defense_limit],
-    ['specialDefense',base.special_defense,base.special_defense_limit]
-  ] as const){
-    if(value===null)continue;
-    let limited=0,unlimited=0;
-    for(const effect of effects){
-      if(effect.stat!==stat||!isDefensiveTrait(effect)||typeof effect.amount!=='number')continue;
-      if(effect.respectAttributeLimit)limited+=effect.amount;
-      else unlimited+=effect.amount;
-    }
-    derived[stat]=value+unlimited+(limit===null?0:Math.min(limited,Math.max(0,limit-value)));
-  }
+  if(base.defense!==null)derived.defense=base.defense;
+  if(base.special_defense!==null)derived.specialDefense=base.special_defense;
+  const bonuses=projectVitaminBonuses({derived,limits:{defense:base.defense_limit??undefined,
+    specialDefense:base.special_defense_limit??undefined}},effects.flatMap(e=>
+    isDefensiveTrait(e)&&typeof e.amount==='number'?[{effect:{type:e.type!,stat:e.stat!,amount:e.amount,respectAttributeLimit:e.respectAttributeLimit}}]:[]));
+  for(const key of Object.keys(derived))derived[key]+=bonuses[key]??0;
   return derived;
 }
 

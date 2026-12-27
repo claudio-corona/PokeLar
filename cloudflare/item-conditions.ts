@@ -32,13 +32,3 @@ export function berryEffects(name:string){
   const key=slug(name);
   return {hp:key==='baccarancia'?1:key==='baccacedro'?3:0,conditions:berryConditions.get(key)??[]};
 }
-
-const medicineConditions=new Map([
-  ['antidoto',['poison','toxic']],['antigelo',['freeze']],['antiparalisi',['paralysis']],
-  ['sveglia',['sleep']],['antisoporifero',['sleep']],['risveglio',['sleep']],
-  ['antiscottatura',['burn','majorBurn','severeBurn']],['antiscottature',['burn','majorBurn','severeBurn']],
-  ['cura-totale',ailments],['polvocura',ailments],['ricarica-totale',ailments],['pozione-max',[]]
-]);
-export function medicineCures(name:string){
-  return medicineConditions.get(slug(name));
-}

@@ -15,7 +15,15 @@ export async function battery(db:D1Database,m:Member,actor:string,path:string,re
   if(path==='/admin/campaign'){
     if(req.method!=='GET')fail(501,'CLOCK_WRITE_UNAVAILABLE');
     const row=await db.prepare(`SELECT c.id,c.name campaign_name,k.hour campaign_hour,k.revision campaign_time_revision,
-      k.rate battery_drain_rate,k.effects FROM campaigns c JOIN campaign_clock k ON c.id=k.campaign WHERE c.id=?`)
+      k.rate battery_drain_rate,(SELECT json_group_array(json_set(e.value,'$.target_name',
+        CASE WHEN e.value->>'$.pokemon_id' IS NULL THEN coalesce(t.name,e.value->>'$.target_name')
+          ELSE coalesce(h.name,a.card->>'$.name',e.value->>'$.target_name') END))
+        FROM json_each(k.effects) e
+        LEFT JOIN trainers t ON t.campaign=k.campaign AND t.id=e.value->>'$.trainer_id'
+        LEFT JOIN holders h ON h.campaign=k.campaign AND h.pokemon=e.value->>'$.pokemon_id'
+        LEFT JOIN admin_pokemon a ON a.campaign=k.campaign AND a.pokemon=e.value->>'$.pokemon_id'
+        WHERE e.value->>'$.state' IN ('active','pending')) effects
+      FROM campaigns c JOIN campaign_clock k ON c.id=k.campaign WHERE c.id=?`)
       .bind(c).first<{effects:string}>();
     if(!row)fail(404,'CLOCK_NOT_FOUND');
     const {effects,...campaign}=row;
@@ -201,17 +209,14 @@ export async function cancelCampaignEffects(db:D1Database,m:Member,req:Request,n
     ) WHERE campaign=?2 AND hour IS NOT NULL AND ?3=(
       SELECT count(*) FROM json_each(effects) e
       WHERE CAST(e.value->>'$.id' AS INTEGER) IN (SELECT value FROM json_each(?1))
-        AND e.value->>'$.state'='active' AND CAST(e.value->>'$.expire_hour' AS INTEGER)>hour
-        AND (json_extract(e.value->>'$.effect_json','$.type') IN ('satiety','healingBlock','campaignFlag')
-          OR json_extract(e.value->>'$.effect_json','$.type')='campaignTrait'
-            AND (json_extract(e.value->>'$.effect_json','$.stat') IN ('defense','specialDefense','tough','cool','beauty','cute','clever','str','dex','spe','vit','ins')
-              OR json_extract(e.value->>'$.effect_json','$.stat') IN ('baseHp','willMax')
-                AND json_extract(e.value->>'$.effect_json','$.amount')<>0))
+        AND e.value->>'$.state'='active'
+        AND (e.value->>'$.expire_hour' IS NULL OR CAST(e.value->>'$.expire_hour' AS INTEGER)>hour)
+        AND json_extract(e.value->>'$.effect_json','$.type')<>'restHealing'
     ) RETURNING hour`).bind(JSON.stringify(ids),m.campaignId,ids.length),
     db.prepare('UPDATE roster SET revision=revision+1 WHERE campaign=? AND changes()=1 RETURNING trainer')
       .bind(m.campaignId)
   ]);
-  if(!clock.results.length)fail(409,'EFFECTS_UNAVAILABLE','Aggiorna gli effetti. Su Cloudflare puoi annullare protezione dalla fame, blocco cure e promemoria di campagna attivi.');
+  if(!clock.results.length)fail(409,'EFFECTS_UNAVAILABLE','La selezione è cambiata. Aggiorna gli effetti attivi e riprova.');
   notify(['master',...teams.results.map(row=>String(row.trainer))]);
   return {ids,hour:clock.results[0].hour};
 }

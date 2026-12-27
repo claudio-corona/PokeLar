@@ -25,11 +25,17 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 ## Combattimenti · Moduli AI Studio, parti 1–4
 
-- Integrati 25 moduli TypeScript con 25 gruppi di controlli nel comando di smoke esistente. Il Worker usa funzioni di 20 moduli. Restano da collegare ai flussi applicativi disobbedienza, identità, evoluzioni, medicinali e vitamine. Anche per i moduli collegati la copertura è parziale.
+- Integrati 25 moduli TypeScript con 25 gruppi di controlli nel comando di smoke esistente. Il Worker usa funzioni di 22 moduli. Restano da collegare ai flussi applicativi disobbedienza, identità ed evoluzioni. Anche per i moduli collegati la copertura è parziale.
 - Il Worker legge da D1 strumenti tenuti e dati specie, applica modificatori e condizioni ai calcoli, verifica le scelte sui bonus e tiene traccia dei consumi. Sono stati integrati anche controlli su Volontà, azioni, protezioni, cambi, terreni e mosse condizionali. La risoluzione conserva le verifiche di proprietà, revisione e ricevuta.
 - Sull'estratto MariaDB con 890 mosse, 553 hanno un profilo meccanico esplicito. Il lettore del catalogo accetta 145 profili contro i precedenti 96. I 49 aggiuntivi comprendono 32 modificatori del dado danno, 7 bonus condizionali, 5 pool dinamici, 4 eccezioni alle protezioni e 1 vincolo di tipo. Il conteggio misura la lettura del profilo. La verifica di un combattimento completo richiede anche bersagli, effetti e reazioni. I profili non supportati restano bloccati.
 - Per lo staging applicare `0072_battle_species.sql` e importare il gruppo `battleSpecies` con l'esportatore aggiornato. Nessuna modifica a R2. L'estratto verificato contiene 1.396 specie senza stadio evolutivo esplicito. I bonus vincolati allo stadio restano esclusi come nel PHP.
 - Verificati localmente compilazione TypeScript, smoke del Worker con azione su due bersagli e reinvio della conferma, esportazione MariaDB e controllo di importazione. Restano da completare gli effetti a segno, le combinazioni speciali di mosse e strumenti, la separazione persistente delle unità equipaggiate e il collaudo nello staging.
+
+## Campagna · Medicinali, vitamine ed effetti attivi
+
+- Il consumo in Borsa riutilizza le regole dei medicinali per dosi, flaconi e condizioni curabili. La validazione delle vitamine usa i limiti D1, inclusi quelli della difesa configurata. Le schede usano la stessa proiezione dei bonus difensivi.
+- Il Master può annullare anche gli effetti attivi senza scadenza, inclusa la Caramella Rara. Il comando esclude le cure da confermare dopo il riposo e fallisce per l'intera selezione se un effetto è scaduto, in attesa o già rimosso. Il registro conserva gli effetti conclusi. La Console mostra soltanto quelli attivi e in attesa, con i nomi aggiornati dei destinatari.
+- Compilazione e smoke del Worker superati, inclusi annullamento di gruppo, reinvio, autorizzazioni e uso delle pozioni. Nessuna nuova migrazione o modifica R2.
 
 ## Console Master · Schede Pokémon e riordino
 

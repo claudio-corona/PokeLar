@@ -416,6 +416,26 @@ assert.equal(cured.hpCurrent,cured.hpMax);
 assert.equal(cured.statusCondition,'Sano');
 const healingBlock=JSON.parse(sql.prepare("SELECT effects FROM campaign_clock").get().effects).at(-1);
 assert.deepEqual([healingBlock.pokemon_id,healingBlock.expire_hour],[7,24]);
+{
+  sql.exec('SAVEPOINT cancel_effects');
+  const effects=[
+    {id:101,state:'active',expire_hour:null,trainer_id:2,effect_json:JSON.stringify({type:'rareCandy',stat:'dex',amount:1})},
+    {id:102,state:'active',expire_hour:null,trainer_id:2,effect_json:JSON.stringify({type:'restHealing'})},
+    {id:103,state:'pending',expire_hour:20,trainer_id:2,effect_json:JSON.stringify({type:'satiety'})},
+    {id:104,state:'active',expire_hour:24,trainer_id:2,effect_json:JSON.stringify({type:'campaignTrait',stat:'cute',amount:1})}
+  ];
+  sql.prepare("UPDATE campaign_clock SET effects=? WHERE campaign='master'").run(JSON.stringify(effects));
+  const cancel=(actor,ids)=>call(actor,'admin/campaign/effects/cancel','PUT',{ids});
+  const read=async()=> (await (await call('1','admin/campaign')).json()).effects;
+  assert.equal((await cancel('2',[101])).status,403);
+  assert.equal((await cancel('1',[101,102])).status,409);
+  assert.equal((await cancel('1',[103])).status,409);
+  assert.equal((await read()).length,4);
+  assert.equal((await cancel('1',[101,104])).status,200);
+  assert.deepEqual((await read()).map(x=>x.id),[102,103]);
+  assert.equal((await cancel('1',[101])).status,409);
+  sql.exec('ROLLBACK TO cancel_effects; RELEASE cancel_effects');
+}
 sql.prepare("INSERT INTO location_directory VALUES ('master',1,0,?,NULL)").run(JSON.stringify({
   name:'Sala',is_published:1,is_secret:0,discovery_blocked:0
 }));

@@ -1,4 +1,5 @@
-import {berryEffects,medicineCures} from './item-conditions.ts';
+import {battleHealingRule,planSpendPotion,doseMedicineFromProfile,guardedItemEffect} from './battle-medicine-rules.ts';
+import {berryEffects} from './item-conditions.ts';
 import {applyItemProfile,loadItemTarget,type ItemEffect} from './item-effects.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 
@@ -219,7 +220,15 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   const current=await bag(db,c,t);
   const item=current.items.find(entry=>entry.dbId===inventoryId);
   if(!item||item.useRevision!==revision)stale();
-  const profile=item.useProfile, medicine=item.medicine;
+  const profile=item.useProfile;
+  let selected=item.medicine;
+  if(!selected&&profile?.effects?.length===1&&profile.effects[0].type==='healingUnits'){
+    const effect=guardedItemEffect(profile.effects[0]);
+    if(effect.status!=='valid')fail(409,'INVALID_DOSES');
+    const dose=doseMedicineFromProfile(profile);
+    if(dose)selected={...dose,target:profile.target};
+  }
+  const medicine=selected;
   const rare=profile?.rule==='rareCandy';
   const potion=medicine?.kind==='potion';
   const drink=medicine?.kind==='drink';
@@ -264,7 +273,7 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
     }
   }else if(full||curative){
     if(pokemon===null)fail(409,'INVALID_ITEM_TARGET','Seleziona un Pokémon.');
-    const conditions=medicineCures(item.name);
+    const conditions=battleHealingRule(item.name).conditions;
     if(!conditions)fail(409,'ITEM_USE_UNAVAILABLE','Regola del medicinale non disponibile.');
     if(full&&context.hour===null)fail(409,'CLOCK_REQUIRED','Il Master deve prima impostare il tempo della campagna.');
     if(full&&context.healingBlocked&&!conditions.length)fail(409,'HEAL_BLOCK','Cure bloccate per questo Pokémon.');
@@ -300,24 +309,12 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
     const capacity=medicine.capacity;
     if(typeof capacity!=='number'||!Number.isSafeInteger(capacity)||capacity<1||
       item.equippedTo.length||item.availableQuantity!==item.quantity)fail(409,'INVALID_DOSES');
-    if(item.units.length){
-      let left=units;
-      for(const dose of item.units){
-        const spent=Math.min(left,Math.max(0,capacity-dose.usedCount));
-        dose.usedCount+=spent;
-        dose.maxUses=capacity;
-        left-=spent;
-      }
-      if(left)fail(409,'ITEM_EMPTY','Dosi esaurite.');
-      item.units=item.units.filter(dose=>dose.usedCount<capacity);
-      update(item,item.units.length);
-    }else{
-      const used=item.usedCount+units;
-      if(used>capacity*item.quantity)fail(409,'ITEM_EMPTY','Dosi esaurite.');
-      update(item,item.quantity-Math.floor(used/capacity));
-      item.usedCount=used%capacity;
-    }
-    item.maxUses=capacity;
+    const spent=planSpendPotion(item,units,capacity);
+    if(!spent.ok)fail(409,'ITEM_EMPTY',spent.reason);
+    item.units=(spent.units??[]).map((u,i)=>({unitIndex:i+1,usedCount:u.usedCount,maxUses:spent.maxUses}));
+    update(item,spent.quantity);
+    item.usedCount=spent.usedCount;
+    item.maxUses=spent.maxUses;
     if(!item.quantity)current.items.splice(current.items.indexOf(item),1);
   }else if(drink||full||curative){
     if(item.units.length)fail(409,'INVALID_DOSES');

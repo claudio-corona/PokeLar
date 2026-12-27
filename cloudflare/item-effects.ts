@@ -1,4 +1,5 @@
-import {itemProgressionKeys,socialKeys,spendItemPoints,type ItemProgression} from './item-progression.ts';
+import {validateVitaminEffect} from './battle-vitamin-rules.ts';
+import {itemProgressionKeys,spendItemPoints,type ItemProgression} from './item-progression.ts';
 import {defenseModeJoin,isDefensiveTrait,type DefensiveTraits} from './defensive-traits.ts';
 import {removeCondition} from './item-conditions.ts';
 import type {State} from './roster.ts';
@@ -32,32 +33,21 @@ export function applyItemProfile(
     const rest=effect.type==='healing'&&effect.requiresRest===true&&!context.manualWounds;
     const rareCandy=effect.type==='rareCandy';
     const progressionTrait=(effect.type==='campaignTrait'||rareCandy)&&!!effect.stat&&itemProgressionKeys.includes(effect.stat);
-    if(progressionTrait){
-      const stat=effect.stat!;
-      const bucket=socialKeys.includes(stat)?'social':'attributes';
-      const base=context.progression?.[bucket][stat],limit=context.progression?.limits[stat];
-      if(typeof base!=='number'||typeof effect.amount!=='number'||!Number.isSafeInteger(effect.amount)||!effect.amount)
-        fail(409,'TRAIT_UNAVAILABLE','Parametro non disponibile per questo destinatario.');
-      if(delay===0&&context.pokemon!==null&&effect.respectAttributeLimit&&
-        (typeof limit!=='number'||base+effect.amount>limit))fail(409,'TRAIT_LIMIT','Controlla il limite del parametro.');
-    }
     const defense=isDefensiveTrait(effect);
-    if(defense){
-      const base=effect.stat==='defense'?context.defenses?.defense:context.defenses?.special_defense;
-      const limit=effect.stat==='defense'?context.defenses?.defense_limit:context.defenses?.special_defense_limit;
-      if(context.pokemon===null||typeof base!=='number'||typeof effect.amount!=='number'||
-        !Number.isSafeInteger(effect.amount)||effect.amount===0)fail(409,'ITEM_USE_UNAVAILABLE','Modificatore difensivo non disponibile.');
-      if(delay===0&&effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
-        fail(409,'TRAIT_LIMIT','Controlla il limite del parametro prima di usare la vitamina.');
-    }
     const vital=effect.type==='campaignTrait'&&(effect.stat==='baseHp'||effect.stat==='willMax');
-    if(vital){
-      const base=effect.stat==='baseHp'?context.vitals?.hp_base:context.vitals?.will;
-      const limit=effect.stat==='baseHp'?context.vitals?.hp_limit:context.vitals?.will_limit;
-      if(context.pokemon===null||typeof base!=='number'||typeof effect.amount!=='number'||
-        !Number.isSafeInteger(effect.amount)||effect.amount===0)fail(409,'ITEM_USE_UNAVAILABLE','Bonus ai vitali non disponibile.');
-      if(delay===0&&effect.respectAttributeLimit&&(typeof limit!=='number'||base+effect.amount>limit))
-        fail(409,'TRAIT_LIMIT','Controlla il limite del parametro prima di usare la vitamina.');
+    if(progressionTrait||defense||vital){
+      const stat=effect.stat!;
+      if((!progressionTrait&&context.pokemon===null)||typeof effect.amount!=='number'||!Number.isSafeInteger(effect.amount)||!effect.amount)
+        fail(409,'INVALID_ITEM_EFFECT');
+      // D1 already stores the per-mode caps derived from species, rank and defense rules.
+      const limits={...context.progression?.limits,
+        defense:context.defenses?.defense_limit??undefined,specialDefense:context.defenses?.special_defense_limit??undefined,
+        baseHp:context.vitals?.hp_limit??undefined,willMax:context.vitals?.will_limit??undefined};
+      const validation=validateVitaminEffect({attributes:context.progression?.attributes,social:context.progression?.social,
+        derived:{defense:context.defenses?.defense??undefined,specialDefense:context.defenses?.special_defense??undefined},
+        willMax:context.vitals?.will,baseHp:context.vitals?.hp_base,limits},
+        {type:effect.type,stat,amount:effect.amount,respectAttributeLimit:delay===0&&context.pokemon!==null&&effect.respectAttributeLimit});
+      if(!validation.ok)fail(409,'TRAIT_LIMIT',validation.reason);
     }
     if(effect.type==='satiety'||effect.type==='campaignFlag'||rest||defense||vital||progressionTrait){
       const {hour,trainer,pokemon,name,item}=context;
