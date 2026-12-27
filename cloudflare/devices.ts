@@ -80,6 +80,18 @@ async function assign(db:D1Database,c:string,t:number,body:Body){
   const row=await db.prepare(loadDevices+' AND r.trainer=?').bind(c,t).first<Device>();
   if(!row)fail(404,'UNKNOWN_TRAINER');
   const current:Module[]=JSON.parse(row.modules);
+  const mods=await configureModules(db,c,current,body);
+  const saved=await db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,'$.modules',json(?))
+    WHERE campaign=? AND trainer=? AND revision=? RETURNING trainer`).bind(JSON.stringify(mods),c,t,row.revision).first();
+  if(!saved)fail(409,'ROSTER_STALE');
+}
+
+export function initialAccess():Module{
+  return {id:1000000000+crypto.getRandomValues(new Uint32Array(1))[0]%1000000000,
+    moduleId:'ACCESS',name:'ACCESS',enabled:true,level:1,equippedSlot:null};
+}
+
+export async function configureModules(db:D1Database,c:string,current:Module[],body:Body){
   const defs=await definitions(db,c);
   const input=(body.pokelarConfig??body) as Body;
   const slots=input.installedSlots??[],unlocked=input.installableModuleIds??[];
@@ -108,10 +120,9 @@ async function assign(db:D1Database,c:string,t:number,body:Body){
     if(mods.some(mod=>mod.id===id))fail(409,'MODULE_CONFLICT');
     mods.push({id,moduleId:key,name:def.displayName,enabled:def.isEnabled,level:level(lvl??1),equippedSlot:equipped.get(key)??null});
   }
-  const saved=await db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,'$.modules',json(?))
-    WHERE campaign=? AND trainer=? AND revision=? RETURNING trainer`).bind(JSON.stringify(mods),c,t,row.revision).first();
-  if(!saved)fail(409,'ROSTER_STALE');
+  return mods;
 }
+
 async function transfer(db:D1Database,m:Member,id:number,target:unknown){
   const source=Number(m.trainerId),c=m.campaignId;
   if(!source||typeof target!=='number'||!Number.isSafeInteger(target)||target<1||target===source)fail(400,'INVALID_TARGET');

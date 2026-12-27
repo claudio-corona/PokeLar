@@ -5,11 +5,22 @@ import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {sceneChanged} from './sync.ts';
 import {gift,slots,masterTransfer} from './team.ts';
 import {adminPokemon,speciesMoves} from './admin-pokemon.ts';
-import {roster} from './roster.ts';
+import {createTrainer} from './trainer-editor.ts';
+import {roster,sheet} from './roster.ts';
 
 export const rosterRouter=new Hono<ApiEnv>();
 
 rosterRouter.get('/admin/trainers',async c=>ok(await trainerIndex(c.env.DB,c.get('member'))));
+for(const path of ['/admin/trainers','/admin/trainers/:source{[1-9][0-9]*}/duplicate']){
+  rosterRouter.post(path,async c=>{
+    const member=c.get('member');
+    const {id,state}=await createTrainer(c.env.DB,member,c.get('session').account.id,c.req.raw,
+      c.req.param('source')?Number(c.req.param('source')):undefined);
+    notifyCampaign(c,'inventory')(['master']);
+    sceneChanged(c.env,c.executionCtx,member.campaignId)();
+    return ok({trainerId:Number(id),...await sheet(c.env,member,state,id,0)},201);
+  });
+}
 rosterRouter.get('/admin/pokemon',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),null)));
 rosterRouter.get('/admin/pokemon/movepool',async c=>ok(await speciesMoves(c.env.DB,c.get('member'),c.req.query('speciesId'))));
 rosterRouter.get('/admin/pokemon/:id{[1-9][0-9]*}',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),Number(c.req.param('id')))));
@@ -51,7 +62,7 @@ rosterRouter.post('/trainers/me/pokemon/:id/gift',async(c,next)=>{
   sceneChanged(c.env,c.executionCtx,c.get('member').campaignId)();
   return ok({});
 });
-for(const path of ['/admin/trainers/:id{[1-9][0-9]*}/pokedex','/admin/trainers/:id{[1-9][0-9]*}/pokemon/reorder','/admin/inventory/:id{[1-9][0-9]*}/equip','/admin/trainers/:id{[0-9]+}',
+for(const path of ['/admin/trainers/:id{[1-9][0-9]*}/skills','/admin/trainers/:id{[1-9][0-9]*}/pokedex','/admin/trainers/:id{[1-9][0-9]*}/pokemon/reorder','/admin/inventory/:id{[1-9][0-9]*}/equip','/admin/trainers/:id{[0-9]+}',
   '/trainers/me','/trainers/me/modules','/trainers/me/sync','/trainers/me/vitals',
   '/trainers/me/pokemon/:id{[0-9]+}/vitals','/trainers/me/pokemon/:id{[0-9]+}/transfer']){
   rosterRouter.all(path,async c=>ok(await roster(c.env,c.get('member'),c.get('session').account.id,c.req.raw,c.req.path,

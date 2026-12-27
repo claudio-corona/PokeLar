@@ -190,6 +190,64 @@ assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available
   assert.equal(summary[0].dex_caught_count,2);
   assert.equal(summary[0].hp_current,6);
   assert.equal(summary[1].id,9);
+  sql.exec(`INSERT INTO item_progression VALUES ('master','trainer',2,'{"rank":1,"attributes":{},"social":{},"limits":{"dex":5},"pending":{"skills":2},"allocated":{}}');
+    INSERT INTO trainer_balances VALUES ('master',2,14);
+    INSERT INTO scene_master_state VALUES ('master','{"revision":7,"trainers":[{"id":2,"name":"PG2","trainer_type":"PG"}]}')`);
+  const edit={name:'Alfa',trnrCode:'test-2',rank:'Standard',stats:{dexterity:5,vitality:3,insight:2},
+    socialStats:{cute:4},masterNotes:'privato',publicNotes:'pubblico',pokedollars:12,hpCurrent:8,hpMax:55};
+  const save=(actor,data)=>call(actor,'admin/trainers/2','PUT',{trainerStatus:data});
+  assert.equal((await save('2',edit)).status,403);
+  assert.equal((await save('1',{...edit,trainerType:'PNG'})).status,409);
+  assert.equal(sql.prepare("SELECT pokedollars FROM trainer_balances").get().pokedollars,14);
+  const updated=await (await save('1',edit)).json();
+  assert.equal(updated.trainer?.trainerStatus.hpMax,7,JSON.stringify(updated));
+  assert.equal(updated.trainer.trainerStatus.hpCurrent,7);
+  assert.equal(updated.trainer.trainerStatus.masterNotes,'privato');
+  assert.equal(sql.prepare("SELECT data->>'$.trainers[0].name' n FROM scene_master_state").get().n,'Alfa');
+  const list=[{key:'stealth',value:2},{key:'etiquette',value:3},{key:'alert',value:1}];
+  const setSkills=(actor,skillList)=>call(actor,'admin/trainers/2/skills','PUT',{skillList,specializations:['A']});
+  assert.equal((await setSkills('2',list)).status,403);
+  assert.equal((await setSkills('1',[...list,list[0]])).status,400);
+  assert.equal((await setSkills('1',list)).status,200);
+  const after=(await (await call('2','trainers/me')).json()).trainer;
+  assert.equal(after.trnrCode,'TEST-2');
+  assert.equal(after.trainerStatus.masterNotes,undefined);
+  assert.equal(after.trainerStatus.publicNotes,'pubblico');
+  assert.equal(after.trainerStatus.pendingProgression.skills,2);
+  assert.equal(after.trainerStatus.derived.initiative,6);
+  assert.equal(after.trainerStatus.pokedollars,12);
+  const {trainerTest}=await import('./entity-rolls.ts');
+  const rolls=sql.prepare("SELECT profile,2 rank FROM scene_trainer_roll_profiles WHERE trainer=2").get();
+  assert.equal(trainerTest(rolls,'2','stealth').pool,7);
+  assert.equal(trainerTest(rolls,'2','etiquette').pool,7);
+  sql.exec(`INSERT INTO module_defs VALUES ('master','DEX','{"moduleId":"DEX","displayName":"DEX","isEnabled":true}')`);
+  const newTrainer=(actor,body)=>call(actor,'admin/trainers','POST',body);
+  const initial={...edit,trnrCode:'alpha',skillList:list};
+  assert.equal((await newTrainer('2',initial)).status,403);
+  const created=await newTrainer('1',initial);
+  const first=await created.json();
+  assert.equal(created.status,201,JSON.stringify(first));
+  assert.equal(first.trainer.pokelarConfig.accessLevel,1);
+  assert.deepEqual(first.trainer.pokelarConfig.installedSlots,['DEX','','']);
+  assert.equal(first.trainer.trainerStatus.derived.initiative,6);
+  assert.equal((await newTrainer('1',initial)).status,409);
+  const npc=await (await newTrainer('1',{name:'Beta',trainerType:'PNG'})).json();
+  assert.equal(npc.trainer.trainerType,'PNG');
+  assert.equal(npc.trainer.pokelarConfig.accessLevel,undefined);
+  assert.equal(sql.prepare("SELECT count(*) n FROM batteries").get().n,1);
+  assert.equal(sql.prepare("SELECT json_array_length(data,'$.trainers') n FROM scene_master_state").get().n,3);
+  assert.equal(sql.prepare("SELECT count(*) n FROM trainer_sheets").get().n,4);
+  for(const trainerType of ['PG','PNG']){
+    const response=await call('1','admin/trainers/'+npc.trainerId,'PUT',{trainerStatus:{...npc.trainer.trainerStatus,trainerType}});
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).trainer.trainerStatus.batteryPercent,trainerType==='PG'?100:null);
+  }
+  const cloned=await (await call('1','admin/trainers/'+first.trainerId+'/duplicate','POST',{})).json();
+  assert.equal(cloned.trainer.trainerStatus.skills.stealth,2);
+  assert.notEqual(cloned.trainer.trnrCode,first.trainer.trnrCode);
+  assert.equal(cloned.trainer.trainerStatus.hpCurrent,cloned.trainer.trainerStatus.hpMax);
+  assert.deepEqual(cloned.trainer.members,[]);
+  assert.deepEqual(cloned.trainer.linkedUsers,[]);
   sql.exec('ROLLBACK TO trainer_cards; RELEASE trainer_cards');
 }
 // The administrative view is independent of trainer snapshots and follows live gifts.
