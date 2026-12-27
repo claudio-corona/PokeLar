@@ -118,6 +118,7 @@ type PendingAction={
     attackType:string;category:'physical'|'special';highCritical:boolean;declineCritical:boolean;autoBonuses:boolean;
     luckyPower:number;
   };
+  gasAtDamage?:Record<string,number>;
   damageByTarget?:Record<string,{
     damage:number;typeMod:number|null;beforeDefense:number;weatherMod:number;screenMod:number;
     damageRule?:string;damageRoll?:BattleRoll;
@@ -559,11 +560,44 @@ async function updateFateDecisions(db:D1Database,campaign:string,state:BattleSta
   }
 }
 
+// Effective abilities are scoped to this projection or command. Never persist
+// suppression over the ability selected by the owner (including two Gas teams).
+const gasSuppressed=new WeakMap<BattleParticipant,string[]>();
+function gasSource(p:BattleParticipant){
+  const abilities=gasSuppressed.get(p)??p.abilities;
+  return p.isPokemon&&abilities?.some(a=>['neutralizing-gas','gas-reagente','reagente'].includes(a));
+}
+function restoreAbilities(state:BattleState){
+  for(const p of Object.values(state.participants)){
+    const selected=gasSuppressed.get(p);
+    if(!selected)continue;
+    p.abilities??=selected;
+    gasSuppressed.delete(p);
+  }
+}
+function syncGas(state:BattleState){
+  restoreAbilities(state);
+  const members=Object.values(state.participants);
+  const teams=new Set(members.filter(p=>p.active&&(p.hpCurrent??0)>0&&gasSource(p)).map(p=>p.team));
+  if(!teams.size)return;
+  for(const p of members){
+    if(!p.active||!p.isPokemon||!p.abilities?.length||teams.size===1&&teams.has(p.team)||
+        hasAbility(p,'multitype','multitipo'))continue;
+    gasSuppressed.set(p,p.abilities);
+    delete p.abilities;
+  }
+}
+async function loadGas(db:D1Database,campaign:string,state:BattleState){
+  if(!Object.values(state.participants).some(p=>p.active&&gasSource(p)))return;
+  await refreshTargetHp(db,campaign,state,p=>!!gasSource(p));
+  syncGas(state);
+}
+function gasAtDamage(source:BattleParticipant|undefined,target:BattleParticipant){
+  return (source&&gasSuppressed.has(source)?1:0)+(gasSuppressed.has(target)?2:0);
+}
+
 function damageAbilityContext(state:BattleState,source:BattleParticipant|undefined,target:BattleParticipant,type:string,hit?:CloseoutHitMode){
   const gravity=Object.values(state.effects).some(e=>e.presetId==='gravity'||e.key==='gravity'||e.kind==='gravity');
-  if((target.abilities?.length||source?.abilities?.length)&&
-    Object.values(state.participants).some(p=>p.active&&(p.hpCurrent??0)>0&&p.abilities?.some(a=>['neutralizing-gas','reagente'].includes(a))))
-    fail(501,'ATTACK_ABILITY_SUPPRESSION_NOT_MIGRATED');
   const hostile=!!source&&source.team!==target.team;
   const actor=source?.pokemonId?state.closeout?.[source.pokemonId]:undefined;
   const victim=target.pokemonId?state.closeout?.[target.pokemonId]:undefined;
@@ -1004,7 +1038,7 @@ type CanSeeTarget=(p:{visible:boolean;trainerId:number|null})=>boolean;
 
 // One read for living candidates, without loading every opponent's private profile.
 // Track revisions in the encounter CAS without writing unchanged rosters.
-async function refreshTargetHp(db:D1Database,campaign:string,state:BattleState,visible:CanSeeTarget){
+async function refreshTargetHp(db:D1Database,campaign:string,state:BattleState,visible:(p:BattleParticipant)=>boolean){
   const tx=mutationStates.get(db);
   const targets=Object.values(state.participants).filter(p=>p.active&&p.trainerId&&visible(p)&&
     !(p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active));
@@ -1152,6 +1186,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   const master=member.role==='master';
   const myTrainer=member.trainerId?Number(member.trainerId):null;
   const state=hydrateState(row.state_json);
+  if(row.status!=='ended')await loadGas(db,row.campaign,state);
   await readEquipment(db,row.campaign,state);
   const projection=await abilitySelectionView(db,row.campaign,state,member,row.status);
   const visible=(p:{visible:boolean;trainerId:number|null})=>master||p.visible||myTrainer!==null&&p.trainerId===myTrainer;
@@ -1234,7 +1269,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   const damageActions=master?visiblePending.filter(p=>p.kind==='move'&&p.roll?.passed&&damageCategory(p.move?.category)!=='support'):[];
   const reads=await damageDefenses(db,row.campaign,state,damageActions);
   const pending=visiblePending.map(p=>{
-    const {requestedBody,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
+    const {requestedBody,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
     if(!master){
       if(mechanic?.kind==='dynamicDamagePool'&&mechanic.source==='halfTargetHp')delete view.damageBase;
       view.targets=p.targets.filter(key=>state.participants[key]&&visible(state.participants[key]));
@@ -1517,10 +1552,14 @@ async function applyParticipantHpDelta(
   // Transformed vitals live only in this encounter, even while the Pokémon is on the bench.
   const mega=p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active;
   const applied=mega?null:await applyRosterVitalDelta(db,campaign,p,hpDelta,willDelta);
-  if(applied)return applied;
+  if(applied){
+    if((applied.before>0)!==(applied.after>0)&&gasSource(p))syncGas(state);
+    return applied;
+  }
   const before=p.hpCurrent??0;
   p.hpCurrent=Math.max(0,Math.min(p.hpMax??0,before+hpDelta));
   if(willDelta)p.willCurrent=Math.max(0,Math.min(p.willMax??0,(p.willCurrent??0)+willDelta));
+  if((before>0)!==(p.hpCurrent>0)&&gasSource(p))syncGas(state);
   return {before,after:p.hpCurrent,delta:p.hpCurrent-before};
 }
 
@@ -1686,9 +1725,11 @@ function liveTraits(state:BattleState,p:BattleParticipant,values:RosterPokemon['
     if(typeof socialStats[key]==='number')socialStats[key]=liveValue(socialStats[key],traitDelta(traits,key));
   }
   for(const name of ['str','dex','vit','ins','spe','defense','specialDefense']){
-    const delta=traitDelta(traits,name)+(name==='spe'?Object.values(fx?.abilityStats??{}).reduce((sum,stat)=>sum+stat.spe,0):0)+
+    const abilityDelta=gasSuppressed.has(p)?0:
+      (name==='spe'?Object.values(fx?.abilityStats??{}).reduce((sum,stat)=>sum+stat.spe,0):0)+
       (name==='dex'&&fx?.steadfast?1:0)+
       (name==='str'&&fx?.defiant||name==='spe'&&fx?.competitive?2:0);
+    const delta=traitDelta(traits,name)+abilityDelta;
     const record=name.endsWith('Defense')||name==='defense'?derived:stats;
     if(!delta||typeof record[name]!=='number')continue;
     const before=record[name];
@@ -2324,6 +2365,7 @@ export async function mutateBattle(
   }
 
   const state=hydrateState(row.state_json);
+  if(row.status!=='ended')await loadGas(db,campaign,state);
   await readEquipment(db,campaign,state,tx);
   const ambushPending=Object.values(state.pending).some(p=>p.kind==='ambush'||p.requestedBody?.kind==='ambush');
   const initialRound=state.round;
@@ -2572,8 +2614,7 @@ export async function mutateBattle(
       newEvents.push({kind:'condition_edit',key,label:`Rimossa · ${BATTLE_CONDITIONS[kind].label}`});
     }else{
       if(p.pokemonId&&!state.abilitySelections?.[String(p.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
-      if(['attraction','disable','flinch'].includes(kind)||(p.heldItem&&!canonicalPassiveHeldRule(p.heldItem))||
-        Object.values(state.participants).some(p=>p.active&&(p.hpCurrent??0)>0&&p.abilities?.some(a=>['neutralizing-gas','reagente'].includes(a))))
+      if(['attraction','disable','flinch'].includes(kind)||(p.heldItem&&!canonicalPassiveHeldRule(p.heldItem)))
         fail(501,'CONDITION_DEPENDENCY_NOT_MIGRATED','Condizione con effetti collegati ancora da migrare.');
       const added=await addConditionWithEscalation(db,campaign,state,key,kind,'Master');
       if(!added)fail(409,'CONDITION_BLOCKED','Il Pokémon non può ricevere questa condizione.');
@@ -3317,6 +3358,8 @@ export async function mutateBattle(
     const progressive=!!ladder||(pending.originalTargets??pending.targets).length>1;
     pending.accuracyLocked=true;
     pending.damageByTarget??={};
+    const gas=gasAtDamage(source,target);
+    if(gas)(pending.gasAtDamage??={})[targetKey]=gas;
     const clearsBurn=pending.effectProfile?.closeoutHit==='clearBurn'&&
       ['burn','majorBurn','severeBurn'].some(id=>state.conditions[target.key]?.[id]);
     if(!damaging||clearsBurn){
@@ -3720,6 +3763,8 @@ export async function mutateBattle(
         checkTargetRange(state,pending,target);
         await refreshActionVitals(db,campaign,state,target);
         const tfx=state.combatEffects[tkey];
+        if(pending.damageByTarget?.[tkey]&&(pending.gasAtDamage?.[tkey]??0)!==gasAtDamage(source,target))
+          fail(409,'BATTLE_ABILITIES_CHANGED','Le abilità attive sono cambiate. Annulla la richiesta e prepara nuovamente il danno.');
         const blocked=moveBlocked(state,pending,tkey);
         if(blocked==='clash'){
           const counter=pending.responsesByTarget?.[tkey]?.move;
@@ -3884,6 +3929,7 @@ export async function mutateBattle(
       const selected=resolutionTargets[0];
       pending.targets=pending.targets.filter(t=>t!==selected);
       delete pending.damageByTarget?.[selected];
+      delete pending.gasAtDamage?.[selected];
       delete pending.responsesByTarget?.[selected];
       pending.counted=!!pending.counted||counts;
       pending.accuracyLocked=true;
@@ -3973,9 +4019,11 @@ export async function mutateBattle(
     fail(501,'BATTLE_ACTION_NOT_MIGRATED',`Azione '${action}' non ancora migrata.`);
   }
 
+  syncGas(state);
   await updateFateDecisions(db,campaign,state,status);
   finishAutomaticDefenses(state,status,newEvents);
   await continueAutomaticPass(db,campaign,state,status,action,newEvents);
+  restoreAbilities(state);
   await persistBattleConditions(db,campaign,state,conditionsBefore,registeredBefore);
   const nextRev=row.revision+1;
   const nonce=crypto.randomUUID();

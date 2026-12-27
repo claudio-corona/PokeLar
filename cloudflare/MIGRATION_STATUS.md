@@ -23,6 +23,12 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Gas Reagente
+
+- La soppressione viene calcolata dalle squadre dei portatori attivi e coscienti. Si applica ai Pokémon avversari in campo, con l’eccezione di Multitipo. Le abilità scelte restano disponibili alla fine dell’effetto. Il calcolo usa lo stato corrente e controlla i PS delle schede dei portatori tramite la revisione della squadra.
+- Il Worker applica la stessa regola durante la proiezione e la risoluzione. Una modifica della soppressione dell’attaccante o del difensore fra anteprima del danno e conferma invalida il tiro. I dettagli interni non vengono esposti ai giocatori.
+- Smoke mirato con Assorbacqua, alleati, Multitipo, cambio di squadra e svenimento. Il blocco precedente sulle riserve Mega ha superato i controlli di staging. Nessun aggiornamento dello schema o della grafica.
+
 ## Combattimenti · Riserve della Megaevoluzione
 
 - L’attivazione consuma una Volontà sulla scheda base. La forma temporanea parte con le riserve piene e conserva PS e Volontà separati durante danni, cure, spese, ritiri e rientri. Alla chiusura si rileggono i valori della scheda base. L’esaurimento di PS o Volontà nella forma temporanea porta a zero i PS della forma base.

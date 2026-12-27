@@ -2979,6 +2979,46 @@ assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'add',kind:'p
 const absorberKey=(await turnView()).participants.find(p=>p.name==='Absorber').key;
 assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'participant',key:absorberKey,hpDelta:-4})).status,200);
 const absorbHp=async()=>(await turnView()).participants.find(p=>p.key===absorberKey).hp.current;
+// Gas is derived from conscious opponents. A staged roll must not cross a change in suppression.
+{
+  sql.exec('SAVEPOINT ability_gas');
+  const post=async(body,status=200)=>{
+    const res=await call('1',`battle/${turnBattle}`,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  await post({action:'settings',combatRules:{damageMode:'standard'}});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Gas',team:'blu',abilities:['Gas Reagente'],hpMax:4});
+  const gas=(await turnView()).participants.find(p=>p.name==='Gas').key;
+  await post({action:'add',kind:'pokemon',custom:true,name:'Multi',team:'rosso',abilities:['multitype','water-absorb']});
+  const multi=(await turnView()).participants.find(p=>p.name==='Multi').key;
+  const shot=async key=>{
+    const {pendingId}=await post({action:'submit',key:'p:80',kind:'move',targets:[key],
+      move:{name:'Acqua',type:'water',category:'special',power:2},roll:{mode:'successes',successes:4}});
+    const preview=await post({action:'roll_damage',pendingId,targetKey:key,beforeDefense:4,defense:0,
+      autoBonuses:false,roll:{mode:'successes',successes:3}});
+    return {pendingId,preview};
+  };
+  const cancel=pendingId=>post({action:'resolve',pendingId,decision:'cancel'});
+  const protectedMon=await shot(multi);
+  assert.equal(protectedMon.preview.details.abilityImmunity,'Assorbacqua');
+  await cancel(protectedMon.pendingId);
+  const hostile=await shot(absorberKey);
+  assert.ok(hostile.preview.damage>0);
+  await post({action:'participant',key:gas,team:'rosso'});
+  await post({action:'resolve',pendingId:hostile.pendingId,decision:'confirm'},409);
+  await cancel(hostile.pendingId);
+  const ally=await shot(absorberKey);
+  assert.equal(ally.preview.details.abilityImmunity,'Assorbacqua');
+  await cancel(ally.pendingId);
+  await post({action:'participant',key:gas,team:'blu',hpDelta:-4});
+  const fainted=await shot(absorberKey);
+  assert.equal(fainted.preview.details.abilityImmunity,'Assorbacqua');
+  await cancel(fainted.pendingId);
+  assert.equal(await absorbHp(),4);
+  sql.exec('ROLLBACK TO ability_gas; RELEASE ability_gas');
+}
+
 const absorbShot=async(damageMode,absorbHealing,requestId)=>{
   assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'settings',combatRules:{damageMode}})).status,200);
   const pid=(await (await call('1',`battle/${turnBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',targets:[absorberKey],move:{name:'Absorb fixture',type:'water',category:'special',power:2},roll:{mode:'successes',successes:4}})).json()).pendingId;
