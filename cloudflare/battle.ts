@@ -1,4 +1,6 @@
-import {trainerTest,profileColumns,profileJoins,type RollProfile} from './entity-rolls.ts';
+import {parseItemTriggerProfile,computeCaptureSeal,type ItemTriggerProfile} from './battle-item-triggers.ts';
+import {trainerSkillEntries} from '../src/data/pokeroleSkills.ts';
+import {trainerTest,trainerRollSheet,profileColumns,profileJoins,type RollProfile} from './entity-rolls.ts';
 import {planCloseoutHit,planCloseoutVenomDrench,resolveCloseoutHitRollOutcome,type CloseoutHitMode,type CloseoutHitMember} from './battle-closeout-hit.ts';
 import {resolveRedirectTargets} from './battle-redirect-targets.ts';
 import {damageEffectDice} from './battle-damage-effects.ts';
@@ -93,6 +95,7 @@ type BattleParticipant={
   owner?:string;photo?:string;appearance?:string;initiative:number|null;initiativeBase?:number;
   turnOrder?:number;inArena?:boolean;pendingArena?:boolean;coverTurnDeferred?:boolean;
   manualOutOfRange?:boolean;outOfRange?:string[];types?:string;rank?:string;species?:string;speciesId?:number|null;
+  captureDex?:number;weightKg?:number;
   hpCurrent?:number;hpMax?:number;willCurrent?:number;willMax?:number;defense?:number;specialDefense?:number;
   statusCondition?:string|null;abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
 };
@@ -132,6 +135,7 @@ type PendingAction={
   reactionTo?:string|null;
   condition?:string;
   inventoryId?:number;
+  captureItemId?:number;captureSection?:string;captureProfile?:ItemTriggerProfile<'capture'>;
   captureBall?:string;
   capturePool?:number;
   switchToPokemonId?:number;
@@ -202,7 +206,7 @@ type BattleState={
 type BattleRow={id:number;campaign:string;name:string;status:BattleStatus;revision:number;last_nonce?:string|null;state_json:string;created_at:string;updated_at:string};
 type EventRow={id:number;round_number:number;data_json:string;created_at:string};
 type BagItem={
-  dbId:number;itemId?:number;name?:string;slug?:string;quantity:number;availableQuantity?:number;usedCount?:number;
+  dbId:number;itemId?:number;name?:string;slug?:string;section?:string;quantity:number;availableQuantity?:number;usedCount?:number;
   equippedTo?:{pokemonId:number;name:string}[];units?:{unitIndex:number;usedCount:number;maxUses:number}[];
   useProfile?:{effects?:{kind?:string;value?:number}[]};medicine?:{kind?:string;amount?:number};
 };
@@ -1269,7 +1273,13 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   const damageActions=master?visiblePending.filter(p=>p.kind==='move'&&p.roll?.passed&&damageCategory(p.move?.category)!=='support'):[];
   const reads=await damageDefenses(db,row.campaign,state,damageActions);
   const pending=visiblePending.map(p=>{
-    const {requestedBody,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
+    const {requestedBody,captureItemId,captureSection,captureProfile,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
+    if(master&&p.kind==='capture'){
+      const target=state.participants[p.targets[0]];
+      if(target)Object.assign(view,{capture:{...capturePreview({rank:target.rank,hpCurrent:target.hpCurrent??0,
+        hpMax:target.hpMax??6,conditions:Object.keys(state.conditions[target.key]??{})}),pool:p.capturePool??null,
+        itemProfile:captureProfile??null,targetDex:target.captureDex??null,targetWeightKg:target.weightKg??null,round:state.round}});
+    }
     if(!master){
       if(mechanic?.kind==='dynamicDamagePool'&&mechanic.source==='halfTargetHp')delete view.damageBase;
       view.targets=p.targets.filter(key=>state.participants[key]&&visible(state.participants[key]));
@@ -2166,6 +2176,32 @@ export async function captureBattleDirect(
   return mutateBattle(db,member,accountId,battleId,synthReq,notify,sceneChanged);
 }
 
+async function captureContract(db:D1Database,campaign:string,item:number){
+  const raw=await db.prepare('SELECT profile FROM battle_capture_catalog WHERE campaign=? AND item=?')
+    .bind(campaign,item).first<string>('profile');
+  const parsed=parseItemTriggerProfile(raw,'capture');
+  if(parsed.status==='absent')return null;
+  if(parsed.status!=='ok')fail(501,'CAPTURE_PROFILE_UNSUPPORTED');
+  return parsed.profile;
+}
+
+async function prepareBallThrow(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,raw:unknown){
+  if(!p.trainerId||p.isPokemon)fail(400,'CAPTURE_TRAINER_REQUIRED');
+  const row=await db.prepare(`SELECT ${profileColumns} FROM roster r ${profileJoins} WHERE r.campaign=? AND r.trainer=?`)
+    .bind(campaign,p.trainerId).first<RollProfile>();
+  const card=row&&trainerRollSheet(row,String(p.trainerId));
+  if(!card?.stats)fail(409,'TRAINER_PROFILE_MISSING');
+  const skill=trainerSkillEntries(card).find(s=>s.key==='throw')?.value??0;
+  const pool=Math.max(card.stats.strength??0,card.stats.dexterity??0)+skill;
+  const input:Body=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Body:{};
+  const difficulty=input.difficulty??1;
+  if(typeof difficulty!=='number'||!Number.isInteger(difficulty)||difficulty<1||difficulty>100)fail(400,'INVALID_ROLL_VALUE');
+  if(!state.combatRules.autoRoll&&(input.mode??'successes')==='successes'&&
+    (typeof input.successes!=='number'||input.successes>pool))fail(400,'INVALID_THROW_SUCCESSES');
+  return {...(state.combatRules.autoRoll?{mode:'digital'}:input),pool,difficulty:Math.max(difficulty,reservedActions(state,p.key)+1),
+    automatic:0,chanceDie:false,ignorePain:false,formula:'Forza o Destrezza + Lancio'};
+}
+
 async function addCapturedPokemonToRoster(
   db:D1Database,
   campaign:string,
@@ -2173,7 +2209,8 @@ async function addCapturedPokemonToRoster(
   target:BattleParticipant,
   reserve:boolean,
   happiness:number,
-  loyalty:number
+  loyalty:number,
+  ball?:BagItem
 ):Promise<number|null>{
   const tx=mutationStates.get(db);
   if(!tx)fail(409,'BATTLE_TRANSACTION_REQUIRED');
@@ -2184,6 +2221,7 @@ async function addCapturedPokemonToRoster(
   loaded.state.pokemon.push({
     mega:false,
     values:{
+      ...(ball?{pokeballItemId:ball.itemId,pokeballName:ball.name}:{}),
       dbId:newDbId,name:target.name,species:target.species||target.name,
       ...(target.speciesId?{speciesId:target.speciesId}:{}),
       ...(target.rank?{rank:target.rank}:{}),
@@ -2514,6 +2552,8 @@ export async function mutateBattle(
         trainerId:null,pokemonId:null,active:body.active!==false,visible:body.visible!==false,
         publicName:cleanText(body.publicName,120)||label,name:label,
         species:cleanText(body.species,120)||label,
+        captureDex:typeof body.dex==='number'&&Number.isInteger(body.dex)&&body.dex>=0?body.dex:undefined,
+        weightKg:typeof body.weightKg==='number'&&body.weightKg>=0?body.weightKg:undefined,
         speciesId:typeof body.speciesId==='number'&&Number.isInteger(body.speciesId)?body.speciesId:null,
         rank:cleanText(body.rank,40)||'principiante',
         heldItem:cleanText(body.heldItem,80)||undefined,
@@ -2930,7 +2970,8 @@ export async function mutateBattle(
     if(body.maneuverAction!==undefined&&(typeof body.maneuverAction!=='string'||!Object.hasOwn(state.pending,body.maneuverAction)))
       fail(404,'PENDING_NOT_FOUND');
     let inventoryId:number|undefined;
-    let captureBall:string|undefined;
+    let captureBall:string|undefined,captureItemId:number|undefined,captureSection:string|undefined;
+    let captureProfile:ItemTriggerProfile<'capture'>|undefined;
     let capturePool:number|undefined;
     let switchToPokemonId:number|undefined;
     let itemPayload:PendingAction['itemPayload'];
@@ -2940,20 +2981,28 @@ export async function mutateBattle(
 
     if(kind==='capture'){
       const ownerId=p.trainerId??Number(member.trainerId??0);
-      if(!ownerId||targets.length!==1)fail(400,'INVALID_CAPTURE_REQUEST');
+      if(!ownerId||p.isPokemon||!p.trainerId||targets.length!==1||body.quantity!=null&&body.quantity!==1)
+        fail(400,'INVALID_CAPTURE_REQUEST');
+      await refreshActionVitals(db,campaign,state,p);
+      if(!p.hpCurrent)fail(409,'CAPTURE_TRAINER_UNAVAILABLE');
       const victim=state.participants[targets[0]];
       if(!victim||!victim.isPokemon||victim.trainerId!==null||!victim.active)fail(409,'CAPTURE_TARGET_INVALID');
       inventoryId=typeof body.inventoryId==='number'&&Number.isInteger(body.inventoryId)?body.inventoryId:0;
       if(!inventoryId)fail(400,'MISSING_BALL_ITEM');
       const bagItem=await peekBagItem(db,campaign,ownerId,inventoryId);
-      captureBall=bagItem.name||cleanText(body.captureBall,60)||'Poké Ball';
-      const sealPool=captureSealPool(captureBall);
-      if(sealPool!==null){
-        capturePool=sealPool;
-      }else if(master&&typeof body.capturePool==='number'&&Number.isInteger(body.capturePool)&&body.capturePool>=1&&body.capturePool<=9){
-        capturePool=body.capturePool;
-      }else{
-        fail(501,'BATTLE_BALL_NOT_MIGRATED','Modello di Poké Ball da migrare.');
+      if(!bagItem.itemId||!bagItem.name||!/ball|sfera/i.test(bagItem.name)||
+        (bagItem.availableQuantity??bagItem.quantity)<1)fail(409,'INVALID_CAPTURE_BALL');
+      captureBall=bagItem.name;
+      captureItemId=bagItem.itemId;
+      captureSection=bagItem.section;
+      captureProfile=await captureContract(db,campaign,captureItemId)??undefined;
+      // Context-dependent seals are evaluated after the Master's choices.
+      if(!captureProfile){
+        const sealPool=captureSealPool(captureBall);
+        if(sealPool!==null)capturePool=sealPool;
+        else if(master&&typeof body.capturePool==='number'&&Number.isInteger(body.capturePool)&&body.capturePool>=1&&body.capturePool<=9)
+          capturePool=body.capturePool;
+        else fail(501,'BATTLE_BALL_NOT_MIGRATED','Profilo assente. Il Master può specificare i dadi del sigillo.');
       }
     }else if(kind==='item'){
       const ownerId=p.trainerId??Number(member.trainerId??0);
@@ -3140,6 +3189,8 @@ export async function mutateBattle(
     const defense=!!parent?.roll&&isDefense(kind);
     const autoDefense=defense&&state.combatRules.autoRoll&&!!p.trainerId&&!!p.pokemonId;
     let inputRoll=kind==='noDefense'?undefined:body.roll;
+    if(kind==='capture'&&(state.combatRules.autoRoll||body.roll!==undefined))
+      inputRoll=await prepareBallThrow(db,campaign,state,p,body.roll);
     if(kind==='ambush'){
       inputRoll=await ambushInput(db,campaign,state,p,false,body.roll,master);
       if((p.hpCurrent??0)<1)fail(409,'AMBUSH_NOT_AVAILABLE');
@@ -3230,7 +3281,7 @@ export async function mutateBattle(
       reactionTo:typeof body.reactionTo==='string'?body.reactionTo:null,
       maneuverParent:typeof body.maneuverAction==='string'?body.maneuverAction:null,
       maneuverHour,
-      inventoryId,captureBall,capturePool,switchToPokemonId,itemPayload,heldPayload,megaBonus,
+      inventoryId,captureBall,capturePool,captureItemId,captureSection,captureProfile,switchToPokemonId,itemPayload,heldPayload,megaBonus,
       createdAt:new Date().toISOString()
     };
     if(kind==='move'&&targets.length){
@@ -3498,35 +3549,65 @@ export async function mutateBattle(
     if(decision==='cancel'){
       // No side effects on cancel
     }else if(pending.kind==='capture'){
-      const victimKey=pending.targets[0];
-      const victim=state.participants[victimKey];
-      if(!victim||!victim.active||victim.trainerId!==null)fail(409,'CAPTURE_TARGET_INVALID');
-      if(pending.inventoryId&&pending.trainerId){
-        await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId);
-      }
-      const preview=capturePreview({
-        rank:victim.rank,hpCurrent:victim.hpCurrent??0,hpMax:victim.hpMax??6,
-        conditions:Object.keys(state.conditions[victimKey]??{})
-      });
-      const pool=pending.capturePool??4;
-      const captureInput=state.combatRules.autoRoll?{mode:'digital'}:body.roll;
-      const roll=rollBattlePool({
-        mode:captureInput&&typeof captureInput==='object'?'physical':'digital',
-        ...(captureInput&&typeof captureInput==='object'?captureInput as Record<string,unknown>:{}),
-        pool,
-        difficulty:preview.difficulty,
-        automatic:preview.bonus
-      });
-      if(roll.passed||body.forceCapture===true){
-        const caughtId=await addCapturedPokemonToRoster(db,campaign,pending.trainerId,victim,Boolean(body.reserve),preview.knockedOut?0:2,preview.knockedOut?0:1);
-        victim.active=false;
-        victim.captured=true;
-        syncScene=true;
-        responsePayload={captured:true,pokemonDbId:caughtId,sealRoll:roll};
-        newEvents.push({kind:'capture',label:`${victim.publicName} catturato con ${pending.captureBall}!`,key:victimKey,public:true});
+      const victimKey=pending.targets[0],victim=state.participants[victimKey];
+      if(!victim?.active||!victim.isPokemon||victim.trainerId!==null||victim.captured)
+        fail(409,'CAPTURE_TARGET_INVALID');
+      if(!source?.active||source.isPokemon||source.trainerId!==pending.trainerId||!pending.trainerId||!pending.inventoryId)
+        fail(409,'CAPTURE_TRAINER_REQUIRED');
+      await refreshActionVitals(db,campaign,state,source);
+      if(!source.hpCurrent)fail(409,'CAPTURE_TRAINER_UNAVAILABLE');
+      const current=await peekBagItem(db,campaign,pending.trainerId,pending.inventoryId);
+      const verifyBall=(ball:BagItem)=>{
+        if(!ball.itemId||ball.itemId!==pending.captureItemId||ball.name!==pending.captureBall||
+           (ball.section??null)!==(pending.captureSection??null))
+          fail(409,'CAPTURE_BALL_CHANGED','Poké Ball cambiata. Annulla la richiesta e ripresentala.');
+        return ball.itemId;
+      };
+      const item=verifyBall(current);
+      const profile=await captureContract(db,campaign,item);
+      if(JSON.stringify(profile)!==JSON.stringify(pending.captureProfile??null))fail(409,'CAPTURE_BALL_CHANGED');
+      if(!pending.roll&&body.forceCapture!==true)fail(409,'CAPTURE_THROW_REQUIRED','Registra prima il lancio della Poké Ball.');
+      const interrupted=pending.roll?.passed===false||body.captureDefended===true;
+      if(!interrupted||body.captureBroken===true)
+        verifyBall(await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId));
+      if(interrupted){
+        const result=body.captureBroken===true?'Poké Ball rotta':body.captureDefended===true?'Lancio respinto':'Lancio fallito';
+        responsePayload={captured:false,captureResult:result};
+        newEvents.push({kind:'capture',label:result,key:victimKey,public:true});
       }else{
-        responsePayload={captured:false,sealRoll:roll};
-        newEvents.push({kind:'capture',label:`${victim.publicName} si libera da ${pending.captureBall}.`,key:victimKey,public:true});
+        const preview=capturePreview({rank:victim.rank,hpCurrent:victim.hpCurrent??0,hpMax:victim.hpMax??6,
+          conditions:Object.keys(state.conditions[victimKey]??{})});
+        const difficulty=preview.difficulty??body.captureDifficulty??(body.forceCapture===true?1:null);
+        if(typeof difficulty!=='number'||!Number.isInteger(difficulty)||difficulty<1||difficulty>100)
+          fail(400,'CAPTURE_DIFFICULTY_REQUIRED','Indica la difficoltà del sigillo.');
+        const seal=profile?computeCaptureSeal(profile,{stats:{dex:victim.captureDex}},state.round,{
+          night:body.captureNight===true,cave:body.captureCave===true,weightKg:victim.weightKg??
+            (typeof body.captureWeightKg==='number'?body.captureWeightKg:null)}):null;
+        if(seal?.status==='decision_needed')fail(409,seal.decision.code,seal.decision.message);
+        const pool=seal?.pool??pending.capturePool;
+        if(pool===undefined||(!pool&&!seal?.guaranteed))fail(409,'CAPTURE_SEAL_UNAVAILABLE');
+        const raw=state.combatRules.autoRoll?{mode:'digital'}:body.captureRoll??body.roll;
+        const input:Body=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Body:{};
+        if(!seal?.guaranteed&&body.forceCapture!==true&&(!input.mode||
+           input.mode==='successes'&&typeof input.successes!=='number'))fail(400,'CAPTURE_ROLL_REQUIRED');
+        const roll=seal?.guaranteed
+          ?{mode:'guaranteed',pool:0,successes:0,automatic:difficulty,passed:true,difficulty,formula:'Master Ball · sigillo garantito'}
+          :rollBattlePool({mode:'digital',...input,pool,difficulty,automatic:preview.bonus,chanceDie:false,formula:'Efficacia del sigillo'});
+        if(roll.successes>pool)fail(400,'INVALID_CAPTURE_SUCCESSES');
+        const captured=roll.passed||body.forceCapture===true;
+        if(captured){
+          const happiness=Math.min(5,(preview.knockedOut?0:2)+(seal?.happinessBonus??0));
+          const caughtId=await addCapturedPokemonToRoster(db,campaign,pending.trainerId,victim,Boolean(body.reserve),
+            happiness,preview.knockedOut?0:1,current);
+          if(!caughtId)fail(409,'CAPTURE_TRAINER_UNAVAILABLE');
+          victim.active=false;
+          victim.captured=true;
+          syncScene=true;
+          responsePayload={pokemonDbId:caughtId};
+        }
+        responsePayload={...responsePayload,captured,sealRoll:roll};
+        newEvents.push({kind:'capture',label:captured?`${victim.publicName} catturato con ${pending.captureBall}!`:
+          `${victim.publicName} si libera da ${pending.captureBall}.`,key:victimKey,public:true,roll});
       }
     }else if(pending.kind==='item'&&source){
       if(!pending.inventoryId||!pending.trainerId)fail(400,'MISSING_ITEM');

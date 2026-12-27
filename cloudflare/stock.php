@@ -34,6 +34,8 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
 foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived')") as $campaign){
     $scope=$campaign['id'];
     foreach($db->query("SELECT id FROM items") as $item){
+        $seal=pokelar_item_trigger_profile($db,(int)$item['id'],'capture',$scope);
+        if($seal)row('battle_capture_catalog',[$scope,(int)$item['id'],json_encode($seal,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
         $equipment=pokelar_held_equipment($db,['heldItemId'=>(int)$item['id']],$scope);
         if(!in_array($equipment['kind']??null,['held','megaStone'],true))continue;
         row('held_catalog',[$scope,$item['id'],json_encode($equipment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
@@ -53,3 +55,4 @@ foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','ar
         foreach($reserved as $r)row('reservations',[$scope,$r['trainer_id'],$r['id'],$r['amount']]);
     }
 }
+touch("$dir/battle-capture");

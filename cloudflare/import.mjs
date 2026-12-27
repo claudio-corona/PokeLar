@@ -12,7 +12,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
 // Older snapshots must leave newly added incremental groups pending.
-for(const [group,marker] of Object.entries({pokemonCreation:'pokemon-creation',battleSpecies:'battle-species',trainerSheets:'trainer-sheets',trainingLocks:'training-locks',wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
+for(const [group,marker] of Object.entries({battleCapture:'battle-capture',pokemonCreation:'pokemon-creation',battleSpecies:'battle-species',trainerSheets:'trainer-sheets',trainingLocks:'training-locks',wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
   if(existsSync(join(dir,marker)))continue;
   if(rows.some(([table])=>groups[group].includes(table)))throw Error('Pacchetto '+group+' incompleto');
   pending=pending.filter(name=>name!==group);

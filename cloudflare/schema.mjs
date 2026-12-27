@@ -8,6 +8,7 @@ export const groups={
   trainerSheets:['trainer_sheets'],
   trainingLocks:['pokemon_training_locks'],
   battleConditionState:['battle_condition_state'],
+  battleCapture:['battle_capture_catalog'],
   battleCatalogue:['battle_move_catalog','battle_ability_catalog'],
   stock:['teaching_items','teaching_moves','rules','bags'],
   balances:['trainer_balances'],

@@ -23,6 +23,13 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Lancio e sigilli delle Poké Ball
+
+- La migrazione `0074_battle_capture_catalog.sql` e il gruppo incrementale `battleCapture` importano da MariaDB i profili dei sigilli per campagna. Le esportazioni precedenti lasciano il gruppo in attesa. I profili vengono letti da D1. Nessuna chiamata a PHP durante il gioco.
+- Il lancio usa il maggiore fra Forza e Destrezza più Lancio. Il Master può indicare il tiro del sigillo, il contesto, la difficoltà per ranghi fuori tabella e il peso mancante. I tiri automatici sono eseguiti dal Worker. Lancio fallito o respinto conserva la Ball salvo rottura. Il consumo verifica l’identità della Ball e la versione del profilo.
+- I sigilli supportano dadi fissi, round, peso, Destrezza, notte, grotta, cattura garantita e bonus di Felicità. Rimane il percorso Master per le Ball senza profilo. Aggiunto controllo SQLite su respinta, sostituzione dell’oggetto, limite dei successi, notte e replay. Gas Reagente ha superato i controlli di staging.
+- Restano da completare il collegamento dei selvatici persistenti alle schede di campagna, il recupero delle Ball, le fughe speciali e la gestione completa degli slot dopo la cattura. L’assegnazione attuale dei partecipanti personalizzati resta quella dell’adattatore di battaglia.
+
 ## Combattimenti · Gas Reagente
 
 - La soppressione viene calcolata dalle squadre dei portatori attivi e coscienti. Si applica ai Pokémon avversari in campo, con l’eccezione di Multitipo. Le abilità scelte restano disponibili alla fine dell’effetto. Il calcolo usa lo stato corrente e controlla i PS delle schede dei portatori tramite la revisione della squadra.

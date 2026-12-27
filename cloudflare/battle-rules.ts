@@ -1,3 +1,4 @@
+import {progressionRankIndex} from './battle-progression-helpers.ts';
 import {fail} from './auth.ts';
 
 export type TypeEntry={name:string;weak:readonly string[];resist:readonly string[];immune:readonly string[]};
@@ -402,14 +403,12 @@ export function captureSealPool(itemName:string):number|null{
 const RANK_ORDER=['starter','principiante','beginner','dilettante','amateur','esperto','ace','professionista','pro','maestro','master','campione','champion'];
 
 export function capturePreview(opts:{rank?:string;hpCurrent:number;hpMax:number;conditions:string[]}){
-  const rSlug=statusSlug(opts.rank??'');
-  const rIdx=RANK_ORDER.indexOf(rSlug);
-  const diffMap=[3,4,4,6,6,8,8,9,9,10,10,10,10];
-  const difficulty=rIdx>=0?diffMap[rIdx]:4;
+  const rank=progressionRankIndex(opts.rank);
+  const difficulty=rank===null?null:([3,4,6,8,9,10][rank]??null);
   const hp=Math.max(0,opts.hpCurrent);
   const knockedOut=hp===0;
   const healthBonus=knockedOut?0:(hp===1?2:(opts.hpMax>0&&2*hp<=opts.hpMax?1:0));
-  const uniqueConds=new Set(opts.conditions.map(c=>statusKeyFromLabel(c)||c).filter(Boolean));
+  const uniqueConds=new Set(opts.conditions.map(statusKeyFromLabel).filter(Boolean));
   const bonus=knockedOut?0:healthBonus+uniqueConds.size;
   return {difficulty,bonus,knockedOut};
 }

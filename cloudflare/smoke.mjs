@@ -2252,6 +2252,47 @@ assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'dex_revoke',train
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'advance_turn'})).status,200);
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'close_scene'})).status,200);
 
+// Authoritative throw, deflection, change of inventory identity, contextual seal and receipt.
+{
+  sql.exec('SAVEPOINT battle_capture');
+  const profile={version:1,trigger:'capture',effects:[{kind:'sealDice',amount:3},{kind:'sealDiceIfContext',context:'night',amount:5}]};
+  sql.prepare("INSERT INTO battle_capture_catalog VALUES ('master',13,?)").run(JSON.stringify(profile));
+  sql.prepare("UPDATE scene_trainer_roll_profiles SET profile=? WHERE campaign='master' AND trainer=2")
+    .run(JSON.stringify({stats:{strength:4,dexterity:3},skills:{throw:2}}));
+  const post=async(body,status=200,actor='1')=>{
+    const res=await call(actor,'battle/'+bid7g,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  await post({action:'settings',combatRules:{autoRoll:false,actionLimit:5}});
+  const shot={action:'submit',kind:'capture',key:'t:2',targets:[tyraKey],inventoryId:9004,
+    roll:{mode:'successes',successes:4,pool:99,automatic:99}};
+  const inventory=()=>JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='master' AND trainer=2").get().items);
+  const ball=()=>inventory().find(i=>i.dbId===9004);
+  const first=await post(shot,200,'2');
+  assert.equal(first.roll.automatic,0);
+  assert.ok(first.roll.pool>=4&&first.roll.pool<99);
+  const block={action:'resolve',decision:'confirm',pendingId:first.pendingId,captureDefended:true};
+  assert.equal((await post(block)).captured,false);
+  assert.equal(ball().quantity,1);
+  const next=await post(shot,200,'2');
+  const seal={action:'resolve',decision:'confirm',pendingId:next.pendingId,captureNight:true,
+    captureRoll:{mode:'successes',successes:5,pool:99},requestId:'special-seal-001'};
+  const change=sql.prepare("UPDATE bags SET items=? WHERE campaign='master' AND trainer=2");
+  const original=inventory();
+  change.run(JSON.stringify(original.map(i=>i.dbId===9004?{...i,itemId:99}:i)));
+  await post(seal,409);
+  change.run(JSON.stringify(original));
+  await post({...seal,captureNight:false},400);
+  assert.equal(ball().quantity,1);
+  const result=await post(seal);
+  assert.equal(result.sealRoll.pool,8);
+  assert.equal(result.captured,true);
+  assert.deepEqual(await post(seal),result);
+  assert.equal(ball(),undefined);
+  sql.exec('ROLLBACK TO battle_capture; RELEASE battle_capture');
+}
+
 // 7G.5: Ball speciale (501 per PG / Master senza pool, ok per Master con capturePool 1..9)
 assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'t:2',kind:'capture',targets:[tyraKey],inventoryId:9004})).status,501);
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'submit',key:'t:2',kind:'capture',targets:[tyraKey],inventoryId:9004})).status,501);
