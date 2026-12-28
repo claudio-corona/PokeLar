@@ -4134,6 +4134,23 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   assert.equal(await protectedNow(),true);
   await post({action:'next'});
   assert.equal(await protectedNow(),false);
+  await post({action:'next'});
+  const contactBook=contact=>setBook.run(JSON.stringify({...shieldRecord,slug:'baneful-bunker',
+    mechanics_json:JSON.stringify({version:1,mechanics:[...shieldProfile.mechanics,{kind:'shieldContact',...contact}]})}));
+  contactBook({dice:100});
+  await post(shield,'2',501);
+  contactBook({condition:'poison'});
+  const bunker=await post(shield,'2');
+  await post({action:'resolve',pendingId:bunker.pendingId,decision:'confirm'});
+  const contactAttack=await attack();
+  await post({action:'roll_damage',pendingId:contactAttack.pendingId,targetKey:key,beforeDefense:2,luckyPower:0,
+    roll:{mode:'successes',successes:1}});
+  const contactResolve={action:'resolve',pendingId:contactAttack.pendingId,decision:'confirm',requestId:'contact-once'};
+  const counter=await post(contactResolve);
+  assert.equal(counter.addedEffects[0].group,'shieldContact');
+  assert.deepEqual((await post(contactResolve)).addedEffects,counter.addedEffects);
+  assert.equal(await protectedNow(),false);
+  assert.deepEqual((await view()).participants.find(p=>p.key===targets[0]).conditions.map(c=>c.id),['poison']);
   await post({action:'end'});
   assert.equal((await call('1',path,'DELETE')).status,200);
   setProfile.run(prior);

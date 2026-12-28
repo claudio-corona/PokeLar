@@ -1,3 +1,4 @@
+import type {CatalogShieldContactSpec} from './battle-catalog-effects.ts';
 import {isCloseoutHitMode,type CloseoutHitMode} from './battle-closeout-hit.ts';
 import {validateCatalogMoveRule} from './battle-catalog-moves.ts';
 import {validateDamageWhen,type MechanicRule} from './battle-move-mechanics.ts';
@@ -6,7 +7,7 @@ import {validateMoveExtension} from './battle-move-extensions.ts';
 import {addedGroups} from './battle-added-effects.ts';
 import {fail} from './auth.ts';
 
-// Exact contracts from battle-field-contracts.json. Contact profiles need their own lifecycle.
+// Exact contracts from battle-field-contracts.json.
 const shields=[
   {kind:'shieldProfile',scope:'resolvedRecipients',reduction:3,negateAdded:true},
   {kind:'shieldProfile',scope:'resolvedRecipients',reduction:3,negateAdded:true,damageRequiresPriority:true,addedRequiresReaction:true},
@@ -72,16 +73,24 @@ const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCos
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
     try{profile=typeof record.mechanics_json==='string'?JSON.parse(record.mechanics_json):record.mechanics_json;}
     catch{return null;}
     const p=profile as {version?:number;mechanics?:Record<string,unknown>[]}|null;
-    if(p?.version!==1||!Array.isArray(p.mechanics)||!p.mechanics.length||p.mechanics.length>2)return null;
+    if(p?.version!==1||!Array.isArray(p.mechanics)||!p.mechanics.length||p.mechanics.length>3)return null;
     // Accept only whole combinations with an implemented lifecycle.
-    const [first,second]=p.mechanics;
+    const [first,second,third]=p.mechanics;
+    const base=first?.kind==='catalogMove';
+    const contact=base?third:second;
+    if(contact?.kind==='shieldContact'){
+      const rule=shieldRule(base?second:first);
+      if(!rule||!rule.reduction||!validateCatalogMoveRule(contact).ok||(!base&&third))return null;
+      flags.shieldRule=rule;
+      flags.shieldContact=contact;
+    }else if(p.mechanics.length>2)return null;
     if(first?.kind==='catalogMove'){
       if(!validateCatalogMoveRule(first).ok)return null;
       catalog=first;
@@ -100,6 +109,8 @@ export function cataloguePreview(record:Record<string,unknown>){
           flags.mechanic=second;
         else return null;
       }
+    }else if(flags.shieldContact){
+      // The standalone shield and contact pair is complete.
     }else if(p.mechanics.length===1&&shieldRule(first)){
       flags.shieldRule=shieldRule(first);
     }else if(p.mechanics.length===1&&record.slug==='leech-seed'&&first?.kind==='leechSeed'&&
