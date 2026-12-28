@@ -27,6 +27,7 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 - Integrati 17 moduli di calcolo e i rispettivi test in `smoke.mjs`. L’automazione riutilizza le funzioni esistenti per il limite di azioni e per i tiri digitali.
 - Il Worker usa il modulo di selezione per le abilità disponibili, la conferma e la verifica prima dell’avvio. Conserva gli ID account testuali e i controlli D1 sulla campagna, sulla squadra e sulla revisione. Goccia Vitale usa il calcolo A02 a fine round con la cura applicata dal Worker.
+- Bacche tenute dei Pokémon con inventario D1 collegate a `planEatBerry` e `planApplyBerry`. Il Worker verifica l’esemplare alla conferma, applica Guancegonfie e conteggia i PS effettivamente recuperati. Il Master può impostare la cura di Maturazione e riattivare una volta la Bacca con Ruminante senza un secondo consumo. Le richieste di Bacca aperte prima di questo aggiornamento vanno annullate e reinviate perché prive dell’ID inventario. Restano da collegare le attivazioni automatiche e Raccolta.
 - I test dei moduli coprono anche campo, condizioni, strumenti, bacche, manovre, sostituzioni, cariche, reazioni e profili delle mosse. Per queste parti resta da verificare e collegare ogni percorso al Worker. La presenza dei moduli non certifica la parità con PHP. Nessuna migrazione SQL.
 
 ## Combattimenti · Effetti avanzati V6

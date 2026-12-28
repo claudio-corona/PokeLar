@@ -2114,8 +2114,8 @@ sql.prepare("UPDATE bags SET items=?,token=? WHERE campaign='master' AND trainer
 // Modulo 7F: strumenti a dosi, bacche canoniche, roll_accuracy / roll_damage e damageMode
 const berryMon1={mega:false,values:{dbId:72,name:'Snorlax',species:'Snorlax',type1:'normal',hpCurrent:4,hpMax:10,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9010,heldItemName:'Baccacedro'}};
 const berryMon2={mega:false,values:{dbId:73,name:'Eevee Bacca',species:'Eevee',type1:'normal',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9011,heldItemName:'Baccaliegia'}};
-berryMon1.values.abilities=[{id:7201,name:'Immunità',slug:'immunity'}];
-berryMon2.values.abilities=[{id:7301,name:'Statico',slug:'static'}];
+berryMon1.values.abilities=[{id:7201,name:'Ruminante',slug:'cud-chew'}];
+berryMon2.values.abilities=[{id:7301,name:'Guancegonfie',slug:'cheek-pouch'}];
 const unknownHeldMon={mega:false,values:{dbId:74,name:'Skarmory',species:'Skarmory',type1:'steel',type2:'flying',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:2,spd:1,heldItemName:'Avanzi'}};
 unknownHeldMon.values.abilities=[{id:7401,name:'Vigore',slug:'sturdy'}];
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify({
@@ -2167,6 +2167,13 @@ assert.deepEqual(sql.prepare("SELECT state_json,revision FROM battle_encounters 
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:72',hpDelta:-4})).status,200);
 const sitrusSub=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'held'})).json();
 assert.ok(sitrusSub.pendingId,JSON.stringify(sitrusSub));
+const originalBerryRoster=sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state;
+const swappedBerryRoster=JSON.parse(originalBerryRoster);
+swappedBerryRoster.pokemon.find(m=>m.values.dbId===72).values.heldInventoryId=9012;
+const updateBerryRoster=sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2");
+updateBerryRoster.run(JSON.stringify(swappedBerryRoster));
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:sitrusSub.pendingId,decision:'apply'})).status,409);
+updateBerryRoster.run(originalBerryRoster);
 const sitrusRes=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:sitrusSub.pendingId,decision:'apply'})).json();
 assert.ok(sitrusRes.applied,JSON.stringify(sitrusRes));
 assert.equal(sitrusRes.applied['p:72'].delta,3);
@@ -2175,9 +2182,16 @@ assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='ma
 assert.equal((await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'held'})).status,409);
 
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:73',addCondition:'paralysis'})).status,200);
+const chew=(account)=>call(account,`battle/${bid7f}`,'POST',{action:'ability_choice',key:'p:72',ability:'cud-chew',choice:'0'});
+assert.equal((await chew('2')).status,403);
+assert.equal((await chew('1')).status,200);
+assert.equal((await chew('1')).status,409);
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===72).values.hpCurrent,9);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:73',hpDelta:-2})).status,200);
 const cheriSub=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'held'})).json();
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:cheriSub.pendingId,decision:'apply'})).status,200);
 const pikaState=(await (await call('1',`battle/${bid7f}`)).json()).battle.state.participants.find(p=>p.key==='p:73');
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===73).values.hpCurrent,6);
 assert.equal(pikaState.conditions.some(c=>c.id==='paralysis'),false);
 
 // 7F.3: roll_accuracy / roll_damage + damageMode (average, maximum, lucky, standard)
@@ -2423,6 +2437,10 @@ assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'resolve',id:specC
 
 // 7G.1b: Ripen richiede Master (ora che Unnerve non è più attivo)
 assert.equal((await call('2',`battle/${bid7g}`,'POST',{action:'submit',key:'p:77',kind:'held'})).status,501);
+
+const ripenChoice=(choice)=>call('1',`battle/${bid7g}`,'POST',{action:'ability_choice',key:'p:77',ability:'ripen',choice});
+assert.equal((await ripenChoice('1000')).status,409);
+assert.equal((await ripenChoice('4')).status,200);
 
 // Exhaustion in the transformed form faints the base Pokémon only on encounter close.
 const preExhaustion=megaBase(75);

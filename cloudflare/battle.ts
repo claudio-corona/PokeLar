@@ -1,3 +1,4 @@
+import {planEatBerry,planApplyBerry,type BerryCombatEffects} from './battle-held-berries-planner.ts';
 import {areBattleAbilitiesReady as abilitiesReady,planSelectAbility,buildAbilitySelectionView,type AbilitySelectionPokemonRow} from './battle-ability-selection-planner.ts';
 import {planCloseoutLifeDewRound} from './battle-closeout-runtime.ts';
 import {planAbilityWeather,planSetWeather} from './battle-field-events.ts';
@@ -133,6 +134,7 @@ type PendingAction={
   hooks?:MoveHook[];
   masterDefinedEffects?:boolean;
   serverDerivedBerry?:boolean;
+  berryInventory?:number;
   askFate?:boolean;fateOutcome?:string;declinedFate?:boolean;fatePrompt?:boolean;
   counted?:boolean;accuracyLocked?:boolean;accuracyBase?:number;damageBase?:number;lucky?:{power:number;included:number};
   originalTargets?:string[];
@@ -175,6 +177,8 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  ripenHealing?:number;
+  cudChew?:BerryCombatEffects['cudChew'];
   speedBoost?:number;snowChoice?:string;enteredRound?:number;truantTurn?:string;truantCheck?:boolean;truantBlocked?:boolean;
   danceRound?:number;dance?:DanceOffer;danceVersion?:string;
   runAwayDice?:number;
@@ -1461,6 +1465,10 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
           finishedRound:Boolean(state.finishedActions?.[p.key]),
           ...(Object.values(state.effects).some(e=>e.grapple&&e.owner===p.key)?{grappling:true}:{}),
           abilityChoices:{
+            ...(master&&p.active&&p.hpCurrent&&hasAbility(p,'ripen','maturazione')
+              ?{ripen:{label:'Maturazione · PS curati dalla Bacca',options:{},numeric:true}}:{}),
+            ...(master&&p.active&&p.hpCurrent&&fx?.cudChew?.length&&hasAbility(p,'cud-chew','ruminante')
+              ?{'cud-chew':{label:'Ruminante · riattiva la Bacca',options:Object.fromEntries(fx.cudChew.map((b,i)=>[String(i),b.name]))}}:{}),
             ...(master&&p.active&&p.hpCurrent&&fx?.enteredRound===state.round&&!fx.snowChoice&&hasAbility(p,'snow-warning','scendineve')
               ?{'snow-warning':{label:'Scendineve',options:{snow:'Neve',hail:'Bufera'}}}:{}),
             ...(master&&fx?.dance&&fx.danceRound===state.round?{dancer:{label:'Sincrodanza · '+fx.dance.name,options:fx.dance.options}}:{}),
@@ -1505,7 +1513,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   const damageActions=master?visiblePending.filter(p=>p.kind==='move'&&p.roll?.passed&&damageCategory(p.move?.category)!=='support'):[];
   const reads=await damageDefenses(db,row.campaign,state,damageActions);
   const pending=visiblePending.map(p=>{
-    const {requestedBody,danceCopy,captureItemId,captureSection,captureProfile,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
+    const {requestedBody,berryInventory,danceCopy,captureItemId,captureSection,captureProfile,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
     if(master&&p.kind==='capture'){
       const target=state.participants[p.targets[0]];
       if(target)Object.assign(view,{capture:{...capturePreview({rank:target.rank,hpCurrent:target.hpCurrent??0,
@@ -1956,7 +1964,22 @@ function rememberItem(state:BattleState,user:BattleParticipant,target:BattlePart
   const event=createItemHistoryEvent(state,user,target,name,outcome,1,extra);
   (state.itemHistory??=[]).push(event);
 }
-async function consumeEquippedHeld(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,berry=false){
+async function applyBattleBerry(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,
+  name:string,rule:NonNullable<ReturnType<typeof canonicalBerryRule>>,healing:number,repeat=false){
+  await refreshActionVitals(db,campaign,state,p);
+  if(!p.hpCurrent)fail(409,'BERRY_TARGET_FAINTED');
+  const before=p.hpCurrent;
+  const fx=ensureCombatEffect(state,p.key);
+  const input={state:{combatEffects:{[p.key]:fx},healing:state.healing},participant:p,pokemon:advancedCard(state,p),name,rule,healing};
+  const plan=repeat?planApplyBerry(input):planEatBerry({...input,originalHealing:rule.hp??0});
+  if('nextCombatEffects' in plan)fx.cudChew=plan.nextCombatEffects[p.key]?.cudChew;
+  for(const kind of plan.removedConditions)delete state.conditions[p.key]?.[kind];
+  // Only the actual D1 change counts towards the round healing limit.
+  const delta=await closeoutHeal(db,campaign,state,p,'hpDelta' in plan?plan.hpDelta:plan.healing);
+  return {before,after:p.hpCurrent,delta,removedConditions:plan.removedConditions};
+}
+
+async function consumeEquippedHeld(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,berry=false,expectedInventory?:number){
   if(!p.trainerId||!p.pokemonId)fail(501,'BATTLE_HELD_INVENTORY_NOT_MIGRATED');
   const tx=mutationStates.get(db)!;
   const loaded=tx.rosters.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
@@ -1966,7 +1989,7 @@ async function consumeEquippedHeld(db:D1Database,campaign:string,state:BattleSta
   const profiles=await battleProfiles(db,campaign,[p.pokemonId]);
   const metadata=mon?battlePokemonValues(mon.values,profiles.get(p.pokemonId)):undefined;
   const inventory=metadata?.heldInventoryId;
-  if(!mon||!inventory||metadata?.heldItemName!==p.heldItem)fail(409,'BATTLE_HELD_CHANGED');
+  if(!mon||!inventory||(berry&&inventory!==expectedInventory)||metadata?.heldItemName!==p.heldItem)fail(409,'BATTLE_HELD_CHANGED');
   const consumed=await consumeBagItem(db,campaign,p.trainerId,inventory,undefined,p.pokemonId);
   if(consumed.name!==p.heldItem)fail(409,'BATTLE_HELD_CHANGED');
   const item=heldItemFromCard({heldItemId:metadata.heldItemId,heldInventoryId:inventory,heldItemName:metadata.heldItemName,
@@ -3459,6 +3482,19 @@ export async function mutateBattle(
       newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,public:false,
         label:p.publicName+(pendingId?' · '+state.pending[pendingId].label:' · Rinuncia a Sincrodanza'),
         ...(pendingId?{roll:state.pending[pendingId].roll}:{})});
+    }else if(body.ability==='ripen'){
+      if(!p.hpCurrent||!hasAbility(p,'ripen','maturazione')||!['string','number'].includes(typeof body.choice)||
+         !/^[1-9]\d{0,2}$/.test(String(body.choice)))fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+      ensureCombatEffect(state,key).ripenHealing=Number(body.choice);
+      newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,label:p.publicName+' · Maturazione · '+body.choice+' PS',public:false});
+    }else if(body.ability==='cud-chew'){
+      const queue=state.combatEffects[key]?.cudChew;
+      if(!p.hpCurrent||!hasAbility(p,'cud-chew','ruminante')||typeof body.choice!=='string'||
+         !/^(0|[1-9]\d*)$/.test(body.choice)||!queue?.[Number(body.choice)])fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+      const [berry]=queue.splice(Number(body.choice),1);
+      const result=await applyBattleBerry(db,campaign,state,p,berry.name,berry.rule,berry.healing,true);
+      newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,public:false,
+        label:p.publicName+' · Ruminante · '+berry.name+' · +'+result.delta+' PS'});
     }else if(body.ability==='snow-warning'){
       const fx=state.combatEffects[key];
       if(!p.hpCurrent||fx?.enteredRound!==state.round||fx.snowChoice||!hasAbility(p,'snow-warning','scendineve')||
@@ -3833,6 +3869,7 @@ export async function mutateBattle(
     let itemPayload:PendingAction['itemPayload'];
     let heldPayload:PendingAction['heldPayload'];
     let serverDerivedBerry=false;
+    let berryInventory:number|undefined;
     let megaBonus:PendingAction['megaBonus'];
 
     if(kind==='capture'){
@@ -3873,8 +3910,11 @@ export async function mutateBattle(
       if(!master||(!hasManualHeldFields&&berryRule)){
         if(!berryRule)fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED');
         if(isBerryBlockedByOpponent(state.participants,p))fail(409,'BERRY_BLOCKED_UNNERVE','Agitazione impedisce di consumare la Bacca.');
-        if(isRipenHealingBerry(berryRule,p.abilities))fail(501,'BERRY_RIPEN_REQUIRES_MASTER','Il Master deve indicare la cura della Bacca con Maturazione.');
+        if(isRipenHealingBerry(berryRule,p.abilities)&&(state.combatEffects[key]?.ripenHealing??0)<(berryRule.hp??0))fail(501,'BERRY_RIPEN_REQUIRES_MASTER','Il Master deve indicare la cura della Bacca con Maturazione.');
         heldPayload=berryRuleToHeldPayload(berryRule);
+        const card=await actorValues(db,campaign,p);
+        if(!card?.heldInventoryId||card.heldItemName!==p.heldItem)fail(409,'BATTLE_HELD_CHANGED');
+        berryInventory=card.heldInventoryId;
         serverDerivedBerry=true;
       }else{
         heldPayload={
@@ -4164,7 +4204,7 @@ export async function mutateBattle(
       move,danceCopy,accuracyBase,damageBase,lucky,manualRangeGrant,effectProfile,mechanic,accuracyPenalty,accuracyModifier,
       hooks:hooks.length?hooks:undefined,
       masterDefinedEffects:master&&(hooks.length>0||(kind==='held'&&!serverDerivedBerry)||kind==='mega'),
-      ...(serverDerivedBerry?{serverDerivedBerry:true}:{}),
+      ...(serverDerivedBerry?{serverDerivedBerry:true,berryInventory}:{}),
       condition:typeof body.condition==='string'?body.condition:undefined,
       reactionTo:typeof body.reactionTo==='string'?body.reactionTo:null,
       maneuverParent:typeof body.maneuverAction==='string'?body.maneuverAction:null,
@@ -4540,17 +4580,22 @@ export async function mutateBattle(
       newEvents.push({kind:'item',label:`${source.publicName} usa strumento su ${target.publicName}`,key:target.key});
     }else if(pending.kind==='held'&&source){
       if(state.heldUsed[source.key])fail(409,'HELD_ALREADY_USED','Strumento tenuto già consumato in questa lotta.');
+      const itemName=source.heldItem;
       if(pending.serverDerivedBerry){
         if(isHeldBlockedByAbility(source.abilities))fail(409,'HELD_BLOCKED_KLUTZ','Impaccio impedisce l’uso dello strumento tenuto.');
         if(isBerryBlockedByOpponent(state.participants,source))fail(409,'BERRY_BLOCKED_UNNERVE','Agitazione impedisce di consumare la Bacca.');
         const latestRule=canonicalBerryRule(source.heldItem);
-        if(isRipenHealingBerry(latestRule,source.abilities))fail(501,'BERRY_RIPEN_REQUIRES_MASTER');
         if(!latestRule||JSON.stringify(berryRuleToHeldPayload(latestRule))!==JSON.stringify(pending.heldPayload))
           fail(409,'BATTLE_HELD_CHANGED','Strumento tenuto modificato. Invia una nuova richiesta.');
+        const ripen=isRipenHealingBerry(latestRule,source.abilities);
+        const amount=(ripen?state.combatEffects[source.key]?.ripenHealing:latestRule.hp)??0;
+        if(amount<(latestRule.hp??0))fail(409,'BERRY_RIPEN_REQUIRES_MASTER');
+        await consumeEquippedHeld(db,campaign,state,source,true,pending.berryInventory);
+        appliedByTarget[source.key]=await applyBattleBerry(db,campaign,state,source,itemName!,latestRule,amount);
+        if(ripen)delete state.combatEffects[source.key].ripenHealing;
       }
-      if(pending.serverDerivedBerry)await consumeEquippedHeld(db,campaign,state,source,true);
       state.heldUsed[source.key]=true;
-      const hx=pending.heldPayload??{};
+      const hx=pending.serverDerivedBerry?{}:pending.heldPayload??{};
       if(hx.hpDelta&&hx.hpDelta>0){
         const heal=await allowedHealAmount(db,campaign,source,state,hx.hpDelta);
         if(heal>0)appliedByTarget[source.key]=await applyParticipantHpDelta(db,campaign,state,source,heal,hx.willDelta??0);
@@ -4567,7 +4612,7 @@ export async function mutateBattle(
         fx.statStages??={};
         fx.statStages[hx.stat]=clampStatStage((fx.statStages[hx.stat]??0)+(hx.amount??1));
       }
-      newEvents.push({kind:'held',label:`${source.publicName}: attiva ${source.heldItem||'strumento tenuto'}`,key:source.key});
+      newEvents.push({kind:'held',label:`${source.publicName}: attiva ${itemName||'strumento tenuto'}`,key:source.key});
     }else if(pending.kind==='switcher'&&source&&source.trainerId&&pending.switchToPokemonId){
       await assertCanSwitch(db,campaign,state,source);
       if(state.pursuitMarks[source.key]){
