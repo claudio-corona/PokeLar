@@ -81,7 +81,7 @@ export function cataloguePreview(record:Record<string,unknown>){
         else if(second?.kind==='closeoutHit'&&isCloseoutHitMode(second.mode)&&activeHits.has(second.mode)&&
           validateCloseoutRule(second).status==='ok')flags.closeoutHit=second.mode;
         else if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
-          ['firstAction','lastMiss','fusionFire','fusionElectric','echo'].includes(second.mode)&&
+          ['firstAction','lastMiss','fusionFire','fusionElectric','echo','misty','psychic'].includes(second.mode)&&
           validateCloseoutRule(second).status==='ok')flags.closeoutDice=second.mode;
         else if((second?.kind==='dynamicDamagePool'||second?.kind==='pierceBattleProtection')&&validateCatalogMoveRule(second).ok)
           flags.mechanic=second;

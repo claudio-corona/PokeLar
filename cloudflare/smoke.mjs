@@ -1,3 +1,6 @@
+import './battle-ability-choices-planner.smoke.mjs';
+import './battle-closeout-apply.smoke.mjs';
+import './battle-commander-and-shields.smoke.mjs';
 import './battle-ability-selection-planner.smoke.mjs';
 import './battle-automation-planner.smoke.mjs';
 import './battle-catalog-effects.smoke.mjs';
@@ -2186,6 +2189,9 @@ assert.equal(JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='mast
 assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===72).values.heldItemName,null);
 assert.equal((await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'held'})).status,409);
 
+const berryView=async account=>(await (await call(account,`battle/${bid7f}`)).json()).battle.state.participants.find(p=>p.key==='p:72').abilityChoices;
+assert.equal((await berryView('1'))['cud-chew'].options['0'],'Baccacedro');
+assert.equal((await berryView('2'))['cud-chew'],undefined);
 const chew=(account)=>call(account,`battle/${bid7f}`,'POST',{action:'ability_choice',key:'p:72',ability:'cud-chew',choice:'0'});
 assert.equal((await chew('2')).status,403);
 assert.equal((await chew('1')).status,200);
@@ -4049,6 +4055,16 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   await post(move,'2');
   assert.equal((await view()).pending[0].damageBase,6);
   await post({action:'resolve',decision:'cancel',pendingId:(await view()).pending[0].id});
+  const terrainRecord=JSON.parse(sql.prepare('SELECT record FROM battle_move_catalog WHERE id=880').get().record);
+  const terrainProfile=JSON.parse(terrainRecord.mechanics_json);
+  for(const [presetId,mode,bonus] of [['terrain-fairy','misty',4],['terrain-psychic','misty',0],['terrain-psychic','psychic',2]]){
+    await post({action:'field',key:'test-terrain',presetId,rounds:2});
+    terrainProfile.mechanics[1]={kind:'closeoutDice',mode};
+    setBook.run(JSON.stringify({...terrainRecord,mechanics_json:JSON.stringify(terrainProfile)}));
+    const action=await post(move,'2');
+    assert.equal((await view()).pending[0].damageBase,6+bonus);
+    await post({action:'resolve',decision:'cancel',pendingId:action.pendingId});
+  }
   const scaled={kind:'damageDiceScaled',source:'userMissingHp',maxMagnitude:5,amountPerUnit:1};
   const scaledBook=rule=>setBook.run(JSON.stringify({...JSON.parse(book),target:'Un nemico',
     mechanics_json:JSON.stringify({version:1,mechanics:[rule]})}));

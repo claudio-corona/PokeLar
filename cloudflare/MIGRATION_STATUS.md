@@ -23,6 +23,12 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · AI Studio A03
+
+- Integrati i tre moduli TypeScript e i relativi smoke test per effetti delle mosse, scelte delle abilità, Torre di Comando e scudi. I calcoli dei dadi e del pool riutilizzano le funzioni di `battle-closeout-moves.ts`.
+- Il Worker usa A03 per il controllo dello scudo attivo, il sacrificio finale e le opzioni Master di Maturazione, Ruminante e Fugafacile. Le altre opzioni rimangono filtrate finché il server non sa eseguirle. Il catalogo accetta i bonus `misty` e `psychic` con verifica del terreno attivo. Test Worker per terreno coincidente e diverso e per visibilità Master/giocatore.
+- Restano da collegare l'abbinamento e il rilascio di Torre di Comando con persistenza del profilo, le penalità per scudi consecutivi e gli effetti A03 privi di gestione nel Worker. Nessuna migrazione SQL.
+
 ## Combattimenti · AI Studio A02
 
 - Integrati 17 moduli di calcolo e i rispettivi test in `smoke.mjs`. L’automazione riutilizza le funzioni esistenti per il limite di azioni e per i tiri digitali.

@@ -1,3 +1,6 @@
+import {buildAbilityChoices} from './battle-ability-choices-planner.ts';
+import {planCloseoutSacrifice} from './battle-closeout-apply.ts';
+import {getActiveShield} from './battle-commander-and-shields.ts';
 import {planItemLeftovers,isManualDamageAllowed} from './battle-item-held-round.ts';
 import {planAutoBerry} from './battle-held-events-planner.ts';
 import {planEatBerry,planApplyBerry,type BerryCombatEffects} from './battle-held-berries-planner.ts';
@@ -984,7 +987,11 @@ function piercesLayer(p:PendingAction,layer:string){
   return !!p.mechanic&&piercesBattleProtection({mechanicsProfile:{mechanics:[p.mechanic]}},layer);
 }
 function moveBlocked(state:BattleState,p:PendingAction,key:string){
-  if(state.combatEffects[key]?.protectedRound===state.round&&!piercesLayer(p,'shield')){
+  const shieldRound=state.combatEffects[key]?.protectedRound;
+  if(shieldRound!==undefined&&!piercesLayer(p,'shield')&&getActiveShield({
+    state:{round:state.round,combatEffects:{[key]:{shield:{round:shieldRound,name:'Protezione'}}}},
+    targetKey:key,rules:{slug:p.move?.id?p.move.slug:undefined}
+  })){
     const source=state.participants[p.key];
     if(!p.move?.id||!bypassesProtection(source,p.move,{slug:p.move.slug,properties_text:p.move.properties},
       source?.team!==state.participants[key]?.team))return 'protect';
@@ -1476,6 +1483,16 @@ function checkTargetRange(state:BattleState,p:PendingAction,target:BattlePartici
     fail(409,'TARGET_OUT_OF_RANGE','Bersaglio non più a portata.');
 }
 
+// Only publish choices with matching server-side handlers. The other A03 choices are still offline.
+function masterAbilityMenus(state:BattleState,p:BattleParticipant,nowUnixSeconds:number){
+  const fx=state.combatEffects[p.key];
+  const choices=buildAbilityChoices({participant:p,nowUnixSeconds,
+    state:{round:state.round,turnSequence:state.turnSequence,fieldHasItemRestriction:fieldBlocksGear(state),
+      combatEffects:{[p.key]:{cudChew:fx?.cudChew}}},
+    pokemon:{dbId:p.pokemonId,hpCurrent:p.hpCurrent,abilities:p.abilities}});
+  return Object.fromEntries(Object.entries(choices).filter(([id])=>['ripen','cud-chew','run-away'].includes(id)));
+}
+
 async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],member:Member){
   const master=member.role==='master';
   const myTrainer=member.trainerId?Number(member.trainerId):null;
@@ -1497,6 +1514,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
     projection.valuesByPokemon.set(card.dbId,projected);
   }
   const counters=await projectMoveTargets(db,row.campaign,state,projection.valuesByPokemon,visible,master);
+  const nowUnixSeconds=Math.floor(Date.now()/1000);
   const participants=Object.values(state.participants)
     .filter(visible)
     .map(p=>{
@@ -1533,14 +1551,10 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
           finishedRound:Boolean(state.finishedActions?.[p.key]),
           ...(Object.values(state.effects).some(e=>e.grapple&&e.owner===p.key)?{grappling:true}:{}),
           abilityChoices:{
-            ...(master&&p.active&&p.hpCurrent&&hasAbility(p,'ripen','maturazione')
-              ?{ripen:{label:'Maturazione · PS curati dalla Bacca',options:{},numeric:true}}:{}),
-            ...(master&&p.active&&p.hpCurrent&&!fieldBlocksGear(state)&&fx?.cudChew?.length&&hasAbility(p,'cud-chew','ruminante')
-              ?{'cud-chew':{label:'Ruminante · riattiva la Bacca',options:Object.fromEntries(fx.cudChew.map((b,i)=>[String(i),b.name]))}}:{}),
+            ...(master?masterAbilityMenus(state,p,nowUnixSeconds):{}),
             ...(master&&p.active&&p.hpCurrent&&fx?.enteredRound===state.round&&!fx.snowChoice&&hasAbility(p,'snow-warning','scendineve')
               ?{'snow-warning':{label:'Scendineve',options:{snow:'Neve',hail:'Bufera'}}}:{}),
             ...(master&&fx?.dance&&fx.danceRound===state.round?{dancer:{label:'Sincrodanza · '+fx.dance.name,options:fx.dance.options}}:{}),
-            ...(master&&p.active&&p.hpCurrent&&hasAbility(p,'run-away','fugafacile')?{'run-away':{label:'Fugafacile · dadi bonus alla prossima fuga',options:{},numeric:true}}:{}),
             ...(master&&p.active&&(p.hpCurrent??0)>0?equipmentChoices(p):{}),...(p.abilities?.some(a=>['early-bird','sveglialampo'].includes(a))&&state.conditions[p.key]?.sleep&&
             state.conditions[p.key].sleep.earlyBirdTurns===undefined&&state.conditions[p.key].sleep.origin.toLowerCase()!=='riposo'
             ?{'early-bird':{label:'Sveglialampo · turni di sonno residui prima di dimezzarli',options:[],numeric:true}}:{})},
@@ -4246,7 +4260,7 @@ export async function mutateBattle(
           if(state.combatRules.damageMode==='lucky')lucky={power:0,included:0};
         }
         if((move.closeoutDice||state.closeout?.[p.pokemonId]?.electricCharge)&&damageBase!==undefined){
-          damageBase=Math.min(100,damageBase+closeoutDiceBonus(state,p,
+          damageBase=Math.min(100,damageBase+closeoutDiceBonus({round:state.round,closeout:state.closeout,terrainType:terrainV6(state)},p,
             {mechanicsProfile:{mechanics:[{kind:'closeoutDice',mode:move.closeoutDice}]}},move));
         }
       }
@@ -5132,8 +5146,11 @@ export async function mutateBattle(
     // An area move pays its single sacrifice only after all targets have been resolved.
     if(pending.effectProfile?.closeoutHit==='sacrifice'&&decision!=='cancel'&&pending.targets.length===1&&source?.pokemonId){
       await refreshActionVitals(db,campaign,state,source);
-      const sacrifice=await applyParticipantHpDelta(db,campaign,state,source,-(source.hpCurrent??0));
-      addedEffects.push({group:'sacrifice',recipient:source.key,opportunity:[],effects:[sacrifice]});
+      const plan=planCloseoutSacrifice(source,source.hpCurrent??0);
+      if(plan){
+        const sacrifice=await applyParticipantHpDelta(db,campaign,state,source,plan.delta);
+        addedEffects.push({group:'sacrifice',recipient:source.key,opportunity:[],effects:[sacrifice]});
+      }
     }
     if(pending.kind==='move'&&pending.reactionTo&&decision!=='cancel'&&state.combatRules.autoRoll&&pending.targets.length<=1){
       const parent=state.pending[pending.reactionTo];

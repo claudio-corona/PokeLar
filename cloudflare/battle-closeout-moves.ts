@@ -154,7 +154,10 @@ export function validateCloseoutRule(rule:unknown):CloseoutValidationResult{
 
 /** Pure port of pokelar_battle_closeout_dice. */
 export function closeoutDiceBonus(
-  state:Pick<CloseoutState,'round'|'terrainType'|'closeout'|'closeoutFaints'>,
+  state:Pick<CloseoutState,'round'|'terrainType'|'closeoutFaints'>&{
+    closeout?:Readonly<Record<string,Pick<CloseoutPokemonRecord,
+      'actionRound'|'lastMiss'|'attempted'|'loweredRound'|'retaliated'|'echo'|'electricCharge'>>>;
+  },
   source:Pick<CloseoutMember,'pokemonId'|'team'>,
   rules:ProtectionMoveRules,
   move:CloseoutMoveRef,
@@ -210,7 +213,7 @@ export function closeoutCounterPool(
 
 /** Mirror of pokelar_battle_closeout_pool. */
 export function closeoutPool(
-  state:Pick<CloseoutState,'closeout'>,
+  state:{closeout?:Readonly<Record<string,Pick<CloseoutPokemonRecord,'incoming'>>>},
   rules:ProtectionMoveRules,
   user:CloseoutCard,
   target:CloseoutCard
