@@ -4193,6 +4193,20 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   await post({action:'start'});
   const move={action:'submit',kind:'move',moveId:8002,key,targets:[],roll:{mode:'successes',successes:4}};
   const resolve={action:'resolve',decision:'confirm'};
+  sql.exec('SAVEPOINT random_boost');
+  catalog('randomBoost');
+  const dexBefore=(await self()).pokemon.stats.dex;
+  for(const index of [1,0]){
+    const request={...resolve,pendingId:(await post(move,'2')).pendingId,requestId:'random-boost-'+index};
+    const pick=mock.method(crypto,'getRandomValues',array=>array instanceof Uint32Array&&array.length===1?array.fill(index):sample(array));
+    try{
+      const boost=await post(request);
+      assert.equal(boost.addedEffects[0].effects[0].trait,index?'Destrezza':'Forza');
+      assert.deepEqual((await post(request)).addedEffects,boost.addedEffects);
+      assert.equal((await self()).pokemon.stats.dex,dexBefore+index);
+    }finally{pick.mock.restore();}
+  }
+  sql.exec('ROLLBACK TO random_boost; RELEASE random_boost');
   catalog('bide');
   await post(move,'2',501);
   catalog('lockOn');

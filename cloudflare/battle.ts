@@ -63,7 +63,7 @@ import type {CopyableAbility} from './battle-effects-helpers.ts';
 import type {SceneRule} from './battle-catalogue.ts';
 import {closeoutDiceBonus} from './battle-closeout-moves.ts';
 import {type AddedGroup,addedGroups,applyTrait,liveValue,opportunity,traitDelta,traitLabels,type TraitEffects} from './battle-added-effects.ts';
-import {drawTarget,selectTargets,targetCandidates,targetLimit,targetMode,type TargetMode} from './battle-targets.ts';
+import {drawIndex,drawTarget,selectTargets,targetCandidates,targetLimit,targetMode,type TargetMode} from './battle-targets.ts';
 import {conditionRecord,persistentConditionRecords} from './battle-condition-state.ts';
 import {battleConditionImmune,battleStatusDamageSuppressed,battlePoisonHeal} from './battle-condition-immunity.ts';
 import {battleStatusParts,battleStatusLabel,conditionKeys} from './battle-status.ts';
@@ -2424,7 +2424,9 @@ async function applyCloseoutHit(db:D1Database,campaign:string,state:BattleState,
   }
   const plan=planCloseoutHit({
     liveUser,
-    state:{round:state.round,closeout:state.closeout,participants,pending:state.pending},
+    pick:drawIndex,
+    state:{round:state.round,closeout:state.closeout,participants,pending:state.pending,
+      statEffects:mode==='randomBoost'?{[source.key]:sceneModifiers(state.combatEffects[source.key]?.traits)}:undefined},
     rules:{id:p.effectProfile!.id,name_it:p.label,mechanicsProfile:{mechanics:[{kind:'closeoutHit',mode}]}},
     source:member(source),target:member(target),user:card(source),victim:{...card(target),_battleRaisedAttributes:raised},
     userWeather:conditionWeather(state,source),pendingReactionTo:p.reactionTo
@@ -2466,11 +2468,16 @@ async function applyCloseoutHit(db:D1Database,campaign:string,state:BattleState,
         break;
       }
       case 'statMove': {
+        if(effect.replacePriorSource){
+          const prior=state.combatEffects[source.key]?.traits?.[effect.replacePriorSource];
+          if(prior?.upSource===p.label){delete prior.up;delete prior.upSource;}
+        }
         const reflect=recipient.team!==source.team&&effect.delta<0&&hasAbility(recipient,'mirror-armor','blindospecchio')&&
           !hasAbility(source,'mold-breaker','rompiforma','teravolt','turboblaze','piroturbina');
         const affected=reflect?source:recipient;
         const amount=reflect&&hasAbility(source,'mirror-armor','blindospecchio')?0:
           profileTrait(state,reflect?recipient:source,affected,effect.stat,effect.delta,recipient===source);
+        if(mode==='randomBoost'&&amount>0)state.combatEffects[affected.key].traits![effect.stat].upSource=p.label;
         results.push({trait:effect.label,recipient:affected.publicName,amount});
         break;
       }
@@ -2563,13 +2570,13 @@ function sceneDefense(state:BattleState,p:BattleParticipant,category:string,valu
 
 function sceneModifiers(fx:TraitEffects|undefined){
   return Object.fromEntries(Object.entries(fx??{}).map(([k,v])=>[k,{
-    ...(v.up?{up:{amount:v.up}}:{}),...(v.down?{down:{amount:v.down}}:{})
+    ...(v.up?{up:{amount:v.up,source:v.upSource}}:{}),...(v.down?{down:{amount:v.down}}:{})
   }]));
 }
 
 function readSceneModifiers(fx:Record<string,StatModifierEntry>):TraitEffects{
   return Object.fromEntries(Object.entries(fx).map(([k,v])=>[k,{
-    ...(v.up?{up:v.up.amount}:{}),...(v.down?{down:v.down.amount}:{})
+    ...(v.up?{up:v.up.amount,...(typeof v.up.source==='string'?{upSource:v.up.source}:{})}:{}),...(v.down?{down:v.down.amount}:{})
   }]));
 }
 

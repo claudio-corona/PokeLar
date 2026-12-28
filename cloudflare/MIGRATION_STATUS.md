@@ -33,6 +33,8 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 
 ## Combattimenti · AI Studio A03
 
+- Collegato `randomBoost` al catalogo e al Worker. Il server estrae una delle sette statistiche e conserva la provenienza del bonus per sostituire solo quello della stessa mossa. Lo smoke controlla due estrazioni diverse, la rimozione del bonus precedente e la ripetizione della conferma. Nessuna migrazione SQL.
+
 - Integrati i tre moduli TypeScript e i relativi smoke test per effetti delle mosse, scelte delle abilità, Torre di Comando e scudi. I calcoli dei dadi e del pool riutilizzano le funzioni di `battle-closeout-moves.ts`.
 - Il Worker usa A03 per il controllo dello scudo attivo, il sacrificio finale e le opzioni Master di Maturazione, Ruminante e Fugafacile. Le altre opzioni rimangono filtrate finché il server non sa eseguirle. Il catalogo accetta i bonus `misty` e `psychic` con verifica del terreno attivo. Test Worker per terreno coincidente e diverso e per visibilità Master/giocatore.
 - Restano da collegare l'abbinamento e il rilascio di Torre di Comando con persistenza del profilo e gli effetti A03 privi di gestione nel Worker. Nessuna migrazione SQL.

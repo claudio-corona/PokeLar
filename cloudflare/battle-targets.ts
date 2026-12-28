@@ -72,8 +72,13 @@ export function selectTargets(state:Field,source:Member,mode:TargetMode,candidat
 
 export function drawTarget(keys:string[]){
   if(!keys.length)fail(409,'INVALID_MOVE_TARGET','Nessun bersaglio a portata.');
+  return keys[drawIndex(keys.length)];
+}
+
+export function drawIndex(length:number){
+  if(!Number.isSafeInteger(length)||length<1||length>2**32)throw new RangeError("Invalid sample size");
   const sample=new Uint32Array(1);
-  const range=2**32,cutoff=range-range%keys.length;
+  const range=2**32,cutoff=range-range%length;
   do{crypto.getRandomValues(sample);}while(sample[0]>=cutoff);
-  return keys[sample[0]%keys.length];
+  return sample[0]%length;
 }

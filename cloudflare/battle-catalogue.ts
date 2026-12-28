@@ -24,7 +24,7 @@ const activeHits=new Set<CloseoutHitMode>([
   'willOne','willThree','growth','strengthKo','halfHpPower','halfHpAll','statPenalty','autotomize',
   'grounded','airborne','noDodge','airborneNoDodge','fireWeakness','freezeDry','foresight','miracleEye',
   'chargeElectric','normalElectric','laserFocus','present','sacrifice','lifeDew','perish','upperHand',
-  'jealousy','transferConditions','clearBurn','pollen','venomDrench','lockOn','mindReader','endure','minimumStat','grudge','futureSight'
+  'jealousy','transferConditions','clearBurn','pollen','venomDrench','lockOn','mindReader','endure','randomBoost','minimumStat','grudge','futureSight'
 ]);
 
 const advancedMoves=['pain-split','jungle-healing','lunar-blessing','purify','sparkly-swirl','heal-block',
