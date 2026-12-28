@@ -23,6 +23,12 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Assorbiforza e Parassiseme
+
+- Il Worker riconosce i profili approvati V6 di Assorbiforza e V4 di Parassiseme. Le scelte usano i controlli esistenti della risoluzione. La riduzione di Forza resta nel profilo degli effetti aggiuntivi. La cura facoltativa spende 1 Volontà e Melma può trasformarla in danno.
+- Parassiseme esclude il tipo Erba e non si cumula. A fine round il Worker tira due dadi senza tipo, usa i PS persi per la cura o il contraccolpo di Melma e verifica se la fonte è in campo. Ritiro e KO del bersaglio o chiusura della scena rimuovono l’effetto.
+- Controlli TypeScript e Worker su SQLite superati per rinuncia, spesa, Melma, doppia attivazione, ripetizione del comando di fine round, ritiro e immunità Erba. Nessuna nuova migrazione SQL. La verifica in staging richiede i profili delle mosse nel catalogo D1.
+
 ## Combattimenti · Abilità di round e meteo
 
 - Il Worker applica Rallentatore, Lentoinizio e Colpolesto all’ordine dei turni, Acceleratore e Altalena alle statistiche di fine round. Pigrone verifica la lealtà nei turni previsti. Il ritiro tramite Switcher verifica i vincoli sia alla richiesta sia alla risoluzione.

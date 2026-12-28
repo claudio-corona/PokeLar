@@ -2558,6 +2558,53 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   const lost=15-(await view()).participants.find(p=>p.key===victim).hp.current;
   assert.ok(lost>=2);
   assert.equal(await attacker(),before-Math.floor(lost/2));
+  await post({action:'next'});
+  sql.exec("UPDATE profiles SET profile=json_set(profile,'$.moves[0].category','Supporto') WHERE campaign='master' AND pokemon=80");
+  const caster=async()=>(await view()).participants.find(p=>p.key==='p:80');
+  const use=async()=>post({...shot,targets:[victim],roll:{mode:'successes',successes:3}});
+  const sap={version:1,mechanics:[{kind:'phaseSix',move:'strength-sap'}]};
+  const debuff={version:1,groups:[{id:'g1',recipient:'resolved_target',chanceDice:0,rollScope:'per_recipient',
+    effects:[{kind:'stat',stat:'str',amount:-1}]}]};
+  book.run(JSON.stringify({id:880,name_en:'Strength Sap',slug:'strength-sap',target:'Un bersaglio',
+    mechanics_json:JSON.stringify(sap),effects_json:JSON.stringify(debuff)}));
+  const declined=await use();
+  assert.equal((await view()).pending[0].mechanismV6,'strength-sap');
+  await post({action:'resolve',decision:'confirm',pendingId:declined.pendingId,activateHealing:false});
+  assert.equal((await caster()).will.current,3);
+  const sapHp=await attacker();
+  const accepted=await use();
+  await post({action:'resolve',decision:'confirm',pendingId:accepted.pendingId,activateHealing:true});
+  assert.equal((await caster()).will.current,2);
+  assert.equal(await attacker(),sapHp-1);
+  await post({action:'next'});
+  const seed={kind:'leechSeed',duration:'scene',willCost:1,damageDice:2,damageType:'typeless',ignoreDefense:true,
+    immuneType:'grass',healPerDamage:1,healRequiresActiveSource:true,removeOnTargetWithdraw:true};
+  book.run(JSON.stringify({id:880,name_en:'Leech Seed',slug:'leech-seed',target:'Un bersaglio',
+    mechanics_json:JSON.stringify({version:1,mechanics:[seed]})}));
+  for(let n=0;n<2;n++){
+    const cast=await use();
+    assert.ok((await view()).pending[0].fieldChoices.seed);
+    await post({action:'resolve',decision:'confirm',pendingId:cast.pendingId,fieldChoices:{seed:true}});
+    assert.equal((await caster()).will.current,1);
+  }
+  const seeded=async()=>(await view()).effects.filter(e=>e.name==='Parassiseme');
+  assert.equal((await seeded()).length,1);
+  const victimHp=async()=>(await view()).participants.find(p=>p.key===victim).hp.current;
+  const seedBefore=[await attacker(),await victimHp()];
+  const next={action:'next',requestId:'seed-round-replayed'};
+  await post(next);
+  await post(next);
+  const taken=seedBefore[1]-await victimHp();
+  assert.ok(taken>=0&&taken<=2);
+  assert.equal(await attacker(),seedBefore[0]-taken);
+  await post({action:'participant',key:victim,active:false});
+  assert.equal((await seeded()).length,0);
+  await post({action:'add',kind:'pokemon',custom:true,name:'Erba',types:'Erba',team:'red',hpMax:8});
+  const grass=(await view()).participants.find(p=>p.name==='Erba').key;
+  const immune=await post({...shot,targets:[grass],roll:{mode:'successes',successes:2}});
+  await post({action:'resolve',decision:'confirm',pendingId:immune.pendingId,fieldChoices:{seed:true}});
+  assert.equal((await seeded()).length,0);
+  assert.equal((await caster()).will.current,1);
   sql.exec('ROLLBACK TO battle_followups; RELEASE battle_followups');
 }
 

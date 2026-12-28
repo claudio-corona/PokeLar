@@ -1,7 +1,7 @@
 import {planAbilityWeather,planSetWeather} from './battle-field-events.ts';
 import {planExtremeWeatherDamage,planRoundStatAbilities,planRoundAbilityOrder,planTruantTurn,checkCannotSwitch,
   type MoodyStat,type RoundAbilityCard} from './battle-round-abilities.ts';
-import {planOfferDance,planApplyDance,planLiquidOoze,type DanceOffer} from './battle-followup-abilities.ts';
+import {planOfferDance,planApplyDance,planLiquidOoze,planLiquidOozeStrengthSap,type DanceOffer} from './battle-followup-abilities.ts';
 import {planChooseAbility} from './battle-ability-choices.ts';
 import {isDanceMove} from './battle-dance-and-maneuvers.ts';
 import {wildIds,wildCards,wildGuard,wildVitals,planWildCapture,requireCapturable,type WildCards} from './battle-wild.ts';
@@ -35,7 +35,7 @@ import {applyHeldAddedGroups,hasMoveProperty,heldBlocksAdded,heldBonus} from './
 import {battleIsClosePhysical,bypassesProtection} from './battle-protection.ts';
 import {computeBattleHpRoom} from './battle-wounds.ts';
 import {manualRangeAccess} from './battle-move-timing.ts';
-import {fieldWeatherSlug} from './battle-field-profiles.ts';
+import {fieldChoices,fieldWeatherSlug} from './battle-field-profiles.ts';
 import {battleTypeList,checkExtensionUser} from './battle-move-extensions.ts';
 import {closeoutDiceBonus,type CloseoutPokemonRecord} from './battle-closeout-moves.ts';
 import {addedGroups,applyTrait,liveValue,opportunity,traitDelta,traitLabels,type TraitEffects} from './battle-added-effects.ts';
@@ -90,6 +90,7 @@ import {
 export type BattleStatus='draft'|'active'|'paused'|'ended';
 
 type FieldEffect={
+  seed?:{source:number;target:number|null};
   key:string;presetId?:string;name:string;kind:string;rounds:number|null;team:string;secret:boolean;description?:string;
   protectedKey?:string;linkedTarget?:string;owner?:string;grapple?:boolean;
 };
@@ -120,7 +121,7 @@ type PendingAction={
   originalTargets?:string[];
   targetPenalties?:Record<string,number>;
   mechanic?:MechanicRule;
-  effectProfile?:{id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
+  effectProfile?:{optionalEffect?:'strength-sap'|'leech-seed';id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
   drainTarget?:string;
   autoDefense?:boolean;reactionRule?:ReactionRule;reactionRoot?:string;clashDamageApplied?:number;
   profileResolved?:Record<string,boolean>;
@@ -592,6 +593,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
       }
     }
   }
+  await tickSeeds(db,campaign,state,newEvents);
   await finishCloseoutRound(db,campaign,state,newEvents);
   applyRoundStats(state,newEvents);
   await restoreBalls(db,campaign,state,'roundBalls',newEvents);
@@ -1442,7 +1444,8 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       };
     });
 
-  const effects=Object.values(state.effects).filter(e=>master||!e.secret);
+  const effects=Object.values(state.effects).filter(e=>master||!e.secret&&
+    (!e.seed||participants.some(p=>p.key===e.protectedKey))).map(({seed,...view})=>view);
   const reactable=[];
   if(!master&&myTrainer!==null&&row.status==='active'){
     for(const attack of Object.values(state.pending)){
@@ -1481,7 +1484,10 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
     })):undefined;
     const plan=damageActions.includes(p)?damagePlan(state,p,reads):null;
     return {
-      ...view,...(master?{damageLadder,originalTargets,targetPenalties,availableDefenses}:{}),
+      ...view,
+      ...(effectProfile?.optionalEffect==='leech-seed'?{fieldChoices:fieldChoices({mechanicsProfile:{mechanics:[{kind:'leechSeed'}]}})}:{}),
+      ...(effectProfile?.optionalEffect==='strength-sap'?{mechanismV6:'strength-sap'}:{}),
+      ...(master?{damageLadder,originalTargets,targetPenalties,availableDefenses}:{}),
       ...(plan?{damageBonuses:plan.damageBonuses,fieldByTarget:plan.fieldByTarget,
         highestDefense:plan.highestDefense,
         conditionalDamageDice:{...plan.abilityModifiers,...(plan.itemDice?{strumento:plan.itemDice}:{})}}:{}),
@@ -2226,6 +2232,52 @@ async function checkedEffectRecord(db:D1Database,{id,version}:NonNullable<Pendin
   if(!raw||await hash(raw)!==version)fail(409,'BATTLE_MOVE_CHANGED','La mossa è cambiata. Annulla la richiesta e ripresentala.');
   reads.set(id,raw);
   return raw;
+}
+
+async function tickSeeds(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
+  for(const effect of Object.values(state.effects)){
+    const seed=effect.seed;
+    if(!seed)continue;
+    const target=state.participants[effect.protectedKey!];
+    if(!target?.active||target.pokemonId!==seed.target||!target.hpCurrent||hasAbility(target,'magic-guard','magicscudo'))continue;
+    const roll=rollBattlePool({mode:'digital',pool:2,formula:'Parassiseme'});
+    const applied=await applyParticipantHpDelta(db,campaign,state,target,-roll.successes);
+    events.push({kind:'field',key:target.key,label:'Parassiseme · '+applied.delta+' PS',roll,applied,public:false});
+    const source=Object.values(state.participants).find(p=>p.active&&p.pokemonId===seed.source);
+    const lost=-applied.delta;
+    if(!source?.hpCurrent||lost<=0)continue;
+    const ooze=planLiquidOoze({source,target,attacker:{abilities:source.abilities,hpCurrent:source.hpCurrent},
+      lost,rules:{mechanicsProfile:{mechanics:[{kind:'leechSeed'}]}}});
+    const delta=ooze?(await applyParticipantHpDelta(db,campaign,state,source,ooze.delta)).delta:
+      await closeoutHeal(db,campaign,state,source,lost);
+    events.push({kind:'field',key:source.key,label:(ooze?'Melma':'Parassiseme')+' · '+delta+' PS',delta,public:false});
+  }
+}
+
+async function applyOptionalEffect(db:D1Database,campaign:string,state:BattleState,source:BattleParticipant,
+  target:BattleParticipant,mode:'leech-seed'|'strength-sap',journal:AddedJournal){
+  if(!source.pokemonId||!target.isPokemon||!target.hpCurrent)return;
+  const key='leech-seed:'+target.key;
+  if(mode==='leech-seed'&&(state.effects[key]||(target.types??'').split(/[\s/,;|]+/).map(typeKey).includes('grass')))return;
+  const before=source.willCurrent??0;
+  if(!source.hpCurrent||before<1)fail(409,'WILL_UNAVAILABLE','Serve un Pokémon cosciente con 1 punto Volontà.');
+  await applyParticipantHpDelta(db,campaign,state,source,0,-1);
+  const will=state.will[source.key]??={painIgnored:0,round:state.round,roundMode:null,spentLast:false};
+  will.spentLast=before===1;
+  const result:Record<string,unknown>={willBefore:before,willAfter:source.willCurrent};
+  if(mode==='leech-seed'){
+    state.effects[key]={key,kind:'Altro',name:'Parassiseme',rounds:null,team:target.team,secret:false,
+      protectedKey:target.key,seed:{source:source.pokemonId,target:target.pokemonId}};
+  }else{
+    const plan=planLiquidOozeStrengthSap({source,sourceWillCurrent:before,attacker:source,
+      target:{abilities:target.abilities,hpCurrent:target.hpCurrent}});
+    if(plan.status==='error')fail(409,'WILL_UNAVAILABLE',plan.reason);
+    if(plan.status==='applied'){
+      result.ability='Melma';
+      result.delta=plan.hpChange?(await applyParticipantHpDelta(db,campaign,state,source,plan.hpChange.delta)).delta:0;
+    }else result.delta=await closeoutHeal(db,campaign,state,source,1);
+  }
+  journal.push({group:mode,recipient:mode==='leech-seed'?target.key:source.key,opportunity:[],effects:[result]});
 }
 
 async function resolveAddedEffects(db:D1Database,campaign:string,state:BattleState,p:PendingAction,source:BattleParticipant,target:BattleParticipant){
@@ -3489,7 +3541,7 @@ export async function mutateBattle(
           const record=JSON.parse(book);
           ruleTarget=cleanText(record.target,100);
           mode=targetMode(record.target,record.slug);
-          const {groups,mechanic:serverRule,closeoutHit,drain,...metadata}=battleCatalogueMetadata(record);
+          const {groups,mechanic:serverRule,closeoutHit,drain,optionalEffect,...metadata}=battleCatalogueMetadata(record);
           mechanic=serverRule;
           if(isDanceMove(record.name_en))danceCopy={id:catalogueId,version:await hash(book),
             move:{...move,...metadata,targetMode:mode,moveGroup:cleanText(record.move_group,100)}};
@@ -3498,12 +3550,13 @@ export async function mutateBattle(
             const access=checkExtensionUser({},p,p,{mechanicsProfile:{mechanics:[{kind:'forbidUserType',type:move.forbidUserType}]}});
             if(access.status==='blocked')fail(409,'MOVE_USER_TYPE',access.reason);
           }
-          if(move.effects&&!groups&&!closeoutHit&&!drain)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
+          if(move.effects&&!groups&&!closeoutHit&&!drain&&!optionalEffect)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
           if(state.closeout?.[p.pokemonId]?.normalElectric&&damageCategory(move.category)!=='support'&&typeKey(move.type??'')==='normal')
             move.type='electric';
-          if(closeoutHit||groups||drain||applyHeldAddedGroups([],heldCarrier(p),move).length){
+          if(closeoutHit||groups||drain||optionalEffect||applyHeldAddedGroups([],heldCarrier(p),move).length){
             if(hooks.length||body.condition)fail(400,'MOVE_EFFECTS_FROM_CATALOGUE');
-            effectProfile={id:catalogueId,version:await hash(book),closeoutHit,drain};
+            if(optionalEffect&&damageCategory(move.category)!=='support')fail(409,'MOVE_PROFILE_MISMATCH');
+            effectProfile={id:catalogueId,version:await hash(book),closeoutHit,drain,optionalEffect};
           }
           move.contact=battleIsClosePhysical(move,{properties_text:move.properties},p)&&
             !heldBonus(heldCarrier(p),'suppressContactTriggers',move);
@@ -4404,6 +4457,10 @@ export async function mutateBattle(
         if(pending.effectProfile&&!hadDecoy&&!infatuated&&body.skipAdditionalEffects!==true){
           if(!source)fail(409,'BATTLE_PARTICIPANT_STALE');
           addedEffects.push(...await resolveAddedEffects(db,campaign,state,pending,source,target));
+          const mode=pending.effectProfile.optionalEffect;
+          if(mode&&(mode==='leech-seed'?(body.fieldChoices as {seed?:boolean}|undefined)?.seed===true:body.activateHealing===true)){
+            await applyOptionalEffect(db,campaign,state,source,target,mode,addedEffects);
+          }
         }
       }
       const applyCond=body.applyCondition===true?(cleanText(body.condition,40)||pending.condition||''):'';
@@ -4579,6 +4636,12 @@ export async function mutateBattle(
       state.turnSequence++;
       newEvents.push({kind:'auto_pass',label:'Pigrone · turno saltato',key:next,public:false});
     }
+  }
+  for(const [key,effect] of Object.entries(state.effects)){
+    if(!effect.seed)continue;
+    const target=state.participants[effect.protectedKey!];
+    if(action==='close_scene'||action==='end'||!target?.active||!target.hpCurrent||target.pokemonId!==effect.seed.target)
+      delete state.effects[key];
   }
   if(action==='close_scene'||action==='end'){
     await restoreBalls(db,campaign,state,'roundBalls',newEvents);

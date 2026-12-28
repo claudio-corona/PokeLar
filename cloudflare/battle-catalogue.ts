@@ -35,10 +35,14 @@ function isDrain(rule:Record<string,unknown>|undefined){
     Object.keys(rule).every(k=>['kind','recipient','numerator','denominator','rounding','source','willCost','targetSelection'].includes(k));
 }
 
+const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCost:1,damageDice:2,
+  damageType:'typeless',ignoreDefense:true,immuneType:'grass',healPerDamage:1,
+  healRequiresActiveSource:true,removeOnTargetWithdraw:true};
+
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{optionalEffect?:'strength-sap'|'leech-seed';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -62,6 +66,12 @@ export function cataloguePreview(record:Record<string,unknown>){
           flags.mechanic=second;
         else return null;
       }
+    }else if(p.mechanics.length===1&&record.slug==='leech-seed'&&first?.kind==='leechSeed'&&
+      Object.keys(first).length===Object.keys(seedRule).length&&Object.entries(seedRule).every(([k,v])=>first[k]===v)){
+      flags.optionalEffect='leech-seed';
+    }else if(p.mechanics.length===1&&record.slug==='strength-sap'&&first?.kind==='phaseSix'&&
+      first.move==='strength-sap'&&Object.keys(first).length===2){
+      flags.optionalEffect='strength-sap';
     }else if(p.mechanics.length===1&&isDrain(first)){
       flags.drain=first.targetSelection?'one':'each';
     }else if(p.mechanics.length===1&&first&&damageRule(first)){
