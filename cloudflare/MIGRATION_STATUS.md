@@ -23,6 +23,15 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Effetti avanzati V6
+
+- Integrati i cinque moduli e i cinque smoke test di `battle_v6_advanced_effects.patch`. Il Worker riconosce 16 profili con una singola meccanica `phaseSix` coerente con lo slug del catalogo. Il Master conserva le scelte facoltative e il server applica costi, condizioni, PS e durata degli effetti.
+- Cure e stati coprono `pain-split`, `jungle-healing`, `lunar-blessing`, `purify`, `sparkly-swirl`, `heal-block` e `psychic-noise`. Giunglacura tiene traccia della spesa sull’azione anche quando si risolve un bersaglio alla volta.
+- Acquanello e Radicamento rigenerano separatamente. `magma-storm` e `sappy-seed` usano tiri del Worker a fine round e scadono dopo quattro e un round rispettivamente. Il recupero da assorbimento dipende dai PS effettivamente sottratti.
+- Per i profili V6 Accumulo è singolo, obbligatorio per `spit-up` e `swallow`. Forzasegreta e Naturforza utilizzano l’ambiente verificato dal server. I comandi manuali preesistenti restano separati dai profili di catalogo.
+- Verificati TypeScript e Worker/SQLite con i profili di `packages/mosse-v2-v3/v6/04_profili_runtime.json`, inclusi il costo unico su più bersagli, il rifiuto di scelte non valide, la ripetizione del fine round e la pulizia a fine scena. Nessuna nuova migrazione SQL. Serve il catalogo aggiornato in D1 per il collaudo nello staging.
+- Per `sappy-seed` e `sparkly-swirl` serve la conferma dello stadio da parte del Master. Il dato numerico in D1 non indica se la specie può ancora evolversi. Restano da collegare Scippo, i sacrifici e le sequenze di carica di Cadutalibera e Oscurotuffo. I controlli di preparazione da soli non abilitano queste ultime due mosse.
+
 ## Combattimenti · Restrizioni, scambi ed effetti differiti
 
 - Integrati gli otto moduli e i controlli di `battle_closeout_restrictions.patch`. Il Worker verifica Provocazione, Attaccalite, Esclusiva e Ultimascelta sulle mosse e sulle reazioni del catalogo. Registra tentativi e successi separatamente. Attaccalite al primo round non scambia una mossa mai usata per un tentativo nel round precedente.

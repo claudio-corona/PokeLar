@@ -14,6 +14,11 @@ const activeHits=new Set<CloseoutHitMode>([
   'jealousy','transferConditions','clearBurn','pollen','venomDrench','lockOn','mindReader','endure','minimumStat','grudge','futureSight'
 ]);
 
+const advancedMoves=['pain-split','jungle-healing','lunar-blessing','purify','sparkly-swirl','heal-block',
+  'psychic-noise','aqua-ring','ingrain','magma-storm','sappy-seed','secret-power','nature-s-power','stockpile','spit-up','swallow'] as const;
+export type AdvancedMove=typeof advancedMoves[number];
+const advanced=(slug:unknown):slug is AdvancedMove=>advancedMoves.some(id=>id===slug);
+
 export type SceneRule={kind:'moveRestriction'|'sceneStatExchange'|'sceneAbility'|'sceneTypeExchange';mode:string};
 
 function supportedSceneRule(rule:Record<string,unknown>|undefined):rule is SceneRule{
@@ -55,7 +60,7 @@ const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCos
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -88,6 +93,9 @@ export function cataloguePreview(record:Record<string,unknown>){
     }else if(p.mechanics.length===1&&(record.slug==='strength-sap'||record.slug==='wish')&&first?.kind==='phaseSix'&&
       first.move===record.slug&&Object.keys(first).length===2){
       flags.optionalEffect=record.slug;
+    }else if(p.mechanics.length===1&&advanced(record.slug)&&first?.kind==='phaseSix'&&
+      first.move===record.slug&&Object.keys(first).length===2){
+      flags.advancedMove=record.slug;
     }else if(p.mechanics.length===1&&isDrain(first)){
       flags.drain=first.targetSelection?'one':'each';
     }else if(p.mechanics.length===1&&first&&damageRule(first)){

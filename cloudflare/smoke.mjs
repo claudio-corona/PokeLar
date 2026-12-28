@@ -1,3 +1,8 @@
+import './battle-v6-healing.smoke.mjs';
+import './battle-v6-periodic.smoke.mjs';
+import './battle-v6-preparation.smoke.mjs';
+import './battle-v6-secret-power.smoke.mjs';
+import './battle-v6-stockpile.smoke.mjs';
 import './battle-closeout-delayed.smoke.mjs';
 import './battle-closeout-fury.smoke.mjs';
 import './battle-closeout-restrictions.smoke.mjs';
@@ -2629,6 +2634,120 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   assert.equal(raw().participants['p:'+c].types,'Normal');
   assert.ok(raw().participants['p:'+a].abilities.includes('torrent'));
   sql.exec('ROLLBACK TO scene_moves; RELEASE scene_moves');
+}
+
+// Canonical V6 profiles must go through the Worker, including the split multi-target resolution.
+{
+  sql.exec('SAVEPOINT advanced_moves');
+  const catalogue=(await import('../packages/mosse-v2-v3/v6/04_profili_runtime.json',{with:{type:'json'}})).default;
+  const moves=new Map();
+  for(const [slug,target] of Object.entries({
+    stockpile:'Chi la usa',swallow:'Chi la usa','aqua-ring':'Chi la usa',ingrain:'Chi la usa',
+    'purify':'Un nemico o un alleato','lunar-blessing':'Un nemico',
+    'pain-split':'Un nemico','jungle-healing':'Chi la usa e gli alleati','heal-block':'Un nemico',
+    'secret-power':'Un nemico','magma-storm':'Un nemico','sappy-seed':'Un nemico','nature-s-power':'Un nemico'
+  })){
+    const profile=catalogue.find(r=>r.slug===slug),moveId=110000+profile.id;
+    sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(moveId,JSON.stringify({id:moveId,slug,target,
+      name_it:slug,mechanics_json:JSON.stringify(profile.mechanics)}));
+    const hit=['secret-power','magma-storm','sappy-seed','nature-s-power'].includes(slug);
+    moves.set(slug,{moveId,id:moveId,name:slug,category:hit?'Speciale':'Supporto',accuracyFormula:'Volontà + Canalizzazione',
+      ...(hit?{type:'Normale',damageFormula:'Speciale + 2',power:2}:{}),isPrepared:true,isLearned:true});
+  }
+  const id=(await (await call('1','battle','POST',{name:'V6'})).json()).id;
+  const post=async(body,status=200)=>{
+    const res=await call('1','battle/'+id,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,175));
+    return data;
+  };
+  const raw=()=>JSON.parse(sql.prepare('SELECT state_json FROM battle_encounters WHERE id=?').get(id).state_json);
+  const a='p:72101',b='p:72102',c='p:72103';
+  for(const pid of [72101,72102,72103]){
+    const profile={dbId:pid,name:'v6'+pid,rank:'Rookie',types:'Normal',stats:{str:3,spe:3,dex:3,ins:5},
+      socialStats:{clever:5,tough:5,cute:5},skills:{channel:2,brawl:3},loyalty:0,hpMax:20,hpCurrent:20,
+      willMax:8,willCurrent:8,hpPercent:100,statusCondition:'',abilities:[{id:pid,name:'Torrent',slug:'torrent'}],
+      moves:[...moves.values()].map(m=>({...m,id:m.id+pid*1000}))};
+    sql.prepare("INSERT INTO admin_pokemon VALUES ('master',?,?)").run(pid,JSON.stringify(profile));
+    sql.prepare("INSERT INTO wild_profiles VALUES ('master',?,1,0,?,NULL)").run(pid,JSON.stringify(profile));
+    await post({action:'add',kind:'pokemon',pokemonId:pid,team:pid===72102?'red':'blue'});
+    await post({action:'select_ability',pokemonId:pid,abilityId:pid});
+  }
+  await post({action:'settings',combatRules:{autoPass:false,autoRoll:false}});
+  await post({action:'start'});
+  const submit=async(key,slug,targets=[key],opts={},expected=200)=>{
+    const moveId=moves.get(slug).id+Number(key.slice(2))*1000;
+    return post({action:'submit',kind:'move',moveId,key,targets,roll:{mode:'successes',successes:4},...opts},expected);
+  };
+  const resolve=(pendingId,opts={},status=200)=>post({action:'resolve',decision:'confirm',pendingId,...opts},status);
+  const mon=key=>raw().participants[key];
+  await submit(a,'swallow',[a],{},409);
+  await post({action:'participant',key:a,hpDelta:-11});
+  await resolve((await submit(a,'stockpile')).pendingId);
+  await resolve((await submit(a,'stockpile')).pendingId);
+  assert.equal(raw().combatEffects[a].stockpile,1);
+  assert.equal(raw().combatEffects[a].traits.defense.up,1);
+  await resolve((await submit(a,'swallow')).pendingId,{activateHealing:true});
+  assert.equal(mon(a).hpCurrent,14);
+  assert.equal(mon(a).willCurrent,7);
+  assert.equal(raw().combatEffects[a].stockpile,undefined);
+  await post({action:'next'});
+  for(const name of ['ingrain','aqua-ring','aqua-ring'])await resolve((await submit(a,name)).pendingId,{activateHealing:true});
+  assert.equal(mon(a).willCurrent,5);
+  for(let n=0;n<2;n++)await post({action:'next',requestId:'v6-regeneration-next'});
+  assert.equal(mon(a).hpCurrent,16);
+  await post({action:'participant',key:c,hpDelta:-2});
+  const group=(await submit(c,'jungle-healing',[c,a])).pendingId;
+  await resolve(group,{targetKey:c,activateHealing:true});
+  await resolve(group,{targetKey:a,activateHealing:true});
+  assert.equal(mon(c).willCurrent,7);
+  assert.equal(mon(c).hpCurrent,19);
+  assert.equal(mon(a).hpCurrent,17);
+  await resolve((await submit(b,'heal-block',[a])).pendingId);
+  await post({action:'next'});
+  assert.equal(mon(a).hpCurrent,17);
+  await post({action:'participant',key:c,hpDelta:-10});
+  const split=(await submit(c,'pain-split',[b])).pendingId;
+  await resolve(split,{activateHealing:true,v6Amount:4},409);
+  assert.equal(mon(c).willCurrent,7);
+  await resolve(split,{activateHealing:true,v6Amount:3});
+  assert.equal(mon(c).hpCurrent,12);
+  assert.equal(mon(b).hpCurrent,17);
+  await post({action:'condition_edit',key:b,condition:'paralysis'});
+  await resolve((await submit(a,'purify',[b])).pendingId,{activateHealing:false});
+  assert.equal(raw().conditions[b]?.paralysis,undefined);
+  assert.equal(mon(a).willCurrent,5);
+  const lunar=(await submit(c,'lunar-blessing',[b])).pendingId;
+  await resolve(lunar,{activateHealing:true,v6Target:b},409);
+  await resolve(lunar,{activateHealing:true,v6Target:c});
+  assert.equal(mon(c).hpCurrent,17);
+  assert.equal(raw().combatEffects[b].v6LunarPenalty,true);
+  const nature=await submit(a,'nature-s-power',[b],{environment:'water'});
+  assert.equal(raw().pending[nature.pendingId].move.type,'water');
+  await post({action:'resolve',decision:'cancel',pendingId:nature.pendingId});
+  await submit(a,'secret-power',[b],{},409);
+  await submit(a,'sappy-seed',[b],{evolutionStage:'final'},409);
+  const attack=async(slug,extra={})=>{
+    const {pendingId}=await submit(a,slug,[b],extra);
+    await post({action:'roll_damage',pendingId,targetKey:b,roll:{mode:'successes',successes:1}});
+    return pendingId;
+  };
+  const secret=await attack('secret-power',{environment:'desert'});
+  await resolve(secret,{},409);
+  assert.equal(mon(b).hpCurrent,17);
+  await resolve(secret,{v6Condition:'burn'});
+  await resolve(await attack('magma-storm'));
+  assert.equal(raw().effects['magma-storm:'+b].rounds,4);
+  await resolve(await attack('sappy-seed',{evolutionStage:'not-final'}),{activateHealing:true});
+  assert.equal(mon(a).willCurrent,4);
+  assert.equal(raw().effects['sappy-seed:'+b].rounds,1);
+  await post({action:'next'});
+  assert.equal(raw().effects['sappy-seed:'+b],undefined);
+  assert.equal(raw().effects['magma-storm:'+b].rounds,3);
+  assert.equal(raw().effects['magma-storm:'+b].lastTickRound,raw().round-1);
+  await post({action:'end'});
+  assert.equal(raw().effects['magma-storm:'+b],undefined);
+  assert.equal(raw().combatEffects[a]?.v6Regeneration,undefined);
+  sql.exec('ROLLBACK TO advanced_moves; RELEASE advanced_moves');
 }
 
 // Canonical dances copy the accuracy result once and use the dancer's own stats.
