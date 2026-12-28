@@ -6,6 +6,18 @@ import {validateMoveExtension} from './battle-move-extensions.ts';
 import {addedGroups} from './battle-added-effects.ts';
 import {fail} from './auth.ts';
 
+// Exact contracts from battle-field-contracts.json. Contact profiles need their own lifecycle.
+const shields=[
+  {kind:'shieldProfile',scope:'resolvedRecipients',reduction:3,negateAdded:true},
+  {kind:'shieldProfile',scope:'resolvedRecipients',reduction:3,negateAdded:true,damageRequiresPriority:true,addedRequiresReaction:true},
+  {kind:'shieldProfile',scope:'resolvedRecipients',reduction:0,negateAdded:true},
+  {kind:'shieldProfile',scope:'resolvedRecipients',reduction:3,negateAdded:false}
+] as const;
+function shieldRule(rule:Record<string,unknown>|undefined){
+  return rule&&shields.find(template=>Object.keys(template).length===Object.keys(rule).length&&
+    Object.entries(template).every(([key,value])=>rule[key]===value));
+}
+
 // The planner knows additional modes whose decisions or lifecycle are not wired yet.
 const activeHits=new Set<CloseoutHitMode>([
   'willOne','willThree','growth','strengthKo','halfHpPower','halfHpAll','statPenalty','autotomize',
@@ -60,7 +72,7 @@ const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCos
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -74,7 +86,8 @@ export function cataloguePreview(record:Record<string,unknown>){
       if(!validateCatalogMoveRule(first).ok)return null;
       catalog=first;
       if(p.mechanics.length===2){
-        if(supportedSceneRule(second))flags.sceneRule=second;
+        if(shieldRule(second))flags.shieldRule=shieldRule(second);
+        else if(supportedSceneRule(second))flags.sceneRule=second;
         else if(second?.kind==='furiousChain'&&validateCloseoutRule(second).status==='ok'&&
           ['thrash','outrage','raging-fury','petal-dance'].includes(String(record.slug)))flags.furiousChain=true;
         else if(isDrain(second))flags.drain=second.targetSelection?'one':'each';
@@ -87,6 +100,8 @@ export function cataloguePreview(record:Record<string,unknown>){
           flags.mechanic=second;
         else return null;
       }
+    }else if(p.mechanics.length===1&&shieldRule(first)){
+      flags.shieldRule=shieldRule(first);
     }else if(p.mechanics.length===1&&record.slug==='leech-seed'&&first?.kind==='leechSeed'&&
       Object.keys(first).length===Object.keys(seedRule).length&&Object.entries(seedRule).every(([k,v])=>first[k]===v)){
       flags.optionalEffect='leech-seed';

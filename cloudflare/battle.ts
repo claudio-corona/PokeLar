@@ -1,12 +1,13 @@
+import {evaluateProfileShield,type ProfileShieldRecord,type ProfileShieldRule} from './battle-field-profiles.ts';
 import {buildAbilityChoices} from './battle-ability-choices-planner.ts';
 import {planCloseoutSacrifice} from './battle-closeout-apply.ts';
-import {getActiveShield} from './battle-commander-and-shields.ts';
+import {getActiveShield,planShieldAttempt,type ShieldAttemptRecord} from './battle-commander-and-shields.ts';
 import {planItemLeftovers,isManualDamageAllowed} from './battle-item-held-round.ts';
 import {planAutoBerry} from './battle-held-events-planner.ts';
 import {planEatBerry,planApplyBerry,type BerryCombatEffects} from './battle-held-berries-planner.ts';
 import {areBattleAbilitiesReady as abilitiesReady,planSelectAbility,buildAbilitySelectionView,type AbilitySelectionPokemonRow} from './battle-ability-selection-planner.ts';
 import {planCloseoutLifeDewRound} from './battle-closeout-runtime.ts';
-import {planAbilityWeather,planSetWeather} from './battle-field-events.ts';
+import {planApplyMoveEffect,planAbilityWeather,planSetWeather} from './battle-field-events.ts';
 import {planExtremeWeatherDamage,planRoundStatAbilities,planRoundAbilityOrder,planTruantTurn,checkCannotSwitch,
   type MoodyStat,type RoundAbilityCard} from './battle-round-abilities.ts';
 import {planOfferDance,planApplyDance,planLiquidOoze,planLiquidOozeStrengthSap,type DanceOffer} from './battle-followup-abilities.ts';
@@ -145,7 +146,8 @@ type PendingAction={
   originalTargets?:string[];
   targetPenalties?:Record<string,number>;
   mechanic?:MechanicRule;
-  effectProfile?:{advancedMove?:AdvancedMove;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
+  shields?:Record<string,string>;
+  effectProfile?:{shieldRule?:ProfileShieldRule;shieldMove?:'protect'|'detect'|'feint';advancedMove?:AdvancedMove;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
   drainTarget?:string;
   autoDefense?:boolean;reactionRule?:ReactionRule;reactionRoot?:string;clashDamageApplied?:number;
   profileResolved?:Record<string,boolean>;
@@ -190,6 +192,8 @@ type CombatEffectsEntry={
   abilityStats?:Record<string,Record<string,number>>;
   healBlockedUntil?:number;v6LunarPenalty?:boolean;v6Regeneration?:Record<string,boolean>;v6RegenerationTick?:number;
   protectedRound?:number;
+  profileShield?:ProfileShieldRecord;
+  shieldAttempt?:ShieldAttemptRecord;
   decoyHp?:number;
   aquaRing?:boolean;
   ingrain?:boolean;
@@ -810,7 +814,7 @@ function simpleCriticalFateOutcome(state:BattleState,pending:PendingAction,boost
   if(pending.kind!=='move'||!pending.roll?.passed||!move?.id||pending.damageBase===undefined||pending.hooks?.length||
     pending.targets.length!==1||move.properties||damageCategory(move.category)==='support')return null;
   const target=state.participants[pending.targets[0]];
-  if(!target?.active||(target.hpCurrent??0)<1||source?.heldItem||target.heldItem||!typeKey(move.type??'')||!target.types)return null;
+  if(!target?.active||shieldAgainst(state,pending,target.key).reduction||(target.hpCurrent??0)<1||source?.heldItem||target.heldItem||!typeKey(move.type??'')||!target.types)return null;
   const supported=new Set(['torrent','acquaiuto','blaze','aiutofuoco','overgrow','erbaiuto','swarm','aiutinsetto',
     'super-luck','supersorte','sniper','cecchino','battle-armor','lottascudo','shell-armor','guscioscudo']);
   if([...source?.abilities??[],...target.abilities??[]].some(ability=>!supported.has(ability)))return null;
@@ -986,16 +990,18 @@ function piercesLayer(p:PendingAction,layer:string){
   if(p.effectProfile?.closeoutHit==='futureSight')return true;
   return !!p.mechanic&&piercesBattleProtection({mechanicsProfile:{mechanics:[p.mechanic]}},layer);
 }
+function shieldAgainst(state:BattleState,p:PendingAction,key:string){
+  const fx=state.combatEffects[key];
+  const rules={slug:p.move?.id?p.move.slug:undefined,properties_text:p.move?.properties,reaction:p.move?.reaction};
+  const source=state.participants[p.key];
+  if(key===p.key||piercesLayer(p,'shield')||p.move?.id&&bypassesProtection(source,p.move,rules,
+      source?.team!==state.participants[key]?.team))return {reduction:0,negate:false,active:false};
+  const active=!!getActiveShield({state:{round:state.round,combatEffects:{[key]:{
+    shield:{round:fx?.protectedRound,name:'Protezione'}}}},pending:p,targetKey:key,rules});
+  const profile=evaluateProfileShield(state,key,rules);
+  return {active,reduction:Math.max(active?3:0,profile.reduction),negate:active||profile.negate};
+}
 function moveBlocked(state:BattleState,p:PendingAction,key:string){
-  const shieldRound=state.combatEffects[key]?.protectedRound;
-  if(shieldRound!==undefined&&!piercesLayer(p,'shield')&&getActiveShield({
-    state:{round:state.round,combatEffects:{[key]:{shield:{round:shieldRound,name:'Protezione'}}}},
-    targetKey:key,rules:{slug:p.move?.id?p.move.slug:undefined}
-  })){
-    const source=state.participants[p.key];
-    if(!p.move?.id||!bypassesProtection(source,p.move,{slug:p.move.slug,properties_text:p.move.properties},
-      source?.team!==state.participants[key]?.team))return 'protect';
-  }
   if(!piercesLayer(p,'cover')&&coverForParticipant(state,key).fullBlock)return 'cover-full';
   const reply=p.responsesByTarget?.[key];
   if(reply?.passed&&reply.successes>=targetAccuracy(p,key)){
@@ -1365,6 +1371,19 @@ async function refreshTargetHp(db:D1Database,campaign:string,state:BattleState,v
   if(tx&&results.length!==targets.length)fail(409,'BATTLE_PARTICIPANT_STALE');
 }
 
+// Record the attempt only when accuracy is rolled, including misses and deferred rolls.
+function shieldPenalty(state:BattleState,p:BattleParticipant,profile:PendingAction['effectProfile'],base:number){
+  const slug=profile?.shieldMove;
+  if(!profile?.shieldRule&&slug!=='protect'&&slug!=='detect')return base;
+  const fx=ensureCombatEffect(state,p.key);
+  const plan=planShieldAttempt({state:{round:state.round,combatEffects:{[p.key]:{shieldAttempt:fx.shieldAttempt}}},
+    key:p.key,rules:{slug,mechanicsProfile:{mechanics:profile?.shieldRule?[{kind:'shieldProfile'}]:[]}}});
+  if(!plan.ok)fail(409,'SHIELD_ALREADY_ATTEMPTED',plan.message);
+  fx.shieldAttempt=plan.nextCombatEffects[p.key].shieldAttempt??undefined;
+  if(hasAbility(p,'keen-eye','sguardofermo')||p.pokemonId&&state.closeout?.[p.pokemonId]?.miracleEye)return 0;
+  return Math.min(100,base+plan.penaltyDice);
+}
+
 function moveAccuracy(state:BattleState,p:BattleParticipant,move:BattleMove,values:Record<string,unknown>){
   let accuracyBase=battleFormulaPool(move.accuracyFormula,values,move.power)??undefined;
   const traits=state.combatEffects[p.key]?.traits;
@@ -1538,7 +1557,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
         publicName:p.publicName,owner:p.owner,photo:p.photo,appearance:p.appearance,visible:p.visible,own,
         ...(mega?.active?{mega:true,megaName:mega.name}:{}),
         ...(fx?.decoyHp?{decoyHp:fx.decoyHp}:{}),
-        ...(fx?.protectedRound===state.round?{protected:true}:{}),
+        ...(fx?.protectedRound===state.round||fx?.profileShield?.round===state.round?{protected:true}:{}),
         ...(fx?.statStages?{statStages:fx.statStages}:{}),
         ...(master||own?{
           ...(p.pokemonId&&p.trainerId?{
@@ -1595,7 +1614,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   const damageActions=master?visiblePending.filter(p=>p.kind==='move'&&p.roll?.passed&&damageCategory(p.move?.category)!=='support'):[];
   const reads=await damageDefenses(db,row.campaign,state,damageActions);
   const pending=visiblePending.map(p=>{
-    const {requestedBody,berryInventory,danceCopy,captureItemId,captureSection,captureProfile,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
+    const {requestedBody,shields,berryInventory,danceCopy,captureItemId,captureSection,captureProfile,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
     if(master&&p.kind==='capture'){
       const target=state.participants[p.targets[0]];
       if(target)Object.assign(view,{capture:{...capturePreview({rank:target.rank,hpCurrent:target.hpCurrent??0,
@@ -2836,6 +2855,21 @@ async function resolveAddedEffects(db:D1Database,campaign:string,state:BattleSta
   const gear=heldCarrier(source);
   const groups=addedGroups(record.effects_json,record.slug,gear,p.move);
   await refreshActionVitals(db,campaign,state,source);
+  if(p.effectProfile.shieldRule){
+    ensureCombatEffect(state,target.key).profileShield={round:state.round,rule:p.effectProfile.shieldRule};
+    journal.push({group:'shield',recipient:target.key,opportunity:[],effects:['Scudo attivo per il round']});
+  }else if(p.effectProfile.shieldMove){
+    const plan=planApplyMoveEffect({state:{round:state.round,participants:state.participants,pending:state.pending},
+      source,target,pending:p,rules:{slug:p.effectProfile.shieldMove,name_it:p.move?.name??p.label}});
+    if(!plan.applied)fail(409,'INVALID_SHIELD_TARGET');
+    if(plan.pendingShieldPatch){
+      const {pendingId,targetKey,name}=plan.pendingShieldPatch;
+      (state.pending[pendingId].shields??={})[targetKey]=name;
+    }
+    if(plan.combatEffectPatch?.field==='shield')ensureCombatEffect(state,source.key).protectedRound=state.round;
+    if(plan.clearShieldKey)delete state.combatEffects[plan.clearShieldKey]?.protectedRound;
+    journal.push({group:'shield',recipient:target.key,opportunity:[],effects:[plan.message]});
+  }
   if(p.effectProfile.sceneRule)await applySceneRule(db,campaign,state,source,target,p.effectProfile.sceneRule,journal);
   if(p.effectProfile.closeoutHit)await applyCloseoutHit(db,campaign,state,p,source,target,p.effectProfile.closeoutHit,journal);
   p.profileResolved??={};
@@ -4158,7 +4192,7 @@ export async function mutateBattle(
           const record=JSON.parse(book);
           ruleTarget=cleanText(record.target,100);
           mode=targetMode(record.target,record.slug);
-          const {groups,mechanic:serverRule,closeoutHit,drain,optionalEffect,sceneRule,advancedMove,...metadata}=battleCatalogueMetadata(record);
+          const {groups,mechanic:serverRule,shieldRule,closeoutHit,drain,optionalEffect,sceneRule,advancedMove,...metadata}=battleCatalogueMetadata(record);
           mechanic=serverRule;
           if(isDanceMove(record.name_en))danceCopy={id:catalogueId,version:await hash(book),
             move:{...move,...metadata,targetMode:mode,moveGroup:cleanText(record.move_group,100)}};
@@ -4167,13 +4201,24 @@ export async function mutateBattle(
             const access=checkExtensionUser({},p,p,{mechanicsProfile:{mechanics:[{kind:'forbidUserType',type:move.forbidUserType}]}});
             if(access.status==='blocked')fail(409,'MOVE_USER_TYPE',access.reason);
           }
-          if(move.effects&&!groups&&!closeoutHit&&!drain&&!optionalEffect&&!sceneRule&&!advancedMove)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
+          const shieldMove=record.slug==='protect'||record.slug==='detect'||record.slug==='feint'?record.slug:undefined;
+          if(shieldRule&&damageCategory(move.category)!=='support')fail(409,'MOVE_PROFILE_MISMATCH');
+          if(!shieldRule&&shieldMove&&shieldMove!=='feint'){
+            if(damageCategory(move.category)!=='support')fail(409,'MOVE_PROFILE_MISMATCH');
+            mode='self';
+            move.targetMode=mode;
+            if(typeof body.reactionTo==='string'){
+              const attack=state.pending[body.reactionTo];
+              if(attack?.kind!=='move'||attack.key===p.key||!attack.targets.includes(p.key)||attack.shields?.[p.key])fail(409,'INVALID_REACTION_TARGET');
+            }
+          }
+          if(move.effects&&!shieldRule&&!shieldMove&&!groups&&!closeoutHit&&!drain&&!optionalEffect&&!sceneRule&&!advancedMove)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
           if(state.closeout?.[p.pokemonId]?.normalElectric&&damageCategory(move.category)!=='support'&&typeKey(move.type??'')==='normal')
             move.type='electric';
-          if(closeoutHit||groups||drain||optionalEffect||sceneRule||advancedMove||applyHeldAddedGroups([],heldCarrier(p),move).length){
+          if(shieldRule||shieldMove||closeoutHit||groups||drain||optionalEffect||sceneRule||advancedMove||applyHeldAddedGroups([],heldCarrier(p),move).length){
             if(hooks.length||body.condition)fail(400,'MOVE_EFFECTS_FROM_CATALOGUE');
             if(optionalEffect&&damageCategory(move.category)!=='support')fail(409,'MOVE_PROFILE_MISMATCH');
-            effectProfile={id:catalogueId,version:await hash(book),closeoutHit,drain,optionalEffect,sceneRule,advancedMove};
+            effectProfile={id:catalogueId,version:await hash(book),shieldRule,shieldMove,closeoutHit,drain,optionalEffect,sceneRule,advancedMove};
           }
           move.contact=battleIsClosePhysical(move,{properties_text:move.properties},p)&&
             !heldBonus(heldCarrier(p),'suppressContactTriggers',move);
@@ -4330,7 +4375,10 @@ export async function mutateBattle(
         difficulty:Math.max(Number(input.difficulty??1),reservedActions(state,key)+1),formula:move?.accuracyFormula}:input;
       await refreshActionVitals(db,campaign,state,p);
       roll=rollBattlePool(prepared,useWillFate);
-      if(canonical)closeoutAccuracy(state,p,targets,roll);
+      if(canonical){
+        accuracyPenalty=shieldPenalty(state,p,effectProfile,accuracyPenalty);
+        closeoutAccuracy(state,p,targets,roll);
+      }
       if(kind==='evade'&&parent)closeoutAccuracy(state,p,[parent.key],roll,true);
       if(canonical&&!roll.chanceDie){roll.accuracyPenalty=accuracyPenalty;roll.accuracyModifier=accuracyModifier;}
       applyBattleActionModifiers(state,p,prepared,roll,master,{ignorePain:!!lowHpMoveAbility(p,move?.type)});
@@ -4442,6 +4490,8 @@ export async function mutateBattle(
       if(pending.accuracyBase!==undefined&&(prepared.mode??'successes')==='successes'&&typeof prepared.successes==='number'&&prepared.successes>pending.accuracyBase)
         fail(400,'INVALID_ACCURACY_SUCCESSES');
       roll=rollBattlePool(prepared,false);
+      if(source&&pending.effectProfile?.shieldMove)
+        pending.accuracyPenalty=shieldPenalty(state,source,pending.effectProfile,pending.accuracyPenalty??0);
       if(!roll.chanceDie){roll.accuracyPenalty=pending.accuracyPenalty;roll.accuracyModifier=pending.accuracyModifier;}
       if(source){
         await refreshActionVitals(db,campaign,state,source);
@@ -4545,8 +4595,9 @@ export async function mutateBattle(
       }
       if(source)applyBattleActionModifiers(state,source,rollObj,damageRoll,master,{damage:true,ignorePain:!!ability});
       if(progressive)pending.damageLadder={...plan.options,category,before:basePool,modifiers,roll:damageRoll,luckyPower};
+      const shieldReduction=shieldAgainst(state,pending,targetKey).reduction;
       const calc=computeDamageWithWeather({
-        rawSuccesses:(damageRoll.effectiveSuccesses??damageRoll.successes)+luckyPower,
+        shieldReduction,rawSuccesses:(damageRoll.effectiveSuccesses??damageRoll.successes)+luckyPower,
         attackType:atkType,defenderTypes:target.types??'',...damageAbilityContext(state,source,target,atkType,pending.effectProfile?.closeoutHit),
         damaging:true,defense:damageMode==='lucky'?defense:0,weather,terrain,category,minimumOnHit:damageMode!=='lucky'&&pending.roll?.passed===true,poolAdjustedEnvironment:true,
         hasReflect:!piercesLayer(pending,'forceField')&&hasScreen(state,target.team,'reflect'),
@@ -4557,13 +4608,13 @@ export async function mutateBattle(
         const cancelled=calc.typeMod===null||(weather==='desertico'&&attack==='water')||
           (weather==='temporale'&&attack==='fire');
         const luckyRaw=Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)-defense+(calc.typeMod??0));
-        const luckyBase=Math.max(0,(luckyRaw>0?Math.max(1,luckyRaw+calc.weatherMod):0)+calc.screenMod);
+        const luckyBase=Math.max(0,(luckyRaw>0?Math.max(1,luckyRaw+calc.weatherMod):0)+calc.screenMod-shieldReduction);
         const adjusted=adjustAbilityDamage(luckyBase,{attackType:atkType,category,typeMod:calc.typeMod,...damageAbilityContext(state,source,target,atkType,pending.effectProfile?.closeoutHit)});
         calc.damage=cancelled?0:adjusted.damage;
         if(!cancelled&&Object.keys(adjusted.changes).length)calc.abilityDamageAdjustments=adjusted.changes;
       }
       const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,abilityDice,weatherDice,terrainDice,defense,fullPool};
-      const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{...progress,damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
+      const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{...progress,shieldReduction,damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
         weatherReduction:Math.max(0,-calc.weatherMod),minimumOnHit:damageMode!=='lucky'&&pending.roll?.passed===true,...(calc.abilityDamageAdjustments?{abilityDamageAdjustments:calc.abilityDamageAdjustments}:{}),...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),...(profile.trace?.length?{mechanicTrace:profile.trace}:{}),poolModifiers:{...(profile.amount?{'Meccanica mossa':profile.amount}:{}),stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(plan.itemDice?{strumento:plan.itemDice}:{}),meteo:weatherDice,terreno:terrainDice,...plan.abilityModifiers}}};
       pending.damageByTarget[targetKey]=staged;
       newEvents.push({kind:'roll_damage',label:`Danno: ${pending.label} → ${target.publicName}`,key:pending.key,targetKey,public:false,damage:calc.damage,damageRule:damageMode,roll:damageRoll,details:staged.details});
@@ -4956,6 +5007,7 @@ export async function mutateBattle(
           fail(400,'DRAIN_TARGET_REQUIRED','Scegli da quale bersaglio assorbire PS.');
         pending.drainTarget=selected;
       }
+      const shields=new Map(resolutionTargets.map(k=>[k,shieldAgainst(state,pending,k)]));
       let totalDamageDealt=0;
 
       for(const tkey of resolutionTargets){
@@ -4966,6 +5018,7 @@ export async function mutateBattle(
         const tfx=state.combatEffects[tkey];
         if(pending.damageByTarget?.[tkey]&&(pending.gasAtDamage?.[tkey]??0)!==gasAtDamage(source,target))
           fail(409,'BATTLE_ABILITIES_CHANGED','Le abilità attive sono cambiate. Annulla la richiesta e prepara nuovamente il danno.');
+        const shield=shields.get(tkey)!;
         const blocked=moveBlocked(state,pending,tkey);
         if(blocked==='clash'){
           const counter=pending.responsesByTarget?.[tkey]?.move;
@@ -5016,6 +5069,8 @@ export async function mutateBattle(
           continue;
         }
         const staged=pending.damageByTarget?.[tkey];
+        if(staged?.damageRoll&&(staged.details?.shieldReduction??0)!==shield.reduction)
+          fail(409,'BATTLE_SHIELD_CHANGED','Lo scudo è cambiato. Annulla la richiesta e prepara nuovamente il danno.');
         const currentDefense=await currentBattleDefense(db,campaign,target.pokemonId);
         if(staged&&currentDefense&&staged.defenseVersion!==currentDefense.version)
           fail(409,'BATTLE_DEFENSE_CHANGED','Difesa o effetti di campagna aggiornati. Annulla la richiesta e prepara nuovamente il danno.');
@@ -5030,7 +5085,7 @@ export async function mutateBattle(
             return computeDamageWithWeather({
               rawSuccesses:Math.max(0,successes+atkStageMod),
               attackType:atkType,defenderTypes:target.types??'',...damageAbilityContext(state,source,target,atkType,pending.effectProfile?.closeoutHit),
-              damaging,defense,weather,terrain,category,
+              damaging,defense,weather,terrain,category,shieldReduction:shield.reduction,
               hasReflect:!piercesLayer(pending,'forceField')&&hasScreen(state,target.team,'reflect'),
               hasLightScreen:!piercesLayer(pending,'forceField')&&hasScreen(state,target.team,'light-screen')
             });
@@ -5089,6 +5144,8 @@ export async function mutateBattle(
         }else{
           appliedByTarget[tkey]={delta:0,typeMod:calc.typeMod,weatherMod:calc.weatherMod,screenMod:calc.screenMod,...(staged?.damageRule?{damageRule:staged.damageRule}:{})};
         }
+        if(shield.reduction||shield.negate)
+          Object.assign(appliedByTarget[tkey] as object,{shieldReduction:shield.reduction,negateAdded:shield.negate});
         const recoilPool=staged?.damageRoll?.successes??0;
         if(source?.pokemonId&&source.key!==tkey&&pending.move?.id&&calc.typeMod!==null&&recoilPool>0&&
           hasMoveProperty({properties_text:pending.move.properties},'contraccolpo','recoil')&&
@@ -5097,7 +5154,7 @@ export async function mutateBattle(
           const applied=roll.successes?await applyParticipantHpDelta(db,campaign,state,source,-roll.successes):undefined;
           newEvents.push({kind:'held',key:source.key,label:source.publicName+' · Contraccolpo',roll,applied,public:false});
         }
-        if(pending.effectProfile?.advancedMove&&!hadDecoy&&!infatuated&&body.skipAdditionalEffects!==true){
+        if(!shield.negate&&pending.effectProfile?.advancedMove&&!hadDecoy&&!infatuated&&body.skipAdditionalEffects!==true){
           if(!source)fail(409,'BATTLE_PARTICIPANT_STALE');
           if(!await applyAdvancedMove(db,campaign,state,pending,pending.effectProfile.advancedMove,source,target,body,addedEffects)){
             decision='fail';
@@ -5110,7 +5167,7 @@ export async function mutateBattle(
         }
         const venom=applyVenomDrench(state,target);
         if(venom.length)addedEffects.push({group:'venomDrench',recipient:target.key,opportunity:[],effects:venom});
-        if(pending.effectProfile&&!hadDecoy&&!infatuated&&body.skipAdditionalEffects!==true){
+        if(!shield.negate&&pending.effectProfile&&(!hadDecoy||source===target&&!!(pending.effectProfile.shieldRule||pending.effectProfile.shieldMove))&&!infatuated&&body.skipAdditionalEffects!==true){
           if(!source)fail(409,'BATTLE_PARTICIPANT_STALE');
           addedEffects.push(...await resolveAddedEffects(db,campaign,state,pending,source,target));
           const mode=pending.effectProfile.optionalEffect;
@@ -5127,16 +5184,21 @@ export async function mutateBattle(
           fail(409,'CONDITION_BLOCKED','Condizione impedita dal meteo o terreno attivo.');
         }
         for(const tkey of resolutionTargets){
-          if(!state.participants[tkey]||moveBlocked(state,pending,tkey)||immuneTargets.has(tkey)||source&&battleInfatuated(state,source.key,tkey))continue;
+          if(shields.get(tkey)?.negate||!state.participants[tkey]||moveBlocked(state,pending,tkey)||immuneTargets.has(tkey)||source&&battleInfatuated(state,source.key,tkey))continue;
           await addConditionWithEscalation(db,campaign,state,tkey,cid,pending.label);
         }
       }
-      if(pending.effectProfile?.drain&&source?.pokemonId&&totalDamageDealt>0&&
+      // Consume a round shield only after all secondary condition checks have seen the block.
+      for(const key of resolutionTargets){
+        if(shields.get(key)?.active&&!pending.shields?.[key]&&!moveBlocked(state,pending,key))
+          delete state.combatEffects[key]?.protectedRound;
+      }
+      if(!shields.get(resolutionTargets[0])?.negate&&pending.effectProfile?.drain&&source?.pokemonId&&totalDamageDealt>0&&
           (pending.effectProfile.drain==='each'||pending.drainTarget===resolutionTargets[0])){
         await executeMoveHooks(db,campaign,state,source,state.participants[resolutionTargets[0]],
           [{kind:'drain',ratio:0.5}],totalDamageDealt,newEvents);
       }
-      if(pending.hooks?.length){
+      if(pending.hooks?.length&&!shields.get(resolutionTargets[0])?.negate){
         const firstTarget=resolutionTargets.length?state.participants[resolutionTargets[0]]:undefined;
         if(immuneTargets.size>0)fail(501,'IMMUNE_TARGET_HOOKS_NOT_MIGRATED');
         await executeMoveHooks(db,campaign,state,source,firstTarget,pending.hooks,totalDamageDealt,newEvents);

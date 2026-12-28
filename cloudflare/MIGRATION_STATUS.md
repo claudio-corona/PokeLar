@@ -23,11 +23,16 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Scudi nel Worker
+
+- Protezione e Individua da catalogo usano il tentativo A03 sul tiro di Precisione, anche differito. Un tentativo per round e penalità di 2 per ogni round consecutivo. La reazione protegge soltanto dal relativo attacco. Lo scudo ordinario si esaurisce al colpo, riduce il danno di 3 e impedisce gli effetti aggiuntivi. Finta lo supera e lo rimuove.
+- Supportati i quattro contratti semplici `shieldProfile` sui destinatari risolti, con durata di round, priorità, reazioni e riduzione massima tra gli scudi. Restano esclusi i profili combinati con `shieldContact`. Test Worker su riduzione parziale, doppio tentativo, reazione differita, interruzione della serie, Danno Lucky e scadenza. Nessuna migrazione SQL.
+
 ## Combattimenti · AI Studio A03
 
 - Integrati i tre moduli TypeScript e i relativi smoke test per effetti delle mosse, scelte delle abilità, Torre di Comando e scudi. I calcoli dei dadi e del pool riutilizzano le funzioni di `battle-closeout-moves.ts`.
 - Il Worker usa A03 per il controllo dello scudo attivo, il sacrificio finale e le opzioni Master di Maturazione, Ruminante e Fugafacile. Le altre opzioni rimangono filtrate finché il server non sa eseguirle. Il catalogo accetta i bonus `misty` e `psychic` con verifica del terreno attivo. Test Worker per terreno coincidente e diverso e per visibilità Master/giocatore.
-- Restano da collegare l'abbinamento e il rilascio di Torre di Comando con persistenza del profilo, le penalità per scudi consecutivi e gli effetti A03 privi di gestione nel Worker. Nessuna migrazione SQL.
+- Restano da collegare l'abbinamento e il rilascio di Torre di Comando con persistenza del profilo e gli effetti A03 privi di gestione nel Worker. Nessuna migrazione SQL.
 
 ## Combattimenti · AI Studio A02
 

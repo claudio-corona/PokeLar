@@ -288,7 +288,7 @@ export function computeDamageWithWeather(opts:{
   terrain:string|null;
   category?:'physical'|'special'|'support';
   hasReflect?:boolean;
-  hasLightScreen?:boolean;
+  hasLightScreen?:boolean;shieldReduction?:number;
   effectiveness?:{modifier:number|null;immunity:string|null};
   heldImmunity?:boolean;heldSuperEffective?:number;ignoreChartImmunities?:boolean;minimumOnHit?:boolean;poolAdjustedEnvironment?:boolean;
   attackerAbilities?:string[];defenderAbilities?:string[];hostile?:boolean;allied?:boolean;defenderHpCurrent?:number;defenderHpMax?:number;
@@ -343,7 +343,7 @@ export function computeDamageWithWeather(opts:{
   const unadjusted=opts.minimumOnHit||opts.poolAdjustedEnvironment
     ?Math.max(0,(typed>0?Math.max(1,typed+weatherMod+terrainMod):0)+screenMod)
     :afterDef<=0?0:Math.max(0,typed+weatherMod+terrainMod+screenMod);
-  const adjusted=adjustAbilityDamage(unadjusted,{...opts,typeMod});
+  const adjusted=adjustAbilityDamage(Math.max(0,unadjusted-(opts.shieldReduction??0)),{...opts,typeMod});
   return {damage:adjusted.damage,typeMod,beforeDefense,weatherMod:weatherMod+terrainMod,screenMod,
     ...(Object.keys(adjusted.changes).length?{abilityDamageAdjustments:adjusted.changes}:{})};
 }
