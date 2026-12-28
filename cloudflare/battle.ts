@@ -1,3 +1,6 @@
+import {planOfferDance,planApplyDance,planLiquidOoze,type DanceOffer} from './battle-followup-abilities.ts';
+import {planChooseAbility} from './battle-ability-choices.ts';
+import {isDanceMove} from './battle-dance-and-maneuvers.ts';
 import {wildIds,wildCards,wildGuard,wildVitals,planWildCapture,requireCapturable,type WildCards} from './battle-wild.ts';
 import {appendInventory,type ComponentSnapshot} from './inventory.ts';
 import {parseItemTriggerProfile,computeCaptureSeal,type ItemTriggerProfile} from './battle-item-triggers.ts';
@@ -102,6 +105,7 @@ type BattleParticipant={
   statusCondition?:string|null;abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
 };
 type PendingAction={
+  danceCopy?:{id:number;version:string;move:BattleMove};
   id:string;key:string;trainerId:number;kind:string;label:string;note:string;targets:string[];module?:string;
   roll?:BattleRoll;actionKey?:string;actionCost?:number;countsAction?:boolean;
   move?:BattleMove;
@@ -113,7 +117,8 @@ type PendingAction={
   originalTargets?:string[];
   targetPenalties?:Record<string,number>;
   mechanic?:MechanicRule;
-  effectProfile?:{id:number;version:string;closeoutHit?:CloseoutHitMode};
+  effectProfile?:{id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
+  drainTarget?:string;
   autoDefense?:boolean;reactionRule?:ReactionRule;reactionRoot?:string;clashDamageApplied?:number;
   profileResolved?:Record<string,boolean>;
   accuracyPenalty?:number;accuracyModifier?:number;
@@ -149,6 +154,7 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  danceRound?:number;dance?:DanceOffer;danceVersion?:string;
   runAwayDice?:number;
   abilityStats?:Record<string,{spe:number}>;
   healBlockedUntil?:number;
@@ -1245,7 +1251,10 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
           name:p.name,hp:{current:p.hpCurrent??0,max:p.hpMax??0},roundActions:reservedActions(state,p.key),
           finishedRound:Boolean(state.finishedActions?.[p.key]),
           ...(Object.values(state.effects).some(e=>e.grapple&&e.owner===p.key)?{grappling:true}:{}),
-          abilityChoices:{...(master&&p.active&&(p.hpCurrent??0)>0?equipmentChoices(p):{}),...(p.abilities?.some(a=>['early-bird','sveglialampo'].includes(a))&&state.conditions[p.key]?.sleep&&
+          abilityChoices:{
+            ...(master&&fx?.dance&&fx.danceRound===state.round?{dancer:{label:'Sincrodanza · '+fx.dance.name,options:fx.dance.options}}:{}),
+            ...(master&&p.active&&p.hpCurrent&&hasAbility(p,'run-away','fugafacile')?{'run-away':{label:'Fugafacile · dadi bonus alla prossima fuga',options:{},numeric:true}}:{}),
+            ...(master&&p.active&&(p.hpCurrent??0)>0?equipmentChoices(p):{}),...(p.abilities?.some(a=>['early-bird','sveglialampo'].includes(a))&&state.conditions[p.key]?.sleep&&
             state.conditions[p.key].sleep.earlyBirdTurns===undefined&&state.conditions[p.key].sleep.origin.toLowerCase()!=='riposo'
             ?{'early-bird':{label:'Sveglialampo · turni di sonno residui prima di dimezzarli',options:[],numeric:true}}:{})},
           ...(fx?.stockpile?{stockpile:fx.stockpile}:{}),
@@ -1284,7 +1293,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   const damageActions=master?visiblePending.filter(p=>p.kind==='move'&&p.roll?.passed&&damageCategory(p.move?.category)!=='support'):[];
   const reads=await damageDefenses(db,row.campaign,state,damageActions);
   const pending=visiblePending.map(p=>{
-    const {requestedBody,captureItemId,captureSection,captureProfile,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
+    const {requestedBody,danceCopy,captureItemId,captureSection,captureProfile,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
     if(master&&p.kind==='capture'){
       const target=state.participants[p.targets[0]];
       if(target)Object.assign(view,{capture:{...capturePreview({rank:target.rank,hpCurrent:target.hpCurrent??0,
@@ -1644,6 +1653,87 @@ async function consumeBagItem(db:D1Database,campaign:string,trainerId:number,inv
     };
   }
   return consumed;
+}
+
+function danceCards(state:BattleState){
+  return Object.fromEntries(Object.values(state.participants).filter(p=>p.pokemonId).map(p=>[
+    String(p.pokemonId),{...p,dbId:p.pokemonId,hpCurrent:p.hpCurrent??0}
+  ]));
+}
+
+async function offerDance(db:D1Database,campaign:string,state:BattleState,pending:PendingAction){
+  const copy=pending.danceCopy;
+  if(!copy||!pending.roll)return;
+  const dancers=Object.values(state.participants).filter(p=>p.active&&p.pokemonId&&p.key!==pending.key&&hasAbility(p,'dancer','sincrodanza'));
+  if(!dancers.length)return;
+  const rules=JSON.parse(await checkedEffectRecord(db,copy));
+  await refreshTargetHp(db,campaign,state,()=>true);
+  const cards=danceCards(state);
+  const rosterAbilities:Record<string,string[]>={};
+  for(const p of dancers){
+    if(!p.hpCurrent||!p.pokemonId)continue;
+    const values=await actorValues(db,campaign,p);
+    if(!values)continue;
+    rosterAbilities[p.key]=p.abilities??[];
+    Object.assign(cards[p.pokemonId],{derived:values.derived});
+  }
+  const plan=planOfferDance({state,pending:{key:pending.key,move:copy.move,roll:pending.roll},rules,
+    rosterAbilities,cardsByPokemonId:cards,visible:()=>true});
+  for(const [key,patch] of Object.entries(plan.combatEffectPatches)){
+    Object.assign(ensureCombatEffect(state,key),patch,{danceVersion:copy.version});
+  }
+}
+
+async function actorValues(db:D1Database,campaign:string,p:BattleParticipant){
+  if(!p.pokemonId)return;
+  const tx=mutationStates.get(db)!;
+  const wild=tx.wild.get(p.pokemonId);
+  if(wild)return battlePokemonValues(JSON.parse(wild.profile));
+  if(!p.trainerId)return;
+  const owner=tx.rosters.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
+  if(!owner)return;
+  tx.rosters.set(p.trainerId,owner);
+  const mon=owner.state.pokemon.find(m=>m.values.dbId===p.pokemonId);
+  if(!mon)return;
+  const profiles=await battleProfiles(db,campaign,[p.pokemonId]);
+  return battlePokemonValues(mon.values,profiles.get(p.pokemonId));
+}
+
+async function chooseDance(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,choice:unknown){
+  const fx=state.combatEffects[p.key],dance=fx?.dance;
+  if(!dance||fx.danceRound!==state.round||typeof choice!=='string'||!Object.hasOwn(dance.options,choice))
+    fail(409,'INVALID_DANCE_CHOICE');
+  if(choice==='skip'){delete fx.dance;delete fx.danceVersion;return;}
+  if(!p.pokemonId||!hasAbility(p,'dancer','sincrodanza')||!fx.danceVersion)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+  const move=dance.move as BattleMove;
+  if(!move.moveId)fail(409,'BATTLE_MOVE_CHANGED');
+  const profile={id:move.moveId,version:fx.danceVersion};
+  const rules=JSON.parse(await checkedEffectRecord(db,profile));
+  await refreshTargetHp(db,campaign,state,()=>true);
+  const values=await actorValues(db,campaign,p);
+  if(!values||!p.hpCurrent)fail(409,'BATTLE_PARTICIPANT_STALE');
+  const id=crypto.randomUUID().slice(0,12);
+  const cards=danceCards(state);
+  const mode=targetMode(rules.target,rules.slug);
+  const valid=targetCandidates(state,p,mode,()=>true);
+  const result=planApplyDance({state,participant:p,pokemon:{...cards[p.pokemonId],derived:values.derived},
+    rules,choice,cardsByPokemonId:cards,pendingId:id,randomTarget:choice==='random'?drawTarget(dance.targets):undefined,
+    canBeRedirectedTo:Object.fromEntries(Object.keys(state.participants).map(k=>[k,valid.includes(k)]))});
+  if(result.status!=='queued')fail(409,'DANCE_NOT_AVAILABLE',result.status==='error'?result.reason:'Scelta del bersaglio necessaria.');
+  const copy=result.pendingAction;
+  if(!copy.targets.length||copy.targets.some(k=>!valid.includes(k)))fail(409,'TARGET_NOT_AVAILABLE');
+  const {groups,mechanic,closeoutHit,drain}=battleCatalogueMetadata(rules);
+  const effective=equippedMove<BattleMove>(p,{...copy.move,type:result.effectiveMove.type??move.type});
+  const damage=computeDamageBase({state:{damageMode:state.combatRules.damageMode,effects:state.effects},
+    move:effective,rules:{power:effective.power},attacker:liveTraits(state,p,values)});
+  state.pending[id]={...copy,id,trainerId:p.trainerId??0,note:'',move:effective,actionKey:p.key,actionCost:0,
+    countsAction:false,accuracyLocked:true,createdAt:new Date().toISOString(),mechanic,
+    damageBase:damage.base===null?undefined:damage.base-(damage.lucky?.included??0),lucky:damage.lucky??undefined,
+    effectProfile:groups||closeoutHit||drain||applyHeldAddedGroups([],heldCarrier(p),effective).length?{...profile,closeoutHit,drain}:undefined,
+    danceCopy:{...profile,move}};
+  delete fx.dance;
+  delete fx.danceVersion;
+  return id;
 }
 
 function rememberItem(state:BattleState,user:BattleParticipant,target:BattleParticipant,name:string,outcome:string,extra:Record<string,unknown>){
@@ -2330,10 +2420,17 @@ async function executeMoveHooks(
   for(const hook of hooks){
     const recipient=hook.target==='target'?target:attacker;
     if(hook.kind==='drain'&&attacker&&damageDealt>0){
-      const raw=Math.max(1,Math.floor(damageDealt*(hook.ratio??0.5)));
-      const heal=await allowedHealAmount(db,campaign,attacker,state,raw);
+      const ooze=target&&target.team!==attacker.team&&planLiquidOoze({source:attacker,target,
+        attacker:{abilities:attacker.abilities,hpCurrent:attacker.hpCurrent??0},lost:damageDealt,
+        rules:{mechanicsProfile:{mechanics:[{kind:'drain'}]}}});
+      if(ooze){
+        const hit=await applyParticipantHpDelta(db,campaign,state,attacker,ooze.delta);
+        eventsOut.push({kind:'hook',key:attacker.key,label:attacker.publicName+' · Melma '+hit.delta+' PS',applied:hit});
+        continue;
+      }
+      const raw=Math.floor(damageDealt*(hook.ratio??0.5));
+      const heal=await closeoutHeal(db,campaign,state,attacker,raw);
       if(heal>0){
-        await applyParticipantHpDelta(db,campaign,state,attacker,heal);
         eventsOut.push({kind:'hook',label:`${attacker.publicName}: recupera ${heal} PS (drenaggio)`,key:attacker.key});
       }
     }else if(hook.kind==='recoil'&&attacker&&damageDealt>0){
@@ -2715,7 +2812,21 @@ export async function mutateBattle(
     if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80),p=Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
     if(status!=='active'||!p?.active||!p.isPokemon||Object.keys(state.pending).length)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
-    if(body.ability==='held-stat'||body.ability==='held-move'){
+    if(body.ability==='dancer'){
+      const pendingId=await chooseDance(db,campaign,state,p,body.choice);
+      responsePayload={pendingId};
+      newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,public:false,
+        label:p.publicName+(pendingId?' · '+state.pending[pendingId].label:' · Rinuncia a Sincrodanza'),
+        ...(pendingId?{roll:state.pending[pendingId].roll}:{})});
+    }else if(body.ability==='run-away'){
+      await refreshActionVitals(db,campaign,state,p);
+      if(!p.hpCurrent||!hasAbility(p,'run-away','fugafacile'))fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+      const plan=planChooseAbility({state:{round:state.round,participants:state.participants},participant:p,
+        pokemon:{hpCurrent:p.hpCurrent,abilities:p.abilities},cards:{},ability:'run-away',value:String(body.choice??'')});
+      if(plan.status!=='applied')fail(400,'INVALID_ESCAPE_BONUS');
+      ensureCombatEffect(state,key).runAwayDice=plan.nextCombatEffects[key].runAwayDice;
+      newEvents.push({...plan.event,trainerId:p.trainerId});
+    }else if(body.ability==='held-stat'||body.ability==='held-move'){
       if((p.hpCurrent??0)<=0)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
       const label=chooseEquipment(state,p,body.ability,body.choice);
       newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,label:p.publicName+' · '+label,public:false});
@@ -2950,7 +3061,8 @@ export async function mutateBattle(
     if(state.ambush&&action==='next')fail(409,'AMBUSH_IN_PROGRESS','Completa il turno di Imboscata.');
     for(const effects of Object.values(state.combatEffects)){
       const decisions=effects as CombatEffectsEntry&{escapeOptions?:unknown;dance?:unknown};
-      if(decisions.escapeOptions||decisions.dance)fail(501,'BATTLE_TURN_DECISION_NOT_MIGRATED');
+      if(decisions.dance)fail(409,'DANCE_CHOICE_PENDING','Scegli se usare Sincrodanza prima di avanzare.');
+      if(decisions.escapeOptions)fail(501,'BATTLE_TURN_DECISION_NOT_MIGRATED');
     }
     if(action==='advance_turn'){
       const leaving=state.activeKey?state.participants[state.activeKey]:undefined;
@@ -3163,6 +3275,7 @@ export async function mutateBattle(
     let accuracyBase:number|undefined,damageBase:number|undefined,lucky:PendingAction['lucky'];
     let mode:TargetMode='',manualRangeGrant:string|undefined;
     let mechanic:MechanicRule|undefined;
+    let danceCopy:PendingAction['danceCopy'];
     let effectProfile:PendingAction['effectProfile'],accuracyPenalty=0,accuracyModifier=0;
     let move=kind==='move'&&body.move&&typeof body.move==='object'?body.move as BattleMove:undefined;
     if(kind==='move'&&body.reactionTo&&body.moveId===undefined)fail(409,'MOVE_NOT_REACTION');
@@ -3186,19 +3299,21 @@ export async function mutateBattle(
           const record=JSON.parse(book);
           ruleTarget=cleanText(record.target,100);
           mode=targetMode(record.target,record.slug);
-          const {groups,mechanic:serverRule,closeoutHit,...metadata}=battleCatalogueMetadata(record);
+          const {groups,mechanic:serverRule,closeoutHit,drain,...metadata}=battleCatalogueMetadata(record);
           mechanic=serverRule;
+          if(isDanceMove(record.name_en))danceCopy={id:catalogueId,version:await hash(book),
+            move:{...move,...metadata,targetMode:mode,moveGroup:cleanText(record.move_group,100)}};
           move=equippedMove<BattleMove>(p,{...move,...metadata,targetMode:mode,moveGroup:cleanText(record.move_group,100)});
           if(move.forbidUserType){
             const access=checkExtensionUser({},p,p,{mechanicsProfile:{mechanics:[{kind:'forbidUserType',type:move.forbidUserType}]}});
             if(access.status==='blocked')fail(409,'MOVE_USER_TYPE',access.reason);
           }
-          if(move.effects&&!groups&&!closeoutHit)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
+          if(move.effects&&!groups&&!closeoutHit&&!drain)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
           if(state.closeout?.[p.pokemonId]?.normalElectric&&damageCategory(move.category)!=='support'&&typeKey(move.type??'')==='normal')
             move.type='electric';
-          if(closeoutHit||groups||applyHeldAddedGroups([],heldCarrier(p),move).length){
+          if(closeoutHit||groups||drain||applyHeldAddedGroups([],heldCarrier(p),move).length){
             if(hooks.length||body.condition)fail(400,'MOVE_EFFECTS_FROM_CATALOGUE');
-            effectProfile={id:catalogueId,version:await hash(book),closeoutHit};
+            effectProfile={id:catalogueId,version:await hash(book),closeoutHit,drain};
           }
           move.contact=battleIsClosePhysical(move,{properties_text:move.properties},p)&&
             !heldBonus(heldCarrier(p),'suppressContactTriggers',move);
@@ -3366,7 +3481,7 @@ export async function mutateBattle(
       ...(parent?{reactionRoot:parent.reactionRoot??parent.id}:{}),...(rule?{reactionRule:rule}:{}),
       targets,roll,module,actionKey:key,actionCost:isFree?0:1,countsAction:!isFree,
       ...(body.fatePrompt===false?{fatePrompt:false}:{}),
-      move,accuracyBase,damageBase,lucky,manualRangeGrant,effectProfile,mechanic,accuracyPenalty,accuracyModifier,
+      move,danceCopy,accuracyBase,damageBase,lucky,manualRangeGrant,effectProfile,mechanic,accuracyPenalty,accuracyModifier,
       hooks:hooks.length?hooks:undefined,
       masterDefinedEffects:master&&(hooks.length>0||(kind==='held'&&!serverDerivedBerry)||kind==='mega'),
       ...(serverDerivedBerry?{serverDerivedBerry:true}:{}),
@@ -3956,6 +4071,12 @@ export async function mutateBattle(
       const successes=damaging&&Number.isInteger(body.successes)?Number(body.successes):0;
       const atkStages=source?state.combatEffects[source.key]?.statStages??{}:{};
       const atkStageMod=statStageBonus(category==='special'?(atkStages.spa??0):(atkStages.atk??0));
+      if(pending.effectProfile?.drain==='one'&&!pending.drainTarget){
+        const selected=body.drainTargetKey??(body.drainTarget===true?resolutionTargets[0]:undefined);
+        if(typeof selected!=='string'||!pending.targets.includes(selected))
+          fail(400,'DRAIN_TARGET_REQUIRED','Scegli da quale bersaglio assorbire PS.');
+        pending.drainTarget=selected;
+      }
       let totalDamageDealt=0;
 
       for(const tkey of resolutionTargets){
@@ -4105,6 +4226,11 @@ export async function mutateBattle(
           await addConditionWithEscalation(db,campaign,state,tkey,cid,pending.label);
         }
       }
+      if(pending.effectProfile?.drain&&source?.pokemonId&&totalDamageDealt>0&&
+          (pending.effectProfile.drain==='each'||pending.drainTarget===resolutionTargets[0])){
+        await executeMoveHooks(db,campaign,state,source,state.participants[resolutionTargets[0]],
+          [{kind:'drain',ratio:0.5}],totalDamageDealt,newEvents);
+      }
       if(pending.hooks?.length){
         const firstTarget=resolutionTargets.length?state.participants[resolutionTargets[0]]:undefined;
         if(immuneTargets.size>0)fail(501,'IMMUNE_TARGET_HOOKS_NOT_MIGRATED');
@@ -4135,7 +4261,10 @@ export async function mutateBattle(
       pending.counted=!!pending.counted||counts;
       pending.accuracyLocked=true;
       responsePayload={...responsePayload,remainingTargets:pending.targets};
-    }else delete state.pending[id];
+    }else{
+      delete state.pending[id];
+      if(pending.kind==='move'&&decision!=='cancel')await offerDance(db,campaign,state,pending);
+    }
     newEvents.push({kind:'resolve',label:`Risolta: ${pending.label}`,key:pending.key,decision,countsAction:counts,actionKey:pending.actionKey??pending.key,actionCost:cost,
       details:addedEffects.length?{...appliedByTarget,addedEffects}:appliedByTarget});
     responsePayload={applied:appliedByTarget,...(addedEffects.length?{addedEffects}:{}),...responsePayload};
@@ -4223,6 +4352,13 @@ export async function mutateBattle(
   syncGas(state);
   await updateFateDecisions(db,campaign,state,status);
   finishAutomaticDefenses(state,status,newEvents);
+  for(const [key,fx] of Object.entries(state.combatEffects)){
+    const p=state.participants[key];
+    if(fx.dance&&(!p?.active||!p.hpCurrent||!hasAbility(p,'dancer','sincrodanza')||fx.danceRound!==state.round)){
+      delete fx.dance;
+      delete fx.danceVersion;
+    }
+  }
   await continueAutomaticPass(db,campaign,state,status,action,newEvents);
   if(action==='close_scene'||action==='end'){
     await restoreBalls(db,campaign,state,'roundBalls',newEvents);

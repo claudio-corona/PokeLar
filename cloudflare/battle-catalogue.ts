@@ -28,10 +28,17 @@ function damageRule(rule:Record<string,unknown>){
       valid(o.amount)&&validateDamageWhen(o.when).ok));
 }
 
+function isDrain(rule:Record<string,unknown>|undefined){
+  return rule?.kind==='drain'&&rule.recipient==='user'&&rule.numerator===1&&rule.denominator===2&&
+    rule.rounding==='floor'&&rule.source==='directDamageApplied'&&rule.willCost===0&&
+    (rule.targetSelection===undefined||rule.targetSelection==='one_resolved_target')&&
+    Object.keys(rule).every(k=>['kind','recipient','numerator','denominator','rounding','source','willCost','targetSelection'].includes(k));
+}
+
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -45,7 +52,8 @@ export function cataloguePreview(record:Record<string,unknown>){
       if(!validateCatalogMoveRule(first).ok)return null;
       catalog=first;
       if(p.mechanics.length===2){
-        if(second?.kind==='closeoutHit'&&isCloseoutHitMode(second.mode)&&activeHits.has(second.mode)&&
+        if(isDrain(second))flags.drain=second.targetSelection?'one':'each';
+        else if(second?.kind==='closeoutHit'&&isCloseoutHitMode(second.mode)&&activeHits.has(second.mode)&&
           validateCloseoutRule(second).status==='ok')flags.closeoutHit=second.mode;
         else if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
           ['firstAction','lastMiss','fusionFire','fusionElectric','echo'].includes(second.mode)&&
@@ -54,6 +62,8 @@ export function cataloguePreview(record:Record<string,unknown>){
           flags.mechanic=second;
         else return null;
       }
+    }else if(p.mechanics.length===1&&isDrain(first)){
+      flags.drain=first.targetSelection?'one':'each';
     }else if(p.mechanics.length===1&&first&&damageRule(first)){
       flags.mechanic=first;
     }else if(p.mechanics.length===1&&first?.kind==='forbidUserType'&&validateMoveExtension(first).status==='ok'){

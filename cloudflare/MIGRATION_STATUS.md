@@ -23,6 +23,13 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## AI Studio · Abilità ed effetti di campo
+
+- Integrati i sette moduli TypeScript e i relativi controlli della patch `battle_followup_abilities.patch`. Coprono i calcoli per ingresso, scelta, contatto, forme, fine round, campo e abilità successive alla mossa. Il collegamento delle singole regole al Worker è progressivo.
+- Sincrodanza usa le mosse del catalogo, propone i bersagli dopo l’ultimo bersaglio risolto e consente di rinunciare. La copia gratuita conserva i successi della precisione e calcola il danno con le statistiche di chi copia. La scelta è limitata a una per round. Il Master può assegnare i dadi di Fugafacile per il successivo tentativo di fuga dal sigillo.
+- Il drenaggio del catalogo usa i PS effettivamente persi, con scelta del bersaglio quando prevista. Melma sostituisce la cura con il contraccolpo e rispetta le abilità che lo evitano.
+- Verificati TypeScript, controlli dei moduli e Worker su SQLite, compresi scelta, bersaglio rifiutato, costo nullo, ripetizione nel round e danno di Melma. Nessuna nuova migrazione. Restano da collegare Assorbiforza, Parassiseme e le ulteriori regole di ingresso, contatto, forma, campo e fine round.
+
 ## Combattimenti · Selvatici e Pokédex
 
 - Il Master può schierare un Pokémon di campagna senza proprietario tramite il suo ID, scegliere un’abilità posseduta e usare le mosse preparate. PS, Volontà e condizioni vengono salvati sulle schede dei selvatici.

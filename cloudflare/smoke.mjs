@@ -1,3 +1,10 @@
+import './battle-ability-choices.smoke.mjs';
+import './battle-entry-abilities.smoke.mjs';
+import './battle-field-events.smoke.mjs';
+import './battle-followup-abilities.smoke.mjs';
+import './battle-form-abilities.smoke.mjs';
+import './battle-on-hit-abilities.smoke.mjs';
+import './battle-round-abilities.smoke.mjs';
 import './battle-ability-combat.smoke.mjs';
 import './battle-activity-operations-helpers.smoke.mjs';
 import './battle-activity-will.smoke.mjs';
@@ -2232,6 +2239,8 @@ sql.prepare("UPDATE bags SET items=?,token='battle-bag-7g' WHERE campaign='maste
   await post(choice,403,'2');
   await post(choice);
   await post({action:'start'});
+  await post({action:'ability_choice',key,ability:'run-away',choice:'101'},400);
+  await post({action:'ability_choice',key,ability:'run-away',choice:'3'});
   await post({action:'participant',key,hpDelta:-2,willDelta:-1});
   const wild=JSON.parse(sql.prepare("SELECT profile FROM wild_profiles WHERE campaign='master' AND pokemon=?").get(id).profile);
   assert.equal(wild.hpCurrent,6);
@@ -2493,6 +2502,65 @@ sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,ma
     moves:[{id:8002,moveId:880,name:'Pistolacqua',type:'Acqua',category:'Speciale',accuracyFormula:'Destrezza + Canalizzazione',damageFormula:'Speciale + Potenza',isLearned:true,isPrepared:true}]}));
 sql.prepare("INSERT INTO teaching_moves(id,category,power) VALUES (880,'Speciale','2')").run();
 sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringify({id:880,power:'2',reaction:null,properties_text:null}));
+// Canonical dances copy the accuracy result once and use the dancer's own stats.
+{
+  sql.exec('SAVEPOINT battle_followups');
+  const profile={dbId:71077,name:'Danzatore',rank:'Rookie',types:'Normal',stats:{spe:2},
+    hpMax:9,hpCurrent:9,willMax:4,willCurrent:3,hpPercent:100,statusCondition:'',
+    abilities:[{id:711,name:'Sincrodanza',slug:'dancer'}]};
+  sql.prepare("INSERT INTO admin_pokemon VALUES ('master',71077,?)").run(JSON.stringify(profile));
+  sql.prepare("INSERT INTO wild_profiles VALUES ('master',71077,1,0,?,NULL)").run(JSON.stringify(profile));
+  const book=sql.prepare('UPDATE battle_move_catalog SET record=? WHERE id=880');
+  book.run(JSON.stringify({id:880,name_en:'Test Dance',slug:'test-dance',name_it:'Danza di prova',target:'Chi la usa',power:'2'}));
+  const id=(await (await call('1','battle','POST',{name:'Sincrodanza'})).json()).id;
+  const path='battle/'+id;
+  const post=async(body,status=200,actor='1')=>{
+    const res=await call(actor,path,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  const view=async()=>(await (await call('1',path)).json()).battle.state;
+  const key='p:71077';
+  await post({action:'add',kind:'pokemon',pokemonId:71077,team:'red'});
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await post({action:'select_ability',pokemonId:71077,abilityId:711});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'settings',combatRules:{autoPass:false,autoRoll:false}});
+  await post({action:'start'});
+  const shot={action:'submit',kind:'move',moveId:8002,key:'p:80',targets:['p:80'],roll:{mode:'successes',successes:3}};
+  const first=await post(shot);
+  await post({action:'resolve',decision:'confirm',pendingId:first.pendingId,successes:0});
+  const dancer=async()=>(await view()).participants.find(p=>p.key===key);
+  assert.ok((await dancer()).abilityChoices.dancer.options[key]);
+  await post({action:'advance_turn'},409);
+  const dance={action:'ability_choice',key,ability:'dancer',choice:key};
+  await post({...dance,choice:'p:80'},409);
+  await post(dance,403,'2');
+  const copy=await post(dance);
+  const pending=(await view()).pending.find(p=>p.id===copy.pendingId);
+  assert.equal(pending.roll.successes,3);
+  assert.equal(pending.damageBase,4);
+  await post({action:'resolve',decision:'confirm',pendingId:copy.pendingId,successes:0});
+  assert.equal((await dancer()).roundActions,0);
+  const again=await post(shot);
+  await post({action:'resolve',decision:'confirm',pendingId:again.pendingId,successes:0});
+  assert.equal((await dancer()).abilityChoices.dancer,undefined);
+  await post({action:'add',kind:'pokemon',custom:true,name:'Melma',abilities:['liquid-ooze'],team:'red',hpMax:15});
+  const victim=(await view()).participants.find(p=>p.name==='Melma').key;
+  const attacker=async()=>(await view()).participants.find(p=>p.key==='p:80').hp.current;
+  const before=await attacker();
+  const drain={kind:'drain',recipient:'user',numerator:1,denominator:2,rounding:'floor',source:'directDamageApplied',willCost:0};
+  book.run(JSON.stringify({id:880,name_en:'Drain',slug:'drain',target:'Un nemico',power:'2',
+    mechanics_json:JSON.stringify({version:1,mechanics:[drain]})}));
+  const siphon=await post({...shot,targets:[victim],roll:{mode:'successes',successes:4}});
+  await post({action:'roll_damage',pendingId:siphon.pendingId,targetKey:victim,roll:{mode:'successes',successes:4}});
+  await post({action:'resolve',decision:'confirm',pendingId:siphon.pendingId});
+  const lost=15-(await view()).participants.find(p=>p.key===victim).hp.current;
+  assert.ok(lost>=2);
+  assert.equal(await attacker(),before-Math.floor(lost/2));
+  sql.exec('ROLLBACK TO battle_followups; RELEASE battle_followups');
+}
+
 // Before initiative, opposed ambush ties favor the defender. Only a winning
 // ambusher gets a single free move, then the ordinary order starts at its head.
 {
