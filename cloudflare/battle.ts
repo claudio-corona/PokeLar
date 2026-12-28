@@ -1,3 +1,6 @@
+import {planAbilityWeather,planSetWeather} from './battle-field-events.ts';
+import {planExtremeWeatherDamage,planRoundStatAbilities,planRoundAbilityOrder,planTruantTurn,checkCannotSwitch,
+  type MoodyStat,type RoundAbilityCard} from './battle-round-abilities.ts';
 import {planOfferDance,planApplyDance,planLiquidOoze,type DanceOffer} from './battle-followup-abilities.ts';
 import {planChooseAbility} from './battle-ability-choices.ts';
 import {isDanceMove} from './battle-dance-and-maneuvers.ts';
@@ -98,7 +101,7 @@ type BattleParticipant={
   key:string;team:string;kind:'trainer'|'pokemon';sourceId:number;isPlayer:boolean;isPokemon:boolean;
   trainerId:number|null;pokemonId:number|null;active:boolean;visible:boolean;publicName:string;name:string;
   owner?:string;photo?:string;appearance?:string;initiative:number|null;initiativeBase?:number;
-  turnOrder?:number;inArena?:boolean;pendingArena?:boolean;coverTurnDeferred?:boolean;
+  turnOrder?:number;abilityInitiative?:number;inArena?:boolean;pendingArena?:boolean;coverTurnDeferred?:boolean;
   manualOutOfRange?:boolean;outOfRange?:string[];types?:string;rank?:string;species?:string;speciesId?:number|null;
   captureDex?:number;weightKg?:number;
   hpCurrent?:number;hpMax?:number;willCurrent?:number;willMax?:number;defense?:number;specialDefense?:number;
@@ -154,9 +157,10 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  speedBoost?:number;snowChoice?:string;enteredRound?:number;truantTurn?:string;truantCheck?:boolean;truantBlocked?:boolean;
   danceRound?:number;dance?:DanceOffer;danceVersion?:string;
   runAwayDice?:number;
-  abilityStats?:Record<string,{spe:number}>;
+  abilityStats?:Record<string,Record<string,number>>;
   healBlockedUntil?:number;
   protectedRound?:number;
   decoyHp?:number;
@@ -258,6 +262,17 @@ function defaultState():BattleState{
 
 function hydrateState(raw:string):BattleState{
   const parsed=JSON.parse(raw) as Partial<BattleState>;
+  // Older console saves used the Italian category in place of the engine adapter.
+  const globals=new Map<string,string>();
+  for(const [key,effect] of Object.entries(parsed.effects??{})){
+    const preset=effect.presetId&&CORE_FIELD_PRESETS.find(row=>row.id===effect.presetId);
+    if(preset&&effect.kind===preset.category)effect.kind=preset.adapter;
+    if(effect.kind==='weather'||effect.kind==='terrain'){
+      const previous=globals.get(effect.kind);
+      if(previous&&parsed.effects)delete parsed.effects[previous];
+      globals.set(effect.kind,key);
+    }
+  }
   return {
     ...defaultState(),
     ...parsed,
@@ -351,6 +366,155 @@ function reservedActions(state:BattleState,key:string,exclude?:string):number{
       ?sum:sum+actionCost(p),0);
 }
 // Manual and automatic round boundaries share all writes and the encounter receipt.
+function weatherEffects(state:BattleState){
+  return Object.fromEntries(Object.entries(state.effects).map(([key,e])=>[key,e.kind==='weather'
+    ?{...e,kind:'Meteo',name:fieldWeatherSlug(e.presetId??e.name)}:e]));
+}
+
+function airLocked(state:BattleState){
+  return Object.values(state.participants).some(p=>p.active&&p.hpCurrent&&hasAbility(p,'air-lock','riparo'));
+}
+
+function setManagedWeather(state:BattleState,plan:ReturnType<typeof planSetWeather>){
+  if(plan.status!=='set')return;
+  for(const key of plan.removeEffectKeys)delete state.effects[key];
+  const {name,owner,rounds}=plan.effect;
+  state.effects[plan.effectKey]={key:plan.effectKey,kind:'weather',name,owner:owner??undefined,rounds,team:'',secret:false};
+}
+
+function syncAbilityWeather(state:BattleState,previous:Set<string>,events:Record<string,unknown>[]){
+  const members=Object.values(state.participants);
+  if(!state.effects['managed-weather']&&!members.some(p=>p.pokemonId&&p.active&&!previous.has(p.key)))return;
+  const previousParticipants=Object.fromEntries(members.filter(p=>previous.has(p.key)).map(p=>[p.key,p]));
+  const cardsByPokemonId=Object.fromEntries(members.filter(p=>p.pokemonId).map(p=>[String(p.pokemonId),
+    {hpCurrent:p.hpCurrent??0,willMax:p.willMax,abilities:p.abilities}]));
+  const plan=planAbilityWeather({state:{round:state.round,participants:state.participants,combatEffects:state.combatEffects,
+    effects:weatherEffects(state)},previousParticipants,cardsByPokemonId,fieldHasAirLock:airLocked(state)});
+  if(plan.clearManagedWeather)delete state.effects['managed-weather'];
+  if(plan.setWeather?.status==='set'){
+    setManagedWeather(state,plan.setWeather);
+    events.push({kind:'field',label:'Meteo · '+plan.weather,public:true});
+  }
+}
+
+async function resolveExtremeWeather(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
+  const weather=activeWeather(state);
+  if(!weather||!['temporale','desertico','vento-misterioso'].includes(weather)||airLocked(state))return;
+  const input=abilityRoundInput(state);
+  const trainersByKey:Record<string,{hpCurrent:number;attributes:Record<string,number>}>={};
+  for(const p of Object.values(state.participants)){
+    if(!p.active)continue;
+    await refreshActionVitals(db,campaign,state,p);
+    if(p.pokemonId){
+      const values=await actorValues(db,campaign,p);
+      if(!values)fail(409,'BATTLE_PARTICIPANT_STALE');
+      Object.assign(input.cardsByPokemonId[p.pokemonId],{hpCurrent:p.hpCurrent,stats:liveTraits(state,p,values).stats});
+    }else if(p.trainerId&&p.inArena){
+      const row=await db.prepare(`SELECT ${profileColumns} FROM roster r ${profileJoins} WHERE r.campaign=? AND r.trainer=?`)
+        .bind(campaign,p.trainerId).first<RollProfile>();
+      const trainer=row&&trainerRollSheet(row,String(p.trainerId));
+      if(!trainer)fail(409,'TRAINER_PROFILE_REQUIRED');
+      trainersByKey[p.key]={hpCurrent:p.hpCurrent??0,attributes:{vit:trainer.stats?.vitality??0,dex:trainer.stats?.dexterity??0}};
+    }
+  }
+  const opts={...input,trainersByKey,state:{...input.state,effects:weatherEffects(state)}};
+  const rollsByKey:Record<string,BattleRoll>={};
+  for(const check of planExtremeWeatherDamage(opts).pendingDecisions){
+    const key=check.participantKey,roll=rollBattlePool({...check,mode:'digital'});
+    rollsByKey[key]=roll;
+    events.push({kind:'weather',key,roll,label:state.participants[key].publicName+' · '+weather,public:false});
+  }
+  for(const hit of planExtremeWeatherDamage({...opts,rollsByKey}).hpChanges){
+    const p=state.participants[hit.participantKey];
+    const applied=await applyParticipantHpDelta(db,campaign,state,p,-hit.damage);
+    events.push({kind:'weather',key:p.key,label:p.publicName+' · '+weather+' · '+applied.delta+' PS',applied,public:false});
+  }
+}
+
+function abilityRoundInput(state:BattleState){
+  const cardsByPokemonId:Record<string,RoundAbilityCard>={};
+  for(const p of Object.values(state.participants)){
+    if(!p.pokemonId)continue;
+    const fx=state.closeout?.[p.pokemonId];
+    cardsByPokemonId[p.pokemonId]={dbId:p.pokemonId,hpCurrent:p.hpCurrent??0,types:p.types,abilities:p.abilities,
+      battleGroundVulnerable:!!fx?.grounded,battleGravity:!!state.effects.gravity,
+      heldEffects:heldCarrier(p).heldEffects};
+  }
+  return {state:{round:state.round,turnSequence:state.turnSequence,activeKey:state.activeKey??undefined,
+    participants:state.participants,combatEffects:state.combatEffects,effects:state.effects},cardsByPokemonId};
+}
+
+function applyRoundStats(state:BattleState,events:Record<string,unknown>[]){
+  const input=abilityRoundInput(state);
+  let plan=planRoundStatAbilities(input);
+  if(plan.pendingDecisions.length){
+    const moodyChoices:Record<string,[MoodyStat,MoodyStat]>={};
+    for(const {participantKey,stats} of plan.pendingDecisions){
+      const up=drawTarget([...stats]) as MoodyStat;
+      const down=drawTarget(stats.filter(stat=>stat!==up)) as MoodyStat;
+      moodyChoices[participantKey]=[up,down];
+    }
+    plan=planRoundStatAbilities({...input,moodyChoices});
+  }
+  for(const [key,changes] of Object.entries(plan.moodyPatches)){
+    (ensureCombatEffect(state,key).abilityStats??={}).moody=changes;
+    events.push({kind:'ability',key,label:state.participants[key].publicName+' · Altalena',details:changes,public:false});
+  }
+  for(const [key,value] of Object.entries(plan.speedBoostPatches)){
+    ensureCombatEffect(state,key).speedBoost=value;
+    events.push({kind:'ability',key,label:state.participants[key].publicName+' · Acceleratore +'+value,public:false});
+  }
+}
+
+function applyRoundOrder(state:BattleState,events:Record<string,unknown>[]){
+  const input=abilityRoundInput(state);
+  let plan=planRoundAbilityOrder(input);
+  if(plan.pendingDecisions.length){
+    const quickDrawFacesByKey:Record<string,number[]>={};
+    for(const {participantKey:key,pool} of plan.pendingDecisions){
+      const roll=rollBattlePool({mode:'digital',pool,difficulty:1,formula:'Colpolesto · almeno un 6'});
+      roll.successes=roll.faces.filter(n=>n===6).length;
+      roll.effectiveSuccesses=roll.successes;
+      roll.passed=roll.successes>0;
+      quickDrawFacesByKey[key]=roll.faces;
+      events.push({kind:'ability',key,label:state.participants[key].publicName+' · Colpolesto',roll,public:false});
+    }
+    plan=planRoundAbilityOrder({...input,quickDrawFacesByKey});
+  }
+  for(const key of plan.clearKeys)delete state.participants[key].abilityInitiative;
+  for(const [key,value] of Object.entries(plan.initiatives))state.participants[key].abilityInitiative=value;
+}
+
+async function checkTruantTurn(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
+  const key=state.activeKey,p=key?state.participants[key]:null;
+  if(!key||!p?.active||!p.pokemonId||!hasAbility(p,'truant','pigrone'))return false;
+  const fx=ensureCombatEffect(state,key);
+  if(fx.truantTurn===state.round+':'+state.turnSequence)return !!fx.truantBlocked;
+  await refreshActionVitals(db,campaign,state,p);
+  const input=abilityRoundInput(state);
+  const values=await actorValues(db,campaign,p);
+  if(!values)fail(409,'BATTLE_PARTICIPANT_STALE');
+  input.cardsByPokemonId[p.pokemonId].loyalty=values.loyalty;
+  let plan=planTruantTurn(input);
+  let roll:BattleRoll|undefined;
+  if(plan.status==='pending_roll'){
+    roll=rollBattlePool(plan.rollRequest);
+    plan=planTruantTurn({...input,loyaltyRoll:roll});
+  }
+  if(plan.status!=='applied')return false;
+  const {truantTurn,truantCheck,truantBlocked,message}=plan;
+  Object.assign(fx,{truantTurn,truantCheck,truantBlocked});
+  if(roll)events.push({kind:'ability',key,label:message,roll,trainerId:p.trainerId,public:false});
+  return truantBlocked;
+}
+
+async function assertCanSwitch(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant){
+  if(p.trapped)fail(409,'CANNOT_SWITCH','Il Pokémon è bloccato in campo.');
+  await refreshTargetHp(db,campaign,state,()=>true);
+  const reason=checkCannotSwitch({...abilityRoundInput(state),participant:p});
+  if(reason)fail(409,'CANNOT_SWITCH',reason+' impedisce il ritiro del Pokémon.');
+}
+
 async function finishBattleRound(db:D1Database,campaign:string,state:BattleState,newEvents:Record<string,unknown>[]){
   const terrain=activeTerrain(state);
   // End-of-round condition ticks, field hazards, aqua-ring/ingrain, wish heals
@@ -429,6 +593,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
     }
   }
   await finishCloseoutRound(db,campaign,state,newEvents);
+  applyRoundStats(state,newEvents);
   await restoreBalls(db,campaign,state,'roundBalls',newEvents);
   delete state.roundComplete;
   state.round+=1;
@@ -448,6 +613,9 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   }
   newEvents.push({kind:'round',label:`Round ${state.round}`});
   state.turnSequence=0;
+  applyRoundOrder(state,newEvents);
+  syncAbilityWeather(state,new Set(Object.keys(state.participants)),newEvents);
+  await resolveExtremeWeather(db,campaign,state,newEvents);
   state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state)).find(k=>(state.participants[k].hpCurrent??0)>0)??null;
 }
 
@@ -644,7 +812,7 @@ function damageCategory(raw:unknown):'physical'|'special'|'support'{
 
 function activeWeather(state:BattleState):string|null{
   for(const eff of Object.values(state.effects)){
-    if(eff.kind==='weather')return fieldWeatherSlug(eff.presetId??eff.name.toLowerCase());
+    if(eff.kind==='weather')return fieldWeatherSlug(eff.presetId??statusSlug(eff.name));
   }
   return null;
 }
@@ -1234,7 +1402,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       return {
         key:p.key,team:p.team,trainerId:p.trainerId??undefined,pokemonId:p.pokemonId??undefined,
         isPlayer:p.isPlayer,isPokemon:p.isPokemon,active:p.active,initiative:p.initiative,
-        initiativeBase:p.initiativeBase,turnOrder:p.turnOrder,inArena:p.inArena,pendingArena:p.pendingArena,
+        initiativeBase:p.initiativeBase,turnOrder:p.turnOrder,abilityInitiative:p.abilityInitiative,inArena:p.inArena,pendingArena:p.pendingArena,
         coverTurnDeferred:p.coverTurnDeferred,manualOutOfRange:p.manualOutOfRange,outOfRange:p.outOfRange,
         publicName:p.publicName,owner:p.owner,photo:p.photo,appearance:p.appearance,visible:p.visible,own,
         ...(mega?.active?{mega:true,megaName:mega.name}:{}),
@@ -1252,6 +1420,8 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
           finishedRound:Boolean(state.finishedActions?.[p.key]),
           ...(Object.values(state.effects).some(e=>e.grapple&&e.owner===p.key)?{grappling:true}:{}),
           abilityChoices:{
+            ...(master&&p.active&&p.hpCurrent&&fx?.enteredRound===state.round&&!fx.snowChoice&&hasAbility(p,'snow-warning','scendineve')
+              ?{'snow-warning':{label:'Scendineve',options:{snow:'Neve',hail:'Bufera'}}}:{}),
             ...(master&&fx?.dance&&fx.danceRound===state.round?{dancer:{label:'Sincrodanza · '+fx.dance.name,options:fx.dance.options}}:{}),
             ...(master&&p.active&&p.hpCurrent&&hasAbility(p,'run-away','fugafacile')?{'run-away':{label:'Fugafacile · dadi bonus alla prossima fuga',options:{},numeric:true}}:{}),
             ...(master&&p.active&&(p.hpCurrent??0)>0?equipmentChoices(p):{}),...(p.abilities?.some(a=>['early-bird','sveglialampo'].includes(a))&&state.conditions[p.key]?.sleep&&
@@ -1835,15 +2005,15 @@ function hasTeamAbility(state:BattleState,p:BattleParticipant,...names:string[])
 function liveTraits(state:BattleState,p:BattleParticipant,values:RosterPokemon['values']){
   const fx=state.combatEffects[p.key],traits=equippedTraits(p,fx?.traits);
   const initiative=heldBonus(heldCarrier(p),'initiative');
-  if(!traits&&!fx?.steadfast&&!fx?.abilityStats&&!initiative)return values;
+  if(!traits&&!fx?.steadfast&&!fx?.speedBoost&&!fx?.abilityStats&&!fx?.defiant&&!fx?.competitive&&!initiative)return values;
   const stats={...values.stats},derived={...values.derived},socialStats={...values.socialStats};
   for(const key of ['tough','cool','beauty','cute','clever']){
     if(typeof socialStats[key]==='number')socialStats[key]=liveValue(socialStats[key],traitDelta(traits,key));
   }
   for(const name of ['str','dex','vit','ins','spe','defense','specialDefense']){
     const abilityDelta=gasSuppressed.has(p)?0:
-      (name==='spe'?Object.values(fx?.abilityStats??{}).reduce((sum,stat)=>sum+stat.spe,0):0)+
-      (name==='dex'&&fx?.steadfast?1:0)+
+      Object.values(fx?.abilityStats??{}).reduce((sum,stat)=>sum+(stat[name]??0),0)+
+      (name==='dex'?(fx?.steadfast?1:0)+(fx?.speedBoost??0):0)+
       (name==='str'&&fx?.defiant||name==='spe'&&fx?.competitive?2:0);
     const delta=traitDelta(traits,name)+abilityDelta;
     const record=name.endsWith('Defense')||name==='defense'?derived:stats;
@@ -2589,6 +2759,7 @@ export async function mutateBattle(
   const initialRound=state.round;
   const conditionsBefore=JSON.parse(JSON.stringify(state.conditions)) as BattleState['conditions'];
   const registeredBefore=new Set(Object.keys(state.participants));
+  const activeBefore=new Set(Object.values(state.participants).filter(p=>p.active).map(p=>p.key));
   let status:BattleStatus=row.status;
   let name=row.name;
   const newEvents:Record<string,unknown>[]=[];
@@ -2606,9 +2777,16 @@ export async function mutateBattle(
     if((action==='start'||action==='resume')&&!abilitiesReady(state))
       fail(409,'BATTLE_ABILITIES_REQUIRED','Conferma una sola abilità per ogni Pokémon prima della lotta.');
     status=action==='start'||action==='resume'?'active':action==='pause'?'paused':'ended';
+    if(action==='start'){
+      await refreshTargetHp(db,campaign,state,()=>true);
+      syncAbilityWeather(state,new Set(),newEvents);
+      await resolveExtremeWeather(db,campaign,state,newEvents);
+      applyRoundOrder(state,newEvents);
+      state.activeKey=null;
+    }
     if(status==='active'&&state.ambush)state.activeKey=state.ambush.source;
     else if(status==='active'&&!state.activeKey){
-      state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state))[0]??null;
+      state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state)).find(k=>(state.participants[k].hpCurrent??0)>0)??null;
     }
     if(status==='ended'){
       const restoredMega=new Set<string>();
@@ -2818,6 +2996,16 @@ export async function mutateBattle(
       newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,public:false,
         label:p.publicName+(pendingId?' · '+state.pending[pendingId].label:' · Rinuncia a Sincrodanza'),
         ...(pendingId?{roll:state.pending[pendingId].roll}:{})});
+    }else if(body.ability==='snow-warning'){
+      const fx=state.combatEffects[key];
+      if(!p.hpCurrent||fx?.enteredRound!==state.round||fx.snowChoice||!hasAbility(p,'snow-warning','scendineve')||
+         !['snow','hail'].includes(String(body.choice)))fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+      fx.snowChoice=body.choice==='hail'?'Bufera':'Neve';
+      if(state.effects['managed-weather']?.owner===key){
+        setManagedWeather(state,planSetWeather({state:{effects:weatherEffects(state),airLock:airLocked(state)},
+          owner:key,weather:fx.snowChoice,rounds:null}));
+      }
+      newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,label:p.publicName+' · Scendineve · '+fx.snowChoice,public:false});
     }else if(body.ability==='run-away'){
       await refreshActionVitals(db,campaign,state,p);
       if(!p.hpCurrent||!hasAbility(p,'run-away','fugafacile'))fail(409,'ABILITY_CHOICE_UNAVAILABLE');
@@ -2957,7 +3145,7 @@ export async function mutateBattle(
       const eff:FieldEffect={
         key,presetId,
         name:cleanText(body.name,120)||preset?.label||key,
-        kind:cleanText(body.kind,40)||preset?.adapter||'annotation',
+        kind:preset?.adapter||cleanText(body.kind,40)||'annotation',
         rounds:typeof body.rounds==='number'&&Number.isInteger(body.rounds)&&body.rounds>=0?body.rounds:null,
         team:cleanText(body.team,40),
         secret:Boolean(body.secret),
@@ -3108,6 +3296,8 @@ export async function mutateBattle(
       fail(409,'AMBUSH_NOT_AVAILABLE');
 
     if(p.pokemonId&&!state.abilitySelections?.[String(p.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
+    if(state.activeKey===key&&state.combatEffects[key]?.truantBlocked&&hasAbility(p,'truant','pigrone')&&
+       !['noDefense','pass','withdraw','recharge'].includes(kind))fail(409,'TRUANT_BLOCKED','Pigrone impedisce di agire in questo turno.');
     if(isConditionBlockingAction(state,key,isClash(kind)?'react':kind,k=>battleConditionImmune(p,k,null,false)))
       fail(409,'CONDITION_PREVENTS_ACTION','La condizione impedisce questa azione: risolvi prima il recupero.');
     const hooks=assertMoveHooksSupported(body.hooks);
@@ -3235,7 +3425,7 @@ export async function mutateBattle(
       }
     }else if(kind==='switcher'){
       if(!p.trainerId)fail(400,'SWITCHER_REQUIRES_TRAINER');
-      if(p.trapped)fail(409,'CANNOT_SWITCH','Il Pokémon è bloccato in campo.');
+      await assertCanSwitch(db,campaign,state,p);
       const ownerKey=switcherOwnerToken(p);
       if(state.switcherRound[ownerKey]===state.round)fail(409,'SWITCHER_LIMIT','Hai già effettuato un cambio in questo round.');
       if(!canUseSwitcher(state,p,p,{forced:false,cannotSwitch:p.trapped}))fail(409,'SWITCHER_UNAVAILABLE');
@@ -3896,6 +4086,7 @@ export async function mutateBattle(
       }
       newEvents.push({kind:'held',label:`${source.publicName}: attiva ${source.heldItem||'strumento tenuto'}`,key:source.key});
     }else if(pending.kind==='switcher'&&source&&source.trainerId&&pending.switchToPokemonId){
+      await assertCanSwitch(db,campaign,state,source);
       if(state.pursuitMarks[source.key]){
         await applyParticipantHpDelta(db,campaign,state,source,-2);
         delete state.pursuitMarks[source.key];
@@ -3934,6 +4125,7 @@ export async function mutateBattle(
         };
         await initialBattleConditions(db,campaign,state,state.participants[nextKey]);
       }
+      state.participants[nextKey].abilityInitiative=source.abilityInitiative;
       if(state.activeKey===source.key)state.activeKey=nextKey;
       state.switcherRound[switcherOwnerToken(source)]=state.round;
       syncScene=true;
@@ -4359,7 +4551,35 @@ export async function mutateBattle(
       delete fx.danceVersion;
     }
   }
+  if(status==='active')for(const p of Object.values(state.participants)){
+    if(!p.pokemonId)continue;
+    if(p.active&&(action==='start'||!activeBefore.has(p.key))){
+      ensureCombatEffect(state,p.key).enteredRound=state.round;
+      if(action!=='start'&&hasAbility(p,'slow-start','lentoinizio','stall','rallentatore'))p.abilityInitiative=-1;
+    }else if(!p.active&&activeBefore.has(p.key)){
+      const fx=state.combatEffects[p.key];
+      if(fx){
+        delete fx.speedBoost;delete fx.snowChoice;delete fx.abilityStats;delete fx.truantTurn;delete fx.truantCheck;delete fx.truantBlocked;
+      }
+    }
+  }
+  if(status==='active')syncAbilityWeather(state,activeBefore,newEvents);
   await continueAutomaticPass(db,campaign,state,status,action,newEvents);
+  if(status==='active'&&abilitiesReady(state)&&!state.ambush){
+    // At most one tour, without skipping pending decisions or advancing an extra round.
+    for(let n=0;n<=Object.keys(state.participants).length;n++){
+      if(!await checkTruantTurn(db,campaign,state,newEvents)||!state.combatRules.autoPass||
+         Object.keys(state.pending).length||Object.values(state.combatEffects).some(fx=>fx.dance))break;
+      const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
+      const start=order.indexOf(state.activeKey!);
+      const next=order.slice(start+1).concat(order.slice(0,start)).find(key=>
+        (state.participants[key].hpCurrent??0)>0&&reservedActions(state,key)<battleActionLimit(state,key));
+      if(!next||start<0)break;
+      state.activeKey=next;
+      state.turnSequence++;
+      newEvents.push({kind:'auto_pass',label:'Pigrone · turno saltato',key:next,public:false});
+    }
+  }
   if(action==='close_scene'||action==='end'){
     await restoreBalls(db,campaign,state,'roundBalls',newEvents);
     await restoreBalls(db,campaign,state,'recoverableBalls',newEvents);

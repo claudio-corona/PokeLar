@@ -2561,6 +2561,53 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   sql.exec('ROLLBACK TO battle_followups; RELEASE battle_followups');
 }
 
+// Ability priority beats numeric initiative. Truant rolls only on alternating turns.
+{
+  sql.exec('SAVEPOINT battle_round_abilities');
+  const id=(await (await call('1','battle','POST',{name:'Ordine e abilità'})).json()).id;
+  const path='battle/'+id;
+  const post=async(body,status=200)=>{
+    const res=await call('1',path,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  const view=async()=>(await (await call('1',path)).json()).battle.state;
+  for(const [pid,slug,initiative] of [[71111,'truant',6],[71112,'stall',10],[71113,'speed-boost',1],[71114,'primordial-sea',0]]){
+    const profile={dbId:pid,name:slug,rank:'Rookie',types:pid===71114?'Water':'Normal',stats:{dex:2,vit:0},loyalty:0,
+      hpMax:9,hpCurrent:9,willMax:4,willCurrent:3,hpPercent:100,statusCondition:'',
+      abilities:[{id:pid,name:slug,slug}]};
+    sql.prepare("INSERT INTO admin_pokemon VALUES ('master',?,?)").run(pid,JSON.stringify(profile));
+    sql.prepare("INSERT INTO wild_profiles VALUES ('master',?,1,0,?,NULL)").run(pid,JSON.stringify(profile));
+    await post({action:'add',kind:'pokemon',pokemonId:pid,team:pid===71111?'blue':'red',initiative});
+    await post({action:'select_ability',pokemonId:pid,abilityId:pid});
+  }
+  await post({action:'settings',combatRules:{autoPass:false,autoRoll:false}});
+  await post({action:'start'});
+  const key='p:71111';
+  const opening=await view();
+  assert.equal(opening.activeKey,key);
+  assert.ok(Object.values(opening.effects).some(e=>e.name==='Temporale'));
+  assert.equal(opening.participants.find(p=>p.key===key).hp.current,7);
+  assert.equal(opening.participants.find(p=>p.key==='p:71114').hp.current,9);
+  await post({action:'participant',key:'p:71114',active:false});
+  assert.equal(Object.values((await view()).effects).some(e=>e.name==='Temporale'),false);
+  const move={action:'submit',kind:'move',key,move:{category:'support'}};
+  await post(move,409);
+  await post(move,409);
+  await post({action:'advance_turn'});
+  assert.equal((await view()).activeKey,'p:71113');
+  await post({action:'next'});
+  const state=await view();
+  assert.equal(state.activeKey,key);
+  assert.equal(state.participants.find(p=>p.key==='p:71113').pokemon.stats.dex,3);
+  const accepted=await post(move);
+  await post({action:'resolve',pendingId:accepted.pendingId,decision:'cancel'});
+  await post({action:'settings',combatRules:{autoPass:true,autoRoll:false}});
+  await post({action:'next'});
+  assert.equal((await view()).activeKey,'p:71113');
+  sql.exec('ROLLBACK TO battle_round_abilities; RELEASE battle_round_abilities');
+}
+
 // Before initiative, opposed ambush ties favor the defender. Only a winning
 // ambusher gets a single free move, then the ordinary order starts at its head.
 {
@@ -3252,7 +3299,7 @@ const weatherView=async()=>(await (await call('1',`battle/${weatherBattle}`)).js
 const weatherKeys=Object.fromEntries((await weatherView()).participants.map(p=>[p.name,p.key]));
 for(const name of ['Dry','Solar','Ice','Guard'])assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'participant',key:weatherKeys[name],hpDelta:-4})).status,200);
 for(const key of ['p:80',weatherKeys.Hydration])assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'condition_edit',key,condition:'burn'})).status,200);
-assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'field',key:'climate',presetId:'pioggia'})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'field',kind:'Meteo',scope:'global',presetId:'pioggia'})).status,200);
 const rainRound={action:'next',requestId:'weather-rain-round-once'};
 assert.equal((await call('1',`battle/${weatherBattle}`,'POST',rainRound)).status,200);
 assert.equal((await call('1',`battle/${weatherBattle}`,'POST',rainRound)).status,200);
@@ -3260,7 +3307,7 @@ assert.equal((await weatherView()).participants.find(p=>p.key==='p:80').hp.curre
 assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).hpCurrent,1);
 assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys.Hydration).conditions.length,0);
 assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'condition_edit',key:'p:80',condition:'burn',remove:true})).status,200);
-assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'field',key:'climate',presetId:'sole-cocente'})).status,200);
+assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'field',kind:'Meteo',scope:'global',presetId:'sole-cocente'})).status,200);
 assert.equal((await call('1',`battle/${weatherBattle}`,'POST',{action:'next'})).status,200);
 for(const name of ['Dry','Solar'])assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys[name]).hp.current,1);
 assert.equal((await weatherView()).participants.find(p=>p.key===weatherKeys.Guard).hp.current,2);

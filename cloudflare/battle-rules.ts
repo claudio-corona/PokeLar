@@ -435,7 +435,7 @@ export function roundEndHazardDamage(weather:string|null,types:string):number{
 
 export type TurnParticipant={
   key:string;active:boolean;isPokemon?:boolean;pokemonId?:number|null;inArena?:boolean;
-  coverTurnDeferred?:boolean;initiative:number|null;turnOrder?:number;
+  coverTurnDeferred?:boolean;initiative:number|null;turnOrder?:number;abilityInitiative?:number;initiativeBase?:number;
 };
 
 export function hasOrdinaryTurn(p:TurnParticipant):boolean{
@@ -445,12 +445,11 @@ export function hasOrdinaryTurn(p:TurnParticipant):boolean{
 export function orderedTurnKeys(participants:TurnParticipant[],trickRoom=false):string[]{
   const eligible=participants.filter(hasOrdinaryTurn);
   eligible.sort((a,b)=>{
-    if(a.turnOrder!==undefined&&b.turnOrder!==undefined&&a.turnOrder!==b.turnOrder){
-      return a.turnOrder-b.turnOrder;
-    }
-    const ia=a.initiative??-999,ib=b.initiative??-999;
-    if(ia!==ib)return trickRoom?ia-ib:ib-ia;
-    return a.key.localeCompare(b.key);
+    return (a.turnOrder??Infinity)-(b.turnOrder??Infinity)||
+      (b.abilityInitiative??0)-(a.abilityInitiative??0)||
+      Number(b.initiative!==null)-Number(a.initiative!==null)||
+      (trickRoom?-1:1)*((b.initiative??-100)-(a.initiative??-100))||
+      (b.initiativeBase??-100)-(a.initiativeBase??-100);
   });
   return eligible.map(p=>p.key);
 }

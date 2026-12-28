@@ -133,7 +133,7 @@ export type SetWeatherResult=
     status:'set';
     removeEffectKeys:string[];
     effectKey:'managed-weather';
-    effect:FieldEffectEntry;
+    effect:FieldEffectEntry&{name:string;rounds:number|null};
   };
 
 /** 1. Pure port of pokelar_battle_set_weather (lines 374-390). */

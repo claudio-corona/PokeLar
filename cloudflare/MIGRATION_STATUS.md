@@ -23,6 +23,13 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Abilità di round e meteo
+
+- Il Worker applica Rallentatore, Lentoinizio e Colpolesto all’ordine dei turni, Acceleratore e Altalena alle statistiche di fine round. Pigrone verifica la lealtà nei turni previsti. Il ritiro tramite Switcher verifica i vincoli sia alla richiesta sia alla risoluzione.
+- Le abilità possono impostare il meteo all’ingresso e rimuoverlo all’uscita. Il Master gestisce la scelta di Scendineve. Temporale, Desertico e Vento Misterioso usano le schede e le immunità effettive per i tiri e i danni di inizio round.
+- I preset selezionati dalla console usano la regola del catalogo anche quando la categoria arriva in italiano. Il caricamento riconosce le vecchie categorie salvate per i preset esistenti.
+- Verificati TypeScript e Worker su SQLite, inclusi il cambio meteo dalla console via API, le variazioni di statistica e priorità, il ritiro e i danni con immunità. Nessuna migrazione SQL. Restano da verificare gli incontri in staging e da completare gli altri effetti della patch.
+
 ## AI Studio · Abilità ed effetti di campo
 
 - Integrati i sette moduli TypeScript e i relativi controlli della patch `battle_followup_abilities.patch`. Coprono i calcoli per ingresso, scelta, contatto, forme, fine round, campo e abilità successive alla mossa. Il collegamento delle singole regole al Worker è progressivo.
