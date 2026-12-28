@@ -1,3 +1,4 @@
+import {wildIds,wildCards,wildGuard,wildVitals,planWildCapture,requireCapturable,type WildCards} from './battle-wild.ts';
 import {appendInventory,type ComponentSnapshot} from './inventory.ts';
 import {parseItemTriggerProfile,computeCaptureSeal,type ItemTriggerProfile} from './battle-item-triggers.ts';
 import {trainerSkillEntries} from '../src/data/pokeroleSkills.ts';
@@ -308,6 +309,10 @@ async function abilitySelectionView(db:D1Database,campaign:string,state:BattleSt
   const profiles=await battleProfiles(db,campaign,[...rosters.values()].flatMap(r=>r.pokemon.map(p=>p.values.dbId)));
   const valuesByPokemon=new Map<number,RosterPokemon['values']>();
   for(const roster of rosters.values())for(const p of roster.pokemon)valuesByPokemon.set(p.values.dbId,battlePokemonValues(p.values,profiles.get(p.values.dbId)));
+  if(master){
+    const wild=await wildCards(db,campaign,wildIds(state.participants));
+    for(const [id,row] of wild)valuesByPokemon.set(id,battlePokemonValues(JSON.parse(row.profile)));
+  }
   const rows=new Map<number,{pokemonId:number;name:string;required:boolean;canSelect:boolean;options:BattleAbility[]}>();
   for(const p of Object.values(state.participants)){
     if(!p.pokemonId||(!master&&p.trainerId!==trainer))continue;
@@ -553,7 +558,7 @@ async function updateFateDecisions(db:D1Database,campaign:string,state:BattleSta
     if(!roll||!p?.active||(!['move','evade'].includes(pending.kind)&&!isClash(pending.kind))||!reactionReady(state,pending)||pending.declinedFate||pending.fatePrompt===false||
       roll.willFate||roll.chanceDie||pending.accuracyLocked||pending.counted||Object.keys(pending.damageByTarget??{}).length||
       Object.keys(pending.responsesByTarget??{}).length||
-      p.pokemonId&&!p.trainerId||state.will[p.key]?.round===state.round&&state.will[p.key].roundMode==='reroll')continue;
+      state.will[p.key]?.round===state.round&&state.will[p.key].roundMode==='reroll')continue;
     if(pending.kind==='move'&&(!pending.targets.length||pending.targets.some(key=>!state.participants[key]?.active)))continue;
     const boosted=applyFateRoll(roll);
     const changesHit=pending.kind==='move'&&pending.targets.length
@@ -1402,7 +1407,7 @@ async function persistBattleConditions(db:D1Database,campaign:string,state:Battl
   const tx=mutationStates.get(db)!;
   for(const p of Object.values(state.participants)){
     if(p.pokemonId&&state.battleForms[String(p.pokemonId)]?.mega?.active)continue;
-    if(!registeredBefore.has(p.key)||!p.pokemonId||!p.trainerId)continue;
+    if(!registeredBefore.has(p.key)||!p.pokemonId)continue;
     const prior=persistentConditionRecords(before[p.key]??{}),after=persistentConditionRecords(state.conditions[p.key]??{});
     if(JSON.stringify(prior)!==JSON.stringify(after)){
       const saved=await readConditionState(db,campaign,p.pokemonId);
@@ -1422,6 +1427,10 @@ async function persistBattleConditions(db:D1Database,campaign:string,state:Battl
       tx.conditionWrites.set(p.pokemonId,JSON.stringify(record));
     }
     if(conditionKeys(before[p.key])===conditionKeys(state.conditions[p.key]))continue;
+    if(!p.trainerId){
+      p.statusCondition=battleStatusLabel(Object.keys(state.conditions[p.key]??{}),p.statusCondition);
+      continue;
+    }
     const loaded=tx.rosters.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
     const mon=loaded?.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId);
     if(!loaded||!mon)fail(409,'BATTLE_CONDITIONS_STALE');
@@ -1497,12 +1506,14 @@ type MutationState={
   catalogueReads:Map<number,string>;
   conditionRows:Map<number,{revision:number;record:Record<string,unknown>}>;
   conditionWrites:Map<number,string>;
+  wild:WildCards;
+  captureScene?:Awaited<ReturnType<typeof planWildCapture>>['scene'];
   profileReads:Map<number,string>;
   targetRevisions:Map<number,number>;
   defenseReads:Map<number,Awaited<ReturnType<typeof readBattleDefense>>&{version:string}>;
   clockRead?:BattleClockRead;
   woundReads:Map<number,string>;
-  writes:{sql:string;args:(string|number|null)[]}[];
+  writes:{sql:string;args:(string|number|null)[];suffix?:string}[];
 };
 const mutationStates=new WeakMap<D1Database,MutationState>();
 
@@ -1546,7 +1557,6 @@ async function applyRosterVitalDelta(
 
 async function spendBattleWill(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,purpose:'pain'|'reroll'|'fate'){
   const mega=!!(p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active);
-  if(p.pokemonId&&!p.trainerId&&!mega)fail(501,'WILD_POKEMON_WILL_NOT_MIGRATED');
   await refreshActionVitals(db,campaign,state,p);
   if((p.hpCurrent??0)<1||(p.willCurrent??0)<1)fail(409,'WILL_UNAVAILABLE','Il partecipante non può spendere Volontà.');
   const plan=planSpendWill(state,p,{hpCurrent:p.hpCurrent!,hpMax:p.hpMax??0,willCurrent:p.willCurrent!,willMax:p.willMax??0},purpose);
@@ -2258,14 +2268,35 @@ async function captureDestination(db:D1Database,campaign:string,trainerId:number
   return {tx,loaded,trainerId,reserve,slotNumber};
 }
 
-function addCapturedPokemonToRoster(
+async function addCapturedPokemonToRoster(
+  db:D1Database,campaign:string,
   destination:Awaited<ReturnType<typeof captureDestination>>,
   target:BattleParticipant,
   happiness:number,
   loyalty:number,
   ball?:BagItem
-):number{
+):Promise<number>{
   const {tx,loaded,trainerId,reserve,slotNumber}=destination;
+  if(target.speciesId){
+    tx.writes.push({sql:`INSERT INTO pokedex(campaign,trainer,species,seen,caught)
+      SELECT ?,?,id,1,1 FROM species WHERE id=?`,args:[campaign,trainerId,target.speciesId],
+      suffix:' ON CONFLICT(campaign,trainer,species) DO UPDATE SET seen=1,caught=1'});
+  }
+  if(target.pokemonId){
+    const row=requireCapturable(tx.wild.get(target.pokemonId));
+    if(loaded.state.pokemon.some(p=>p.values.dbId===row.pokemon))fail(409,'ROSTER_STALE');
+    const {entry,owner,scene}=await planWildCapture(db,campaign,row,trainerId,reserve,tx.writes);
+    tx.captureScene=scene;
+    Object.assign(entry.values,{slotNumber,isReserve:reserve,happiness,loyalty,
+      heldInventoryId:null,heldItemId:null,heldItemName:null,heldEquipment:null,
+      ...(ball?{pokeballItemId:ball.itemId,pokeballName:ball.name}:{})});
+    loaded.state.pokemon.push(entry);
+    tx.rosters.set(trainerId,loaded);
+    target.trainerId=trainerId;
+    target.owner=owner.name;
+    target.isPlayer=owner.trainerType==='PG';
+    return row.pokemon;
+  }
   const newDbId=4294967296+crypto.getRandomValues(new Uint32Array(1))[0];
   const parts=(target.types??'').split(/[\s/,;|]+/).filter(Boolean);
   loaded.state.pokemon.push({
@@ -2419,7 +2450,7 @@ export async function mutateBattle(
   notify:(tags:string[])=>void,
   sceneChanged:()=>void
 ){
-  const tx:MutationState={rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),targetRevisions:new Map(),defenseReads:new Map(),woundReads:new Map(),writes:[]};
+  const tx:MutationState={wild:new Map(),rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),targetRevisions:new Map(),defenseReads:new Map(),woundReads:new Map(),writes:[]};
   db=new Proxy(db,{get(target,key){const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
   mutationStates.set(db,tx);
   const campaign=member.campaignId;
@@ -2453,6 +2484,8 @@ export async function mutateBattle(
   }
 
   const state=hydrateState(row.state_json);
+  tx.wild=await wildCards(db,campaign,wildIds(state.participants));
+  wildVitals(tx.wild,campaign,state.participants);
   if(row.status!=='ended')await loadGas(db,campaign,state);
   await readEquipment(db,campaign,state,tx);
   const ambushPending=Object.values(state.pending).some(p=>p.kind==='ambush'||p.requestedBody?.kind==='ambush');
@@ -2523,13 +2556,17 @@ export async function mutateBattle(
       typeof choice!=='number'||!Number.isSafeInteger(choice)||choice<1)fail(400,'INVALID_ABILITY_SELECTION');
     const registered=Object.values(state.participants).find(p=>p.pokemonId===pokemon);
     const trainer=master?registered?.trainerId:Number(member.trainerId??0);
-    if(!trainer||(!master&&!Object.values(state.participants).some(p=>p.trainerId===trainer)))fail(403,'FORBIDDEN_PARTICIPANT');
-    const owner=await db.prepare('SELECT trainerType FROM trainers WHERE campaign=? AND id=?').bind(campaign,trainer).first<{trainerType:string}>();
-    if(!owner||(owner.trainerType==='PG'?(master||trainer!==Number(member.trainerId??0)):!master||!registered))
-      fail(403,'FORBIDDEN_ABILITY_SELECTION');
-    const loaded=await loadBattleRoster(db,campaign,trainer);
-    const mon=loaded?.battlePokemon.find(p=>p.values.dbId===pokemon);
-    if(!loaded||!mon)fail(404,'POKEMON_NOT_FOUND');
+    const wild=tx.wild.get(pokemon);
+    if(wild&&!master)fail(403,'FORBIDDEN_ABILITY_SELECTION');
+    if(!wild){
+      if(!trainer||(!master&&!Object.values(state.participants).some(p=>p.trainerId===trainer)))fail(403,'FORBIDDEN_PARTICIPANT');
+      const owner=await db.prepare('SELECT trainerType FROM trainers WHERE campaign=? AND id=?').bind(campaign,trainer).first<{trainerType:string}>();
+      if(!owner||(owner.trainerType==='PG'?(master||trainer!==Number(member.trainerId??0)):!master||!registered))
+        fail(403,'FORBIDDEN_ABILITY_SELECTION');
+    }
+    const loaded=trainer?await loadBattleRoster(db,campaign,trainer):null;
+    const mon=wild?{values:battlePokemonValues(JSON.parse(wild.profile))}:loaded?.battlePokemon.find(p=>p.values.dbId===pokemon);
+    if(!mon)fail(404,'POKEMON_NOT_FOUND');
     const previous=state.abilitySelections?.[String(pokemon)];
     if(previous&&status!=='draft'&&previous.ability.id!==choice)fail(409,'BATTLE_ABILITIES_LOCKED');
     const ability=previous&&status!=='draft'?previous.ability:battleAbilityOptions(mon.values.abilities).find(a=>a.id===choice);
@@ -2538,7 +2575,7 @@ export async function mutateBattle(
     state.abilitySelections[String(pokemon)]={ability,selectedBy:accountId};
     if(registered){registered.abilityOptions=battleAbilityOptions(mon.values.abilities);registered.abilities=abilitySlugs([ability]);}
     // Bind the possessed option to the same roster revision at commit.
-    rosterChanges.set(trainer,loaded);
+    if(trainer&&loaded)rosterChanges.set(trainer,loaded);
     newEvents.push({kind:'select_ability',key:registered?.key,trainerId:trainer,label:`${mon.values.name||'Pokémon'} · abilità scelta: ${ability.name}`,public:false});
     responsePayload={pokemonId:pokemon,abilityId:choice};
   }else if(action==='add'){
@@ -2567,7 +2604,9 @@ export async function mutateBattle(
         const ownerId=typeof body.trainerId==='number'&&body.trainerId>0?body.trainerId:null;
         if(status!=='draft'&&!state.abilitySelections?.[String(rawId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
         const r=ownerId?await loadBattleRoster(db,campaign,ownerId):null;
-        const mon=r?.battlePokemon.find(m=>m.values.dbId===rawId);
+        const wild=ownerId?undefined:(await wildCards(db,campaign,[rawId])).get(rawId);
+        if(wild)tx.wild.set(rawId,wild);
+        const mon=wild?{values:battlePokemonValues(JSON.parse(wild.profile))}:r?.battlePokemon.find(m=>m.values.dbId===rawId);
         if(!mon)fail(404,'POKEMON_NOT_FOUND');
         const key=`p:${rawId}`;
         if(state.participants[key])fail(409,'PARTICIPANT_DUPLICATE');
@@ -2580,6 +2619,7 @@ export async function mutateBattle(
           publicName:cleanText(body.publicName,120)||monName,name:monName,owner:tr?.name,
           statusCondition:mon.values.statusCondition,
           species:mon.values.species,speciesId:mon.values.speciesId??null,rank:mon.values.rank,
+          captureDex:mon.values.stats?.dex,
           heldItem:mon.values.heldItemName??undefined,
           abilityOptions:battleAbilityOptions(mon.values.abilities),
           abilities:abilitySlugs(state.abilitySelections?.[String(rawId)]?[state.abilitySelections[String(rawId)].ability]:[]),
@@ -2727,6 +2767,7 @@ export async function mutateBattle(
       if(typeof body.team==='string')p.team=cleanText(body.team,40)||p.team;
       if(typeof body.visible==='boolean')p.visible=body.visible;
       if(typeof body.publicName==='string')p.publicName=cleanText(body.publicName,120)||p.publicName;
+      if(p.captured)fail(409,'CAPTURE_ALREADY_COMPLETED');
       if(typeof body.active==='boolean')p.active=body.active;
       if(typeof body.trapped==='boolean')p.trapped=body.trapped;
       if(typeof body.initiative==='number'||body.initiative===null)p.initiative=body.initiative;
@@ -2896,7 +2937,7 @@ export async function mutateBattle(
     if(!target||!target.isPokemon||target.trainerId!==null||!target.active||target.captured)fail(404,'CAPTURE_TARGET_NOT_FOUND');
     const trainerId=Number(body.trainerId);
     const destination=await captureDestination(db,campaign,trainerId,body.reserve);
-    const caughtId=addCapturedPokemonToRoster(destination,target,2,1);
+    const caughtId=await addCapturedPokemonToRoster(db,campaign,destination,target,2,1);
     target.active=false;
     target.captured=true;
     newEvents.push({kind:'capture',label:`${target.publicName} catturato!`,key,public:true});
@@ -3037,6 +3078,7 @@ export async function mutateBattle(
       if(!p.hpCurrent)fail(409,'CAPTURE_TRAINER_UNAVAILABLE');
       const victim=state.participants[targets[0]];
       if(!victim||!victim.isPokemon||victim.trainerId!==null||!victim.active)fail(409,'CAPTURE_TARGET_INVALID');
+      if(victim.pokemonId)requireCapturable(tx.wild.get(victim.pokemonId));
       inventoryId=typeof body.inventoryId==='number'&&Number.isInteger(body.inventoryId)?body.inventoryId:0;
       if(!inventoryId)fail(400,'MISSING_BALL_ITEM');
       const bagItem=await peekBagItem(db,campaign,ownerId,inventoryId);
@@ -3092,7 +3134,7 @@ export async function mutateBattle(
       if(!nextMon||nextMon.values.hpCurrent<=0)fail(409,'SWITCH_POKEMON_UNAVAILABLE');
       if(!state.abilitySelections?.[String(nextMon.values.dbId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
     }else if(kind==='mega'){
-      if(!p.isPokemon||!p.pokemonId)fail(400,'MEGA_REQUIRES_POKEMON');
+      if(!p.isPokemon||!p.pokemonId||!p.trainerId)fail(400,'MEGA_REQUIRES_POKEMON');
       if(p.trainerId&&state.megaUsed?.[String(p.trainerId)]!==undefined)fail(409,'MEGA_ALREADY_USED','L’Allenatore ha già usato la Megaevoluzione.');
       if(hasBattleMega(state,p.pokemonId))fail(409,'ALREADY_MEGA');
       if((p.willCurrent??0)<1)fail(409,'WILL_UNAVAILABLE','Serve almeno 1 Punto Volontà per megaevolvere.');
@@ -3125,10 +3167,11 @@ export async function mutateBattle(
     let move=kind==='move'&&body.move&&typeof body.move==='object'?body.move as BattleMove:undefined;
     if(kind==='move'&&body.reactionTo&&body.moveId===undefined)fail(409,'MOVE_NOT_REACTION');
     if(kind==='move'&&body.moveId!==undefined){
-      if(typeof body.moveId!=='number'||!Number.isSafeInteger(body.moveId)||body.moveId<1||!p.trainerId||!p.pokemonId)
+      if(typeof body.moveId!=='number'||!Number.isSafeInteger(body.moveId)||body.moveId<1||!p.pokemonId)
         fail(400,'INVALID_MOVE');
-      const loaded=orderRoster??await loadBattleRoster(db,campaign,p.trainerId);
-      const pokemon=loaded?.battlePokemon.find(mon=>mon.values.dbId===p.pokemonId);
+      const loaded=orderRoster??(p.trainerId?await loadBattleRoster(db,campaign,p.trainerId):null);
+      const wild=tx.wild.get(p.pokemonId);
+      const pokemon=wild?{values:battlePokemonValues(JSON.parse(wild.profile))}:loaded?.battlePokemon.find(mon=>mon.values.dbId===p.pokemonId);
       const known=pokemon?.values.moves?.find(move=>move.id===body.moveId);
       if(!known||!known.isLearned||!known.isPrepared)fail(409,'MOVE_NOT_PREPARED');
       move={...known};
@@ -3231,7 +3274,7 @@ export async function mutateBattle(
             {mechanicsProfile:{mechanics:[{kind:'closeoutDice',mode:move.closeoutDice}]}},move));
         }
       }
-      if(loaded)rosterChanges.set(p.trainerId,loaded);
+      if(loaded&&p.trainerId)rosterChanges.set(p.trainerId,loaded);
     }
     if(kind==='move'&&targets.length>1&&hooks.length)fail(501,'MULTI_TARGET_HOOKS_NOT_MIGRATED');
     const parent=typeof body.reactionTo==='string'?state.pending[body.reactionTo]:undefined;
@@ -3606,6 +3649,7 @@ export async function mutateBattle(
         fail(409,'CAPTURE_TRAINER_REQUIRED');
       await refreshActionVitals(db,campaign,state,source);
       if(!source.hpCurrent)fail(409,'CAPTURE_TRAINER_UNAVAILABLE');
+      if(victim.pokemonId)requireCapturable(tx.wild.get(victim.pokemonId));
       const current=await peekBagItem(db,campaign,pending.trainerId,pending.inventoryId);
       const verifyBall=(ball:BagItem)=>{
         if(!ball.itemId||ball.itemId!==pending.captureItemId||ball.name!==pending.captureBall||
@@ -3662,7 +3706,7 @@ export async function mutateBattle(
         let captureResult='Pokémon catturato';
         if(captured){
           const happiness=Math.min(5,(preview.knockedOut?0:2)+(seal?.happinessBonus??0));
-          const caughtId=addCapturedPokemonToRoster(destination,victim,
+          const caughtId=await addCapturedPokemonToRoster(db,campaign,destination,victim,
             happiness,preview.knockedOut?0:1,current);
           victim.active=false;
           victim.captured=true;
@@ -4186,6 +4230,7 @@ export async function mutateBattle(
   }
   restoreAbilities(state);
   await persistBattleConditions(db,campaign,state,conditionsBefore,registeredBefore);
+  wildVitals(tx.wild,campaign,state.participants,tx.writes);
   const nextRev=row.revision+1;
   const nonce=crypto.randomUUID();
   const guardSql='EXISTS(SELECT 1 FROM battle_encounters WHERE campaign=? AND id=? AND last_nonce=?)';
@@ -4205,6 +4250,8 @@ export async function mutateBattle(
           SELECT 1 FROM bags WHERE campaign=? AND trainer=j.value->>'$.trainer' AND token=j.value->>'$.token'))
         AND NOT EXISTS(SELECT 1 FROM json_each(?) j JOIN reservations rs
           ON rs.campaign=? AND rs.trainer=j.value->>'$.trainer' AND rs.inventory=j.value->>'$.inventory' WHERE rs.quantity>0)
+        ${tx.wild.size?wildGuard:''}
+        ${tx.captureScene?'AND '+tx.captureScene.guard:''}
         ${tx.defenseReads.size?`AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE j.value IS NOT (${battleDefenseGuardSQL}))`:''}
         ${tx.clockRead?`AND ? IS (${battleClockSnapshotSQL})`:''}
         ${tx.woundReads.size?`AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE j.value IS NOT (${battleWoundsGuardSQL}))`:''}
@@ -4217,6 +4264,8 @@ export async function mutateBattle(
         JSON.stringify(Object.fromEntries(tx.catalogueReads)),
         JSON.stringify(Object.fromEntries(tx.profileReads)),campaign,
         JSON.stringify([...tx.bags].map(([trainer,row])=>({trainer,token:row.token}))),campaign,JSON.stringify(tx.consumed),campaign,
+        ...(tx.wild.size?[JSON.stringify(Object.fromEntries(tx.wild)),campaign,battleId]:[]),
+        ...(tx.captureScene?.params??[]),
         ...(tx.defenseReads.size?[JSON.stringify(Object.fromEntries([...tx.defenseReads].map(([pokemon,read])=>[pokemon,read.snapshot]))),campaign,campaign,campaign]:[]),
         ...(tx.clockRead?[tx.clockRead.snapshot,campaign]:[]),
         ...(tx.woundReads.size?[JSON.stringify(Object.fromEntries(tx.woundReads)),campaign]:[]),
@@ -4225,7 +4274,8 @@ export async function mutateBattle(
       SELECT ?,?,?,? WHERE ${guardSql}`)
       .bind(campaign,battleId,ev.kind==='round'?state.round:initialRound,JSON.stringify(ev),campaign,battleId,nonce)),
     db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${guardSql}`)
-      .bind(campaign,accountId,`battle_${action}:${battleId}`,campaign,battleId,nonce)
+      .bind(campaign,accountId,`battle_${action}:${battleId}`,campaign,battleId,nonce),
+    ...(tx.captureScene?.writes??[])
   ];
   if(requestId){
     statements.push(db.prepare(`INSERT OR IGNORE INTO battle_request_receipts(campaign,battle,request_id,actor_account,revision,response_json,fingerprint)
@@ -4246,7 +4296,7 @@ export async function mutateBattle(
       ON CONFLICT(campaign,pokemon) DO UPDATE SET revision=battle_condition_state.revision+1,record=excluded.record`)
     .bind(campaign,pokemon,record,campaign,battleId,nonce));
   for(const write of tx.writes){
-    const sql=write.sql+' AND '+guardSql;
+    const sql=write.sql+' AND '+guardSql+(write.suffix??'');
     statements.push(db.prepare(sql).bind(...write.args,campaign,battleId,nonce));
   }
   const results=await db.batch<{id:number}>(statements);

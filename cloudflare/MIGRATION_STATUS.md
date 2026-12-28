@@ -23,6 +23,13 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Selvatici e Pokédex
+
+- Il Master può schierare un Pokémon di campagna senza proprietario tramite il suo ID, scegliere un’abilità posseduta e usare le mosse preparate. PS, Volontà e condizioni vengono salvati sulle schede dei selvatici.
+- La cattura diretta e il sigillo conservano l’identità del selvatico. Il batch D1 controlla scheda, proprietario, presenza in altri incontri, revisione della squadra e stato della scena. Aggiorna titolarità, profilo, posizione in squadra o riserva, scena e Pokédex. La registrazione della specie conserva le note del giocatore.
+- TypeScript e controllo Worker su SQLite superati, inclusi divieto di cattura, accesso del Master, vitali, riserva, note private e ripetizione del comando. Nessuna nuova migrazione. Il workflow del recupero delle Ball è passato.
+- Da completare i casi speciali di reazione e strumenti dei selvatici e il collaudo con Regia Luoghi. I partecipanti creati liberamente senza scheda di campagna continuano a usare l’adattatore esistente.
+
 ## Combattimenti · Lancio e sigilli delle Poké Ball
 
 - La destinazione viene verificata prima del sigillo. Lo slot segue la numerazione della squadra o della riserva. Oltre il sesto slot attivo il Master può riprovare in riserva senza ripetere il lancio. La cattura diretta verifica anche l’allenatore destinatario e lo stato dell’esemplare. Aggiunto controllo su squadra piena, conservazione della Ball e replay in riserva.
@@ -32,7 +39,6 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 - Il lancio usa il maggiore fra Forza e Destrezza più Lancio. Il Master può indicare il tiro del sigillo, il contesto, la difficoltà per ranghi fuori tabella e il peso mancante. I tiri automatici sono eseguiti dal Worker. Lancio fallito o respinto conserva la Ball salvo rottura. Il consumo verifica l’identità della Ball e la versione del profilo.
 - I sigilli supportano dadi fissi, round, peso, Destrezza, notte, grotta, cattura garantita e bonus di Felicità. Rimane il percorso Master per le Ball senza profilo. Aggiunto controllo SQLite su respinta, sostituzione dell’oggetto, limite dei successi, notte e replay. Gas Reagente ha superato i controlli di staging.
 - Dopo un sigillo fallito, Raccattapalle restituisce la Ball a fine round. Senza questa abilità, uno scarto di almeno tre successi rende inutilizzabile la Ball, altrimenti torna a fine scena. Il Master può richiedere il tiro digitale di Fugafacile per un bersaglio cosciente con l’abilità attiva. Le code interne vengono svuotate nello stesso batch D1 della Borsa e del registro. Controllo mirato su fallimento normale e critico, ultimo esemplare e chiusura ripetuta. Il workflow degli slot è passato.
-- Restano da completare il collegamento dei selvatici persistenti alle schede di campagna e al Pokédex, la produzione dei bonus di fuga e il collaudo con l’interfaccia. L’assegnazione attuale dei partecipanti personalizzati resta quella dell’adattatore di battaglia.
 
 ## Combattimenti · Gas Reagente
 

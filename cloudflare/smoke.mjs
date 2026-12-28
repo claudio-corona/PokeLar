@@ -2208,6 +2208,59 @@ sql.prepare("UPDATE bags SET items=?,token='battle-bag-7g' WHERE campaign='maste
   {dbId:9004,itemId:13,name:'Scuro Ball',quantity:1,availableQuantity:1}
 ]));
 
+// The same wild campaign ID survives capture. Master notes never enter the player profile.
+{
+  sql.exec('SAVEPOINT battle_wild');
+  const id=71077,key='p:'+id;
+  const profile={dbId:id,name:'Selvatico',speciesId:71078,species:'Prova',rank:'Rookie',types:'Normal',
+    hpMax:9,hpCurrent:8,willMax:4,willCurrent:3,hpPercent:89,statusCondition:'',hungerPercent:75,
+    abilities:[{id:711,name:'Fugafacile',slug:'run-away'}]};
+  sql.exec(`INSERT INTO species(id,dex,name) VALUES(71078,'#71078','Prova');
+    INSERT INTO pokedex VALUES ('master',2,71078,1,0,'nota precedente')`);
+  sql.prepare("INSERT INTO admin_pokemon VALUES ('master',?,?)").run(id,JSON.stringify({...profile,trainerId:null,masterNotes:'privato71',battleProfile:{capturable:false}}));
+  sql.prepare("INSERT INTO wild_profiles VALUES ('master',?,1,0,?,NULL)").run(id,JSON.stringify(profile));
+  const created=await (await call('1','battle','POST',{name:'Cattura persistente'})).json();
+  const url='battle/'+created.id;
+  const post=async(body,status=200,actor='1')=>{
+    const res=await call(actor,url,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  await post({action:'add',kind:'trainer',trainerId:2,team:'blu'});
+  await post({action:'add',kind:'pokemon',pokemonId:id,team:'rossa'});
+  const choice={action:'select_ability',pokemonId:id,abilityId:711};
+  await post(choice,403,'2');
+  await post(choice);
+  await post({action:'start'});
+  await post({action:'participant',key,hpDelta:-2,willDelta:-1});
+  const wild=JSON.parse(sql.prepare("SELECT profile FROM wild_profiles WHERE campaign='master' AND pokemon=?").get(id).profile);
+  assert.equal(wild.hpCurrent,6);
+  assert.equal(wild.willCurrent,2);
+  const capture={action:'captureDirect',trainerId:2,key,reserve:true,requestId:'wild-direct-71077'};
+  await post(capture,403,'2');
+  await post(capture,409);
+  assert.equal(sql.prepare("SELECT count(*) n FROM holders WHERE pokemon=?").get(id).n,0);
+  sql.prepare("UPDATE admin_pokemon SET card=json_set(card,'$.battleProfile.capturable',json('true')) WHERE campaign='master' AND pokemon=?").run(id);
+  const receipt=await post(capture);
+  assert.equal(receipt.pokemonDbId,id);
+  assert.deepEqual(await post(capture),receipt);
+  await post({...capture,requestId:'wild-direct-repeat'},404);
+  assert.equal(sql.prepare("SELECT trainer FROM holders WHERE campaign='master' AND pokemon=?").get(id).trainer,2);
+  const saved=sql.prepare("SELECT profile,master_notes FROM profiles WHERE campaign='master' AND pokemon=?").get(id);
+  assert.equal(saved.master_notes,'privato71');
+  assert.doesNotMatch(saved.profile,/privato71|battleProfile/);
+  const party=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+  const mons=party.pokemon.filter(p=>p.values.dbId===id);
+  assert.equal(mons.length,1);
+  assert.equal(mons[0].values.isReserve,true);
+  assert.equal(mons[0].values.hpCurrent,6);
+  assert.equal(mons[0].values.hungerPercent,75);
+  const dex=sql.prepare("SELECT seen,caught,notes FROM pokedex WHERE campaign='master' AND trainer=2 AND species=71078").get();
+  assert.deepEqual([dex.seen,dex.caught,dex.notes],[1,1,'nota precedente']);
+  assert.doesNotMatch(await (await call('2',url)).text(),/privato71/);
+  sql.exec('ROLLBACK TO battle_wild; RELEASE battle_wild');
+}
+
 const b7gRes=await (await call('1','battle','POST',{name:'Test Arena 7G'})).json();
 const bid7g=b7gRes.id;
 assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'add',kind:'trainer',trainerId:2,team:'blu',initiative:8,inArena:true})).status,200);
