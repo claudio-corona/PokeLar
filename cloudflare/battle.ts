@@ -1,3 +1,5 @@
+import {planItemLeftovers,isManualDamageAllowed} from './battle-item-held-round.ts';
+import {planAutoBerry} from './battle-held-events-planner.ts';
 import {planEatBerry,planApplyBerry,type BerryCombatEffects} from './battle-held-berries-planner.ts';
 import {areBattleAbilitiesReady as abilitiesReady,planSelectAbility,buildAbilitySelectionView,type AbilitySelectionPokemonRow} from './battle-ability-selection-planner.ts';
 import {planCloseoutLifeDewRound} from './battle-closeout-runtime.ts';
@@ -208,10 +210,11 @@ type MegaFormRecord={
   originalWill?:{painIgnored:number;spentLast:boolean;roundMode:'reroll'|'fate'|null;round:number};
   originalStabilized?:{campaignHour:number|null};
 };
-type ReturnedBall={trainer:number;inventory:number;item:ComponentSnapshot};
+type ReturnedItem={trainer:number;inventory:number;item:ComponentSnapshot};
 type BattleState={
-  roundBalls?:ReturnedBall[];
-  recoverableBalls?:ReturnedBall[];
+  roundBalls?:ReturnedItem[];
+  recoverableBalls?:ReturnedItem[];
+  harvest?:Array<ReturnedItem & {holder:number;equipment:unknown}>;
   round:number;activeKey:string|null;turnSequence:number;official:boolean;sceneEnded:boolean;roundComplete?:boolean;
   allowNormal:boolean;description:string;notes:string;registerDex:boolean;location:string;outcome:string;
   moduleRules:Record<string,string>;
@@ -533,6 +536,65 @@ async function assertCanSwitch(db:D1Database,campaign:string,state:BattleState,p
   if(reason)fail(409,'CANNOT_SWITCH',reason+' impedisce il ritiro del Pokémon.');
 }
 
+async function applyHeldRecovery(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,
+  events:Record<string,unknown>[]){
+  const trainer=p.trainerId,id=p.pokemonId;
+  if(!trainer||!id)return false;
+  const gear=heldCarrier(p);
+  const effect=gear.heldEffects?.find(e=>e.kind==='roundEndHeal');
+  if(!effect&&canonicalPassiveHeldRule(p.heldItem)!=='leftovers')return false;
+  if((p.hpCurrent??0)>=(p.hpMax??0)||(state.healing?.[p.key]??0)>=3)return true;
+  const card=await actorValues(db,campaign,p);
+  const inventory=card?.heldInventoryId;
+  if(!inventory||card.heldItemName!==p.heldItem){
+    events.push({kind:'held',key:p.key,label:p.publicName+' · Avanzi senza collegamento alla Borsa · verifica Master',public:false});
+    return true;
+  }
+  const bag=await recoveryBag(db,campaign,trainer);
+  let row=bag.items.find(i=>i.dbId===inventory);
+  const holder=row?.equippedTo?.find(e=>e.pokemonId===id);
+  if(!row||!holder||row.name!==p.heldItem||!row.itemId||row.quantity<1||card.heldItemId&&card.heldItemId!==row.itemId)
+    fail(409,'BATTLE_HELD_CHANGED');
+  const snapshot=row as ComponentSnapshot;
+  const plan=planItemLeftovers({state:{round:state.round,healing:state.healing,combatEffects:state.combatEffects},member:p,
+    card:{...advancedCard(state,p),trainerId:trainer,heldItemName:p.heldItem,heldItemId:row.itemId,heldInventoryId:inventory,
+      _heldEffects:[effect??{kind:'roundEndHeal',amount:1,lifetimeHealedLimit:3}]},
+    inventoryRow:{id:inventory,quantity:row.quantity,used_count:row.usedCount??0,max_uses:snapshot.maxUses??null,
+      units_json:row.units?.length?JSON.stringify(row.units):null}});
+  if(!plan.hpDelta||plan.nextUsedCount===null){
+    if(plan.message)events.push({kind:'held',key:p.key,label:plan.message,public:false});
+    return true;
+  }
+  const actual=await closeoutHeal(db,campaign,state,p,plan.hpDelta);
+  if(!actual)return true;
+  const tx=mutationStates.get(db)!;
+  if(plan.consumeItem&&actual===plan.hpDelta){
+    await consumeEquippedHeld(db,campaign,state,p);
+    state.heldUsed[p.key]=true;
+  }else{
+    tx.consumed.push({trainer,inventory});
+    const split=plan.splitPlan;
+    if(split){
+      const mon=tx.rosters.get(trainer)?.state.pokemon.find(m=>m.values.dbId===id);
+      if(!mon)fail(409,'BATTLE_HELD_CHANGED');
+      row.quantity=split.remainingQuantity;
+      row.usedCount=split.remainingUsed;
+      row.units=split.remainingUnits;
+      row.equippedTo=row.equippedTo!.filter(e=>e.pokemonId!==id);
+      appendInventory({trainer,...bag} as Parameters<typeof appendInventory>[0],
+        {...snapshot,section:row.section||'BORSA'},1,snapshot.maxUses??null);
+      row=bag.items[bag.items.length-1];
+      row.equippedTo=[holder];row.availableQuantity=0;row.units=split.movedUnit??[];
+      Object.assign(mon.values,{heldInventoryId:row.dbId,heldItemId:row.itemId,heldItemName:row.name});
+    }
+    row.usedCount=plan.nextUsedCount-plan.hpDelta+actual;
+    if(row.units?.length)row.units[0].usedCount=row.usedCount;
+  }
+  events.push({kind:'held',key:p.key,label:p.publicName+' · '+card.heldItemName+' · +'+actual+' PS'+
+    (p.heldItem?'':' · esaurito')});
+  return true;
+}
+
 async function finishBattleRound(db:D1Database,campaign:string,state:BattleState,newEvents:Record<string,unknown>[]){
   const terrain=activeTerrain(state);
   // End-of-round condition ticks, field hazards, aqua-ring/ingrain, wish heals
@@ -591,22 +653,27 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
     }
     if((p.hpCurrent??0)>0){
       let heldHeal=0;
-      if(!isHeldBlockedByAbility(p.abilities)){
+      if(!gearBlocked(state,p)){
         const passive=canonicalPassiveHeldRule(p.heldItem);
-        if(passive==='leftovers'){
+        const recovered=await applyHeldRecovery(db,campaign,state,p,newEvents);
+        const damage=heldBonus(heldCarrier(p),'roundEndDamage');
+        if(damage>0&&isManualDamageAllowed(p.abilities,'indirect')){
+          const applied=await applyParticipantHpDelta(db,campaign,state,p,-damage);
+          newEvents.push({kind:'held',key:p.key,label:p.publicName+' · '+p.heldItem+' · '+(-applied.delta)+' danni'});
+        }else if(!recovered&&passive==='leftovers'){
           heldHeal=1;
-        }else if(passive==='black-sludge'){
+        }else if(!recovered&&!damage&&passive==='black-sludge'){
           const isPoison=(p.types??'').split(/[\s/,;|]+/).map(typeKey).includes('poison');
           if(isPoison)heldHeal=1;
-          else if((p.hpCurrent??0)>0){
+          else if(isManualDamageAllowed(p.abilities,'indirect')){
             await applyParticipantHpDelta(db,campaign,state,p,-1);
             newEvents.push({kind:'held',label:`${p.publicName}: Fangopece infligge 1 danno`,key:p.key});
           }
         }
       }
       if(heldHeal){
-        const amount=await allowedHealAmount(db,campaign,p,state,heldHeal);
-        if(amount>0){await applyParticipantHpDelta(db,campaign,state,p,amount);newEvents.push({kind:'held',key:p.key,label:`${p.publicName} · +${amount} PS`});}
+        const amount=await closeoutHeal(db,campaign,state,p,heldHeal);
+        if(amount>0){newEvents.push({kind:'held',key:p.key,label:`${p.publicName} · +${amount} PS`});}
       }
     }
   }
@@ -615,6 +682,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   for(const p of Object.values(state.participants))await updateFury(db,campaign,state,p,newEvents);
   await finishCloseoutRound(db,campaign,state,newEvents);
   await resolveGrudge(db,campaign,state,newEvents);
+  await triggerBattleBerries(db,campaign,state,newEvents);
   applyRoundStats(state,newEvents);
   await restoreBalls(db,campaign,state,'roundBalls',newEvents);
   delete state.roundComplete;
@@ -1467,7 +1535,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
           abilityChoices:{
             ...(master&&p.active&&p.hpCurrent&&hasAbility(p,'ripen','maturazione')
               ?{ripen:{label:'Maturazione · PS curati dalla Bacca',options:{},numeric:true}}:{}),
-            ...(master&&p.active&&p.hpCurrent&&fx?.cudChew?.length&&hasAbility(p,'cud-chew','ruminante')
+            ...(master&&p.active&&p.hpCurrent&&!fieldBlocksGear(state)&&fx?.cudChew?.length&&hasAbility(p,'cud-chew','ruminante')
               ?{'cud-chew':{label:'Ruminante · riattiva la Bacca',options:Object.fromEntries(fx.cudChew.map((b,i)=>[String(i),b.name]))}}:{}),
             ...(master&&p.active&&p.hpCurrent&&fx?.enteredRound===state.round&&!fx.snowChoice&&hasAbility(p,'snow-warning','scendineve')
               ?{'snow-warning':{label:'Scendineve',options:{snow:'Neve',hail:'Bufera'}}}:{}),
@@ -1964,6 +2032,41 @@ function rememberItem(state:BattleState,user:BattleParticipant,target:BattlePart
   const event=createItemHistoryEvent(state,user,target,name,outcome,1,extra);
   (state.itemHistory??=[]).push(event);
 }
+function fieldBlocksGear(state:BattleState){
+  return Object.values(state.effects).some(e=>
+    e.kind==='magic-room'||e.presetId==='magic-room'||e.kind==='itemRestriction');
+}
+
+function gearBlocked(state:BattleState,p:BattleParticipant){
+  return isHeldBlockedByAbility(p.abilities)||fieldBlocksGear(state);
+}
+
+async function triggerBattleBerries(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
+  for(const p of Object.values(state.participants)){
+    const name=p.heldItem,rule=canonicalBerryRule(name);
+    if(!name||!rule||!p.active||!p.trainerId||!p.pokemonId||state.heldUsed[p.key]||gearBlocked(state,p)||
+       Object.values(state.pending).some(q=>q.key===p.key&&q.kind==='held'))continue;
+    const fx=state.combatEffects[p.key];
+    const ripen=isRipenHealingBerry(rule,p.abilities);
+    const healing=(ripen?fx?.ripenHealing:rule.hp)??0;
+    if(healing<(rule.hp??0))continue;
+    const eligible=()=>planAutoBerry({state,member:p,card:{...advancedCard(state,p),heldItemName:name},
+      conditionPhase:!rule.hp,berryBlocked:isBerryBlockedByOpponent(state.participants,p)}).trigger;
+    if(!eligible())continue;
+    const card=await actorValues(db,campaign,p);
+    if(!card?.heldInventoryId||card.heldItemName!==name)continue;
+    await refreshActionVitals(db,campaign,state,p);
+    if(!eligible()||(rule.hp&&!await allowedHealAmount(db,campaign,p,state,healing)))continue;
+    await consumeEquippedHeld(db,campaign,state,p,true,card.heldInventoryId);
+    const result=await applyBattleBerry(db,campaign,state,p,name,rule,healing);
+    state.heldUsed[p.key]=true;
+    if(ripen)delete fx.ripenHealing;
+    const effects=result.removedConditions.map(k=>'Rimosso stato '+BATTLE_CONDITIONS[k].label);
+    if(result.delta)effects.push('+'+result.delta+' PS');
+    events.push({kind:'held',key:p.key,label:p.publicName+' · '+name+' · '+effects.join(', ')});
+  }
+}
+
 async function applyBattleBerry(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,
   name:string,rule:NonNullable<ReturnType<typeof canonicalBerryRule>>,healing:number,repeat=false){
   await refreshActionVitals(db,campaign,state,p);
@@ -1995,6 +2098,11 @@ async function consumeEquippedHeld(db:D1Database,campaign:string,state:BattleSta
   const item=heldItemFromCard({heldItemId:metadata.heldItemId,heldInventoryId:inventory,heldItemName:metadata.heldItemName,
     trainerId:p.trainerId,dbId:p.pokemonId});
   rememberItem(state,p,p,consumed.name!,berry?'eaten':'spent',berry?{berryRule:canonicalBerryRule(consumed.name)}:{item});
+  if(berry&&hasAbility(p,'harvest','coglibacche')&&consumed.itemId&&consumed.name){
+    const snapshot:ComponentSnapshot={...consumed as ComponentSnapshot,itemId:consumed.itemId,name:consumed.name,
+      section:consumed.section||'BORSA',isStackable:(consumed as ComponentSnapshot).isStackable??true};
+    (state.harvest??=[]).push({trainer:p.trainerId,inventory,holder:p.pokemonId,item:snapshot,equipment:metadata.heldEquipment});
+  }
   mon.values.heldInventoryId=null;
   mon.values.heldItemId=null;
   mon.values.heldItemName=null;
@@ -2965,22 +3073,56 @@ function queueBall(state:BattleState,queue:'roundBalls'|'recoverableBalls',train
   (state[queue]??=[]).push({trainer,inventory:ball.dbId,item});
 }
 
+async function recoveryBag(db:D1Database,campaign:string,trainer:number){
+  const tx=mutationStates.get(db)!;
+  let bag=tx.bags.get(trainer);
+  if(!bag){
+    const row=await db.prepare('SELECT token,items FROM bags WHERE campaign=? AND trainer=?')
+      .bind(campaign,trainer).first<{token:string;items:string}>();
+    if(!row)fail(409,'BAG_NOT_AVAILABLE');
+    bag={token:row.token,items:JSON.parse(row.items)};
+    tx.bags.set(trainer,bag);
+  }
+  return bag;
+}
+
+// Harvest is a closeout event. Keep the consumed snapshot even if the holder leaves the field.
+async function restoreHarvest(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
+  const tx=mutationStates.get(db)!;
+  for(const {trainer,holder,inventory,item,equipment} of state.harvest??[]){
+    const bag=await recoveryBag(db,campaign,trainer);
+    let entry=bag.items.find(i=>i.dbId===inventory&&i.itemId===item.itemId&&i.name===item.name);
+    if(entry){
+      entry.quantity++;
+      entry.availableQuantity=(entry.availableQuantity??(entry.quantity-1-(entry.equippedTo?.length??0)))+1;
+    }else{
+      appendInventory({trainer,...bag} as Parameters<typeof appendInventory>[0],item,1,null);
+      entry=bag.items[bag.items.length-1];
+    }
+    const roster=tx.rosters.get(trainer)??await loadRoster(db,campaign,trainer);
+    const mon=roster?.state.pokemon.find(m=>m.values.dbId===holder)?.values;
+    if(roster&&mon&&!mon.heldInventoryId&&!mon.heldItemId&&!mon.heldItemName&&
+        !bag.items.some(i=>i.equippedTo?.some(e=>e.pokemonId===holder))){
+      tx.rosters.set(trainer,roster);
+      (entry.equippedTo??=[]).push({pokemonId:holder,name:mon.name??mon.species??'Pokémon'});
+      entry.availableQuantity=entry.availableQuantity!-1;
+      Object.assign(mon,{heldInventoryId:entry.dbId,heldItemId:item.itemId,heldItemName:item.name,heldEquipment:equipment??null});
+      const p=state.participants['p:'+holder];
+      if(p?.trainerId===trainer)p.heldItem=item.name;
+    }
+    events.push({kind:'held',trainerId:trainer,label:'Coglibacche · '+item.name+' recuperata',public:false});
+  }
+  delete state.harvest;
+}
+
 async function restoreBalls(db:D1Database,campaign:string,state:BattleState,queue:'roundBalls'|'recoverableBalls',
   events:Record<string,unknown>[]){
   const balls=state[queue];
   if(!balls?.length)return;
-  const tx=mutationStates.get(db)!;
   for(const {trainer,inventory,item} of balls){
     if(!Number.isSafeInteger(trainer)||!Number.isSafeInteger(inventory)||!item?.itemId||!item.name)
       fail(409,'INVALID_CAPTURE_LEDGER');
-    let bag=tx.bags.get(trainer);
-    if(!bag){
-      const row=await db.prepare('SELECT token,items FROM bags WHERE campaign=? AND trainer=?')
-        .bind(campaign,trainer).first<{token:string;items:string}>();
-      if(!row)fail(409,'BAG_NOT_AVAILABLE');
-      bag={token:row.token,items:JSON.parse(row.items)};
-      tx.bags.set(trainer,bag);
-    }
+    const bag=await recoveryBag(db,campaign,trainer);
     const original=bag.items.find(i=>i.dbId===inventory&&i.itemId===item.itemId&&i.name===item.name);
     if(original){
       original.quantity++;
@@ -3489,7 +3631,7 @@ export async function mutateBattle(
       newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,label:p.publicName+' · Maturazione · '+body.choice+' PS',public:false});
     }else if(body.ability==='cud-chew'){
       const queue=state.combatEffects[key]?.cudChew;
-      if(!p.hpCurrent||!hasAbility(p,'cud-chew','ruminante')||typeof body.choice!=='string'||
+      if(!p.hpCurrent||fieldBlocksGear(state)||!hasAbility(p,'cud-chew','ruminante')||typeof body.choice!=='string'||
          !/^(0|[1-9]\d*)$/.test(body.choice)||!queue?.[Number(body.choice)])fail(409,'ABILITY_CHOICE_UNAVAILABLE');
       const [berry]=queue.splice(Number(body.choice),1);
       const result=await applyBattleBerry(db,campaign,state,p,berry.name,berry.rule,berry.healing,true);
@@ -3906,6 +4048,7 @@ export async function mutateBattle(
       itemPayload=await battleItemPayload(db,item.itemId);
     }else if(kind==='held'){
       if(state.heldUsed[key])fail(409,'HELD_ALREADY_USED','Strumento tenuto già consumato in questa lotta.');
+      if(fieldBlocksGear(state))fail(409,'HELD_BLOCKED_FIELD','Il campo impedisce l’uso dello strumento.');
       if(isHeldBlockedByAbility(p.abilities))fail(409,'HELD_BLOCKED_KLUTZ','Impaccio impedisce l’uso dello strumento tenuto.');
       if(!master||(!hasManualHeldFields&&berryRule)){
         if(!berryRule)fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED');
@@ -4582,6 +4725,7 @@ export async function mutateBattle(
       if(state.heldUsed[source.key])fail(409,'HELD_ALREADY_USED','Strumento tenuto già consumato in questa lotta.');
       const itemName=source.heldItem;
       if(pending.serverDerivedBerry){
+        if(fieldBlocksGear(state))fail(409,'HELD_BLOCKED_FIELD','Il campo impedisce l’uso dello strumento.');
         if(isHeldBlockedByAbility(source.abilities))fail(409,'HELD_BLOCKED_KLUTZ','Impaccio impedisce l’uso dello strumento tenuto.');
         if(isBerryBlockedByOpponent(state.participants,source))fail(409,'BERRY_BLOCKED_UNNERVE','Agitazione impedisce di consumare la Bacca.');
         const latestRule=canonicalBerryRule(source.heldItem);
@@ -4897,7 +5041,7 @@ export async function mutateBattle(
           tfx.decoyHp-=absorbed;
           remainingDmg-=absorbed;
         }
-        const passiveHeld=!isHeldBlockedByAbility(target.abilities)?canonicalPassiveHeldRule(target.heldItem):null;
+        const passiveHeld=!gearBlocked(state,target)?canonicalPassiveHeldRule(target.heldItem):null;
         let focusSashSaved=false;
         if(passiveHeld==='focus-sash'&&!state.heldUsed[target.key]&&(target.hpCurrent??0)>1&&
           (target.hpCurrent??0)>=(target.hpMax??0)&&remainingDmg>=(target.hpCurrent??0)){
@@ -5131,7 +5275,11 @@ export async function mutateBattle(
     }
   }
   if(status==='active')syncAbilityWeather(state,activeBefore,newEvents);
+  if((status==='active'||status==='paused')&&!state.sceneEnded&&abilitiesReady(state))
+    await triggerBattleBerries(db,campaign,state,newEvents);
+  const beforePass=state.round;
   await continueAutomaticPass(db,campaign,state,status,action,newEvents);
+  if(state.round!==beforePass&&!state.sceneEnded)await triggerBattleBerries(db,campaign,state,newEvents);
   if(status==='active'&&abilitiesReady(state)&&!state.ambush){
     // At most one tour, without skipping pending decisions or advancing an extra round.
     for(let n=0;n<=Object.keys(state.participants).length;n++){
@@ -5164,6 +5312,7 @@ export async function mutateBattle(
   if(action==='close_scene'||action==='end'){
     await restoreBalls(db,campaign,state,'roundBalls',newEvents);
     await restoreBalls(db,campaign,state,'recoverableBalls',newEvents);
+    await restoreHarvest(db,campaign,state,newEvents);
   }
   restoreAbilities(state);
   await persistBattleConditions(db,campaign,state,conditionsBefore,registeredBefore);

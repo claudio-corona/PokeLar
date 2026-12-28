@@ -2112,20 +2112,24 @@ sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").r
 sql.prepare("UPDATE bags SET items=?,token=? WHERE campaign='master' AND trainer=2").run(savedBagRow.items,savedBagRow.token);
 
 // Modulo 7F: strumenti a dosi, bacche canoniche, roll_accuracy / roll_damage e damageMode
-const berryMon1={mega:false,values:{dbId:72,name:'Snorlax',species:'Snorlax',type1:'normal',hpCurrent:4,hpMax:10,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9010,heldItemName:'Baccacedro'}};
+const berryMon1={mega:false,values:{dbId:72,name:'Snorlax',species:'Snorlax',type1:'normal',hpCurrent:6,hpMax:12,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9010,heldItemName:'Baccacedro'}};
 const berryMon2={mega:false,values:{dbId:73,name:'Eevee Bacca',species:'Eevee',type1:'normal',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9011,heldItemName:'Baccaliegia'}};
 berryMon1.values.abilities=[{id:7201,name:'Ruminante',slug:'cud-chew'}];
 berryMon2.values.abilities=[{id:7301,name:'Guancegonfie',slug:'cheek-pouch'}];
-const unknownHeldMon={mega:false,values:{dbId:74,name:'Skarmory',species:'Skarmory',type1:'steel',type2:'flying',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:2,spd:1,heldItemName:'Avanzi'}};
+const harvestMon={mega:false,values:{dbId:78,name:'Trevenant',species:'Trevenant',type1:'grass',hpCurrent:5,hpMax:10,
+  willCurrent:4,willMax:4,def:1,spd:1,heldInventoryId:9012,heldItemId:23,heldItemName:'Baccarancia',abilities:[{id:7801,name:'Coglibacche',slug:'harvest'}]}};
+const unknownHeldMon={mega:false,values:{dbId:74,name:'Skarmory',species:'Skarmory',type1:'steel',type2:'flying',hpCurrent:6,hpMax:6,willCurrent:4,willMax:4,def:2,spd:1,heldItemId:24,heldInventoryId:9013,heldItemName:'Avanzi'}};
 unknownHeldMon.values.abilities=[{id:7401,name:'Vigore',slug:'sturdy'}];
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify({
   ...trainer2State,
-  pokemon:[...trainer2State.pokemon,berryMon1,berryMon2,unknownHeldMon]
+  pokemon:[...trainer2State.pokemon,berryMon1,berryMon2,unknownHeldMon,harvestMon]
 }));
 sql.prepare("INSERT INTO scene_loot_catalog(item,name,inventory) VALUES (12,'Pozione Multipla',?) ON CONFLICT(item) DO UPDATE SET inventory=excluded.inventory")
   .run(JSON.stringify({consumable:true,maxUses:3,useProfile:{effects:[{type:'healing',amount:2}]}}));
 sql.prepare("UPDATE bags SET items=?,token='battle-bag-7f' WHERE campaign='master' AND trainer=2").run(JSON.stringify([
   ...JSON.parse(savedBagRow.items),
+  {dbId:9013,itemId:24,name:'Avanzi',section:'BORSA',slotIndex:4,quantity:2,availableQuantity:1,equippedTo:[{pokemonId:74,name:'Skarmory'}]},
+  {dbId:9012,itemId:23,name:'Baccarancia',quantity:1,availableQuantity:0,equippedTo:[{pokemonId:78,name:'Trevenant'}]},
   {dbId:9010,itemId:21,name:'Baccacedro',quantity:1,availableQuantity:0,equippedTo:[{pokemonId:72,name:'Snorlax'}]},
   {dbId:9011,itemId:22,name:'Baccaliegia',quantity:1,availableQuantity:0,equippedTo:[{pokemonId:73,name:'Eevee Bacca'}]},
   {dbId:9003,itemId:12,name:'Pozione Multipla',quantity:1,availableQuantity:1,usedCount:0}
@@ -2138,6 +2142,7 @@ assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemo
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:74,team:'blu',initiative:4})).status,200);
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',custom:true,name:'Dummy',species:'Bidoof',types:'normal',hpMax:20,willMax:2,defense:1,team:'rossa',initiative:2})).status,200);
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{actionLimit:5,damageMode:'average'}})).status,200);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'add',kind:'pokemon',trainerId:2,pokemonId:78,team:'blu',initiative:1})).status,200);
 await selectOwnedBattleAbilities(bid7f);
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'start'})).status,200);
 const dummyKey=(await (await call('1',`battle/${bid7f}`)).json()).battle.state.participants.find(p=>p.key.startsWith('npc:'))?.key;
@@ -2181,15 +2186,20 @@ assert.equal(JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='mast
 assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===72).values.heldItemName,null);
 assert.equal((await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'held'})).status,409);
 
-assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:73',addCondition:'paralysis'})).status,200);
 const chew=(account)=>call(account,`battle/${bid7f}`,'POST',{action:'ability_choice',key:'p:72',ability:'cud-chew',choice:'0'});
 assert.equal((await chew('2')).status,403);
 assert.equal((await chew('1')).status,200);
 assert.equal((await chew('1')).status,409);
-assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===72).values.hpCurrent,9);
+assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===72).values.hpCurrent,11);
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:73',hpDelta:-2})).status,200);
-const cheriSub=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'held'})).json();
-assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:cheriSub.pendingId,decision:'apply'})).status,200);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:73',addCondition:'paralysis'})).status,200);
+assert.equal((await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'held'})).status,409);
+const harvestBag=()=>JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='master' AND trainer=2").get().items).filter(i=>i.itemId===23&&i.name==='Baccarancia');
+const harvestHolder=()=>JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===78).values;
+assert.equal(harvestBag().length,1);
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:78',hpDelta:-1})).status,200);
+assert.equal(harvestHolder().hpCurrent,5);
+assert.equal(harvestBag().length,0);
 const pikaState=(await (await call('1',`battle/${bid7f}`)).json()).battle.state.participants.find(p=>p.key==='p:73');
 assert.equal(JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).pokemon.find(m=>m.values.dbId===73).values.hpCurrent,6);
 assert.equal(pikaState.conditions.some(c=>c.id==='paralysis'),false);
@@ -2241,7 +2251,23 @@ assert.equal(stdDmg.damage,2);
 const stdResolve=await (await call('1',`battle/${bid7f}`,'POST',{action:'resolve',id:stdMove.pendingId,decision:'hit'})).json();
 assert.equal(stdResolve.applied[dummyKey].delta,-2);
 
-assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'end',outcome:'Test 7F completato'})).status,200);
+const leftoversBag=()=>JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='master' AND trainer=2").get().items).filter(i=>i.itemId===24&&i.name==='Avanzi');
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'participant',key:'p:74',hpDelta:-4})).status,200);
+for(const n of [1,2,3]){
+  const tick=await call('1',`battle/${bid7f}`,'POST',{action:'next',requestId:'leftovers-round-'+n});
+  assert.equal(tick.status,200,await tick.text());
+  const rows=leftoversBag();
+  assert.equal(rows.length,n===3?1:2);
+  assert.equal(rows.find(i=>i.dbId===9013).quantity,1);
+  if(n<3)assert.equal(rows.find(i=>i.dbId!==9013).usedCount,n);
+}
+const close7f={action:'end',outcome:'Test 7F completato',requestId:'harvest-end-retry'};
+for(let i=0;i<2;i++)assert.equal((await call('1',`battle/${bid7f}`,'POST',close7f)).status,200);
+assert.equal(harvestBag().length,1);
+assert.equal(harvestBag()[0].quantity,1);
+assert.equal(harvestBag()[0].availableQuantity,0);
+assert.equal(harvestBag()[0].equippedTo[0].pokemonId,78);
+assert.equal(harvestHolder().heldInventoryId,harvestBag()[0].dbId);
 assert.equal((await call('1',`battle/${bid7f}`,'DELETE')).status,200);
 sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(trainer2State));
 sql.prepare("UPDATE bags SET items=?,token=? WHERE campaign='master' AND trainer=2").run(savedBagRow.items,savedBagRow.token);
