@@ -23,6 +23,14 @@ Servire la PWA e le API dalla stessa origine su Cloudflare Workers. TypeScript g
 
 Le basi già presenti includono autenticazione Google per account attivi, COM, ARCHIVE e NOTE, alcune funzioni DEX, Regia Audio e configurazione dei moduli. Il Durable Object `CampaignRoom` distribuisce avvisi ai client interessati. Luoghi usa ancora l'aggiornamento periodico delle viste.
 
+## Combattimenti · Restrizioni, scambi ed effetti differiti
+
+- Integrati gli otto moduli e i controlli di `battle_closeout_restrictions.patch`. Il Worker verifica Provocazione, Attaccalite, Esclusiva e Ultimascelta sulle mosse e sulle reazioni del catalogo. Registra tentativi e successi separatamente. Attaccalite al primo round non scambia una mossa mai usata per un tentativo nel round precedente.
+- Collegati gli scambi di statistiche e modificatori, Conversione e i cambi temporanei di abilità per copia, cessione, scambio, soppressione, Insonnia e Disinvoltura. Le scelte originali restano nelle schede. Il Worker ripristina i dati temporanei a chiusura della scena.
+- Divinazione conserva il danno determinato dal server per il round successivo e cerca un sostituto se il bersaglio si ritira. Furia tiene traccia dei tentativi e della confusione. Rancore risolve il tiro di Lealtà. Desiderio usa la scelta di spesa di Volontà e trasferisce la cura al sostituto quando previsto.
+- Verificati TypeScript, gli otto moduli e il Worker su SQLite con i profili del catalogo, inclusi annullamento, scadenze, ritiri e ripetizione del comando di fine round. Nessuna migrazione SQL. Servono i profili aggiornati nel catalogo D1 per il collaudo in staging.
+- Restano da collegare al Worker i nuovi moduli di identità e Megaevoluzione, gli altri effetti V6, il furto degli incrementi, la soppressione condizionale e le modifiche di tipo diverse da Conversione.
+
 ## Combattimenti · Assorbiforza e Parassiseme
 
 - Il Worker riconosce i profili approvati V6 di Assorbiforza e V4 di Parassiseme. Le scelte usano i controlli esistenti della risoluzione. La riduzione di Forza resta nel profilo degli effetti aggiuntivi. La cura facoltativa spende 1 Volontà e Melma può trasformarla in danno.

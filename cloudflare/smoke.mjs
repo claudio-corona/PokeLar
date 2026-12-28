@@ -1,3 +1,11 @@
+import './battle-closeout-delayed.smoke.mjs';
+import './battle-closeout-fury.smoke.mjs';
+import './battle-closeout-restrictions.smoke.mjs';
+import './battle-closeout-scene.smoke.mjs';
+import './battle-closeout-stats.smoke.mjs';
+import './battle-identity-abilities.smoke.mjs';
+import './battle-mega-state.smoke.mjs';
+import './battle-v6-lifecycle.smoke.mjs';
 import './battle-ability-choices.smoke.mjs';
 import './battle-entry-abilities.smoke.mjs';
 import './battle-field-events.smoke.mjs';
@@ -2502,6 +2510,127 @@ sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,ma
     moves:[{id:8002,moveId:880,name:'Pistolacqua',type:'Acqua',category:'Speciale',accuracyFormula:'Destrezza + Canalizzazione',damageFormula:'Speciale + Potenza',isLearned:true,isPrepared:true}]}));
 sql.prepare("INSERT INTO teaching_moves(id,category,power) VALUES (880,'Speciale','2')").run();
 sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringify({id:880,power:'2',reaction:null,properties_text:null}));
+// Use the same catalogue profiles as the import, with distinct per-card move IDs.
+{
+  sql.exec('SAVEPOINT scene_moves');
+  const catalogue=(await import('../packages/mosse-v2-v3/completamento/01_profili.json',{with:{type:'json'}})).default;
+  const moves=new Map();
+  for(const record of catalogue.filter(r=>['taunt','torment','imprison','last-resort','power-swap','skill-swap','conversion','grudge','thrash','future-sight'].includes(r.slug))){
+    const base=record.mechanics.mechanics[0];
+    const moveId=record.id+100000;
+    sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(moveId,JSON.stringify({id:moveId,slug:record.slug,
+      name_it:record.name,target:record.target,mechanics_json:JSON.stringify(record.mechanics)}));
+    moves.set(record.slug,{moveId,name:record.name,category:base.category,isPrepared:true,isLearned:true});
+  }
+  const wishProfile=(await import('../packages/mosse-v2-v3/v6/04_profili_runtime.json',{with:{type:'json'}})).default.find(p=>p.slug==='wish');
+  sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(100258,JSON.stringify({id:100258,slug:'wish',
+    target:'Chi la usa o un alleato',mechanics_json:JSON.stringify(wishProfile.mechanics)}));
+  moves.set('wish',{moveId:100258,name:'Desiderio',category:'Supporto',accuracyFormula:'Volontà + Canalizzazione',isPrepared:true,isLearned:true});
+  const id=(await (await call('1','battle','POST',{name:'Restrizioni'})).json()).id;
+  const post=async(body,status=200)=>{
+    const res=await call('1','battle/'+id,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,175));
+    return data;
+  };
+  const raw=()=>JSON.parse(sql.prepare('SELECT state_json FROM battle_encounters WHERE id=?').get(id).state_json);
+  const a=71031,b=71032,c=71033;
+  const ids=new Map();
+  for(const [pid,slug,learned] of [[a,'torrent',['torment','taunt','imprison','skill-swap','power-swap','conversion','thrash','future-sight']],
+    [b,'insomnia',['taunt','power-swap','grudge','wish']],[c,'torrent',['last-resort','conversion']]]){
+    const profile={dbId:pid,name:slug+pid,rank:'Rookie',types:'Normal',stats:{str:pid===a?2:5,spe:3,dex:3,ins:5},
+      socialStats:{clever:5,tough:5,cute:5},skills:{channel:2,brawl:3},loyalty:0,hpMax:10,hpCurrent:10,willMax:5,willCurrent:5,
+      hpPercent:100,statusCondition:'',abilities:[{id:pid,name:slug,slug}],
+      moves:learned.map((name,index)=>{
+        const id=pid*10+index;
+        ids.set(pid+name,id);
+        return {...moves.get(name),id};
+      })};
+    sql.prepare("INSERT INTO admin_pokemon VALUES ('master',?,?)").run(pid,JSON.stringify(profile));
+    sql.prepare("INSERT INTO wild_profiles VALUES ('master',?,1,0,?,NULL)").run(pid,JSON.stringify(profile));
+    await post({action:'add',kind:'pokemon',pokemonId:pid,team:pid===a?'blue':'red'});
+    await post({action:'select_ability',pokemonId:pid,abilityId:pid});
+  }
+  await post({action:'settings',combatRules:{autoPass:false,autoRoll:false}});
+  await post({action:'start'});
+  const play=async(pid,name,against,decision='confirm')=>{
+    const denied=decision==='blocked';
+    const result=await post({action:'submit',kind:'move',moveId:ids.get(pid+name),key:'p:'+pid,
+      targets:['p:'+against],roll:{mode:'successes',successes:4}},denied?409:200);
+    if(denied)return assert.equal(result.code,'MOVE_RESTRICTED');
+    await post({action:'resolve',decision,pendingId:result.pendingId});
+  };
+  await play(a,'torment',b);
+  await play(b,'power-swap',a);
+  assert.equal(raw().closeout[a].statOffsets.str,3);
+  assert.equal(raw().closeout[b].statOffsets.str,-3);
+  await play(c,'conversion',c,'cancel');
+  await play(c,'last-resort',a,'blocked');
+  await play(c,'conversion',c);
+  assert.notEqual(raw().participants['p:'+c].types,'Normal');
+  await play(c,'last-resort',a,'cancel');
+  await post({action:'next'});
+  await play(b,'power-swap',a,'blocked');
+  await play(b,'taunt',a,'cancel');
+  await play(a,'skill-swap',b);
+  assert.ok(raw().participants['p:'+a].abilities.includes('insomnia'));
+  await play(a,'imprison',a);
+  await play(b,'taunt',a,'blocked');
+  await post({action:'participant',key:'p:'+a,active:false});
+  await play(b,'taunt',c);
+  await play(c,'conversion',c,'blocked');
+  for(let n=0;n<3;n++)await post({action:'next'});
+  await play(c,'conversion',c,'blocked');
+  await post({action:'next'});
+  await play(c,'conversion',c,'cancel');
+  // Future Sight ignores cover and follows the original side after withdrawal.
+  await post({action:'participant',key:'p:'+a,active:true});
+  await post({action:'field',key:'shelter',kind:'Copertura',presetId:'cover-full',protectedKey:'p:'+b});
+  const attack=async(pid,name,against)=>{
+    const targetKey='p:'+against;
+    const {pendingId}=await post({action:'submit',kind:'move',moveId:ids.get(pid+name),key:'p:'+pid,
+      targets:[targetKey],roll:{mode:'successes',successes:4}});
+    const {damage}=await post({action:'roll_damage',pendingId,targetKey,roll:{mode:'successes',successes:2}});
+    await post({action:'resolve',decision:'confirm',pendingId});
+    return damage;
+  };
+  const damage=await attack(a,'future-sight',b);
+  assert.ok(damage>0);
+  assert.equal(raw().participants['p:'+b].hpCurrent,10);
+  assert.equal(raw().closeoutDelayed[0].damage,damage);
+  await post({action:'participant',key:'p:'+b,active:false});
+  const next={action:'next',requestId:'future-sight-retry'};
+  await post(next);
+  await post(next);
+  assert.equal(raw().participants['p:'+c].hpCurrent,10-damage);
+  assert.equal(raw().closeoutDelayed.length,0);
+  await attack(a,'thrash',c);
+  assert.equal(raw().closeout[a].fury,'thrash');
+  await post({action:'next'});
+  assert.equal(raw().closeout[a].fury,undefined);
+  assert.ok(raw().conditions['p:'+a].confusion);
+  await post({action:'participant',key:'p:'+b,active:true});
+  await post({action:'field',key:'shelter',remove:true});
+  await post({action:'participant',key:'p:'+b,hpDelta:-4});
+  const wish=await post({action:'submit',kind:'move',moveId:ids.get(b+'wish'),key:'p:'+b,
+    targets:['p:'+b],roll:{mode:'successes',successes:3}});
+  await post({action:'resolve',decision:'confirm',pendingId:wish.pendingId,activateHealing:true});
+  assert.equal(raw().participants['p:'+b].hpCurrent,6);
+  assert.equal(raw().participants['p:'+b].willCurrent,4);
+  await post({action:'next'});
+  assert.equal(raw().participants['p:'+b].hpCurrent,9);
+  await play(b,'grudge',a);
+  assert.equal(raw().participants['p:'+b].hpCurrent,0);
+  assert.equal(raw().participants['p:'+a].willCurrent,0);
+  assert.equal(raw().closeout[a].grudgeDifficulty,1);
+  await post({action:'next'});
+  assert.equal(raw().participants['p:'+a].hpCurrent,0);
+  await post({action:'end'});
+  assert.equal(raw().closeout,undefined);
+  assert.equal(raw().participants['p:'+c].types,'Normal');
+  assert.ok(raw().participants['p:'+a].abilities.includes('torrent'));
+  sql.exec('ROLLBACK TO scene_moves; RELEASE scene_moves');
+}
+
 // Canonical dances copy the accuracy result once and use the dancer's own stats.
 {
   sql.exec('SAVEPOINT battle_followups');

@@ -11,8 +11,21 @@ const activeHits=new Set<CloseoutHitMode>([
   'willOne','willThree','growth','strengthKo','halfHpPower','halfHpAll','statPenalty','autotomize',
   'grounded','airborne','noDodge','airborneNoDodge','fireWeakness','freezeDry','foresight','miracleEye',
   'chargeElectric','normalElectric','laserFocus','present','sacrifice','lifeDew','perish','upperHand',
-  'jealousy','transferConditions','clearBurn','pollen','venomDrench','lockOn','mindReader','endure','minimumStat'
+  'jealousy','transferConditions','clearBurn','pollen','venomDrench','lockOn','mindReader','endure','minimumStat','grudge','futureSight'
 ]);
+
+export type SceneRule={kind:'moveRestriction'|'sceneStatExchange'|'sceneAbility'|'sceneTypeExchange';mode:string};
+
+function supportedSceneRule(rule:Record<string,unknown>|undefined):rule is SceneRule{
+  if(!rule||validateCloseoutRule(rule).status!=='ok')return false;
+  switch(rule.kind){
+    case 'moveRestriction':return true;
+    case 'sceneStatExchange':return rule.mode!=='stealIncreases';
+    case 'sceneAbility':return rule.mode!=='conditionalSuppress';
+    case 'sceneTypeExchange':return rule.mode==='randomPrimary';
+    default:return false;
+  }
+}
 
 function damageRule(rule:Record<string,unknown>){
   const valid=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&Math.abs(n)<=100;
@@ -42,7 +55,7 @@ const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCos
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{optionalEffect?:'strength-sap'|'leech-seed';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -56,7 +69,10 @@ export function cataloguePreview(record:Record<string,unknown>){
       if(!validateCatalogMoveRule(first).ok)return null;
       catalog=first;
       if(p.mechanics.length===2){
-        if(isDrain(second))flags.drain=second.targetSelection?'one':'each';
+        if(supportedSceneRule(second))flags.sceneRule=second;
+        else if(second?.kind==='furiousChain'&&validateCloseoutRule(second).status==='ok'&&
+          ['thrash','outrage','raging-fury','petal-dance'].includes(String(record.slug)))flags.furiousChain=true;
+        else if(isDrain(second))flags.drain=second.targetSelection?'one':'each';
         else if(second?.kind==='closeoutHit'&&isCloseoutHitMode(second.mode)&&activeHits.has(second.mode)&&
           validateCloseoutRule(second).status==='ok')flags.closeoutHit=second.mode;
         else if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
@@ -69,9 +85,9 @@ export function cataloguePreview(record:Record<string,unknown>){
     }else if(p.mechanics.length===1&&record.slug==='leech-seed'&&first?.kind==='leechSeed'&&
       Object.keys(first).length===Object.keys(seedRule).length&&Object.entries(seedRule).every(([k,v])=>first[k]===v)){
       flags.optionalEffect='leech-seed';
-    }else if(p.mechanics.length===1&&record.slug==='strength-sap'&&first?.kind==='phaseSix'&&
-      first.move==='strength-sap'&&Object.keys(first).length===2){
-      flags.optionalEffect='strength-sap';
+    }else if(p.mechanics.length===1&&(record.slug==='strength-sap'||record.slug==='wish')&&first?.kind==='phaseSix'&&
+      first.move===record.slug&&Object.keys(first).length===2){
+      flags.optionalEffect=record.slug;
     }else if(p.mechanics.length===1&&isDrain(first)){
       flags.drain=first.targetSelection?'one':'each';
     }else if(p.mechanics.length===1&&first&&damageRule(first)){

@@ -37,7 +37,15 @@ import {computeBattleHpRoom} from './battle-wounds.ts';
 import {manualRangeAccess} from './battle-move-timing.ts';
 import {fieldChoices,fieldWeatherSlug} from './battle-field-profiles.ts';
 import {battleTypeList,checkExtensionUser} from './battle-move-extensions.ts';
-import {closeoutDiceBonus,type CloseoutPokemonRecord} from './battle-closeout-moves.ts';
+import {planV6Wishes,planV6InheritWish,type V6WishEntry} from './battle-v6-lifecycle.ts';
+import {planEndFury,planFuryUse,planGrudgeRound,type CloseoutFuryRecord} from './battle-closeout-fury.ts';
+import {planCloseoutStartRound,planRegisterFutureSight,type CloseoutDelayedEntry} from './battle-closeout-delayed.ts';
+import {checkCloseoutUsage,recordCloseoutAttempt,recordCloseoutSuccess,type CloseoutRestrictionCard,type CloseoutRestrictionRecord} from './battle-closeout-restrictions.ts';
+import {planCloseoutScene,type CloseoutSceneRecord} from './battle-closeout-scene.ts';
+import {applyCloseoutStats,type StatModifierEntry} from './battle-closeout-stats.ts';
+import type {CopyableAbility} from './battle-effects-helpers.ts';
+import type {SceneRule} from './battle-catalogue.ts';
+import {closeoutDiceBonus} from './battle-closeout-moves.ts';
 import {addedGroups,applyTrait,liveValue,opportunity,traitDelta,traitLabels,type TraitEffects} from './battle-added-effects.ts';
 import {drawTarget,selectTargets,targetCandidates,targetLimit,targetMode,type TargetMode} from './battle-targets.ts';
 import {conditionRecord,persistentConditionRecords} from './battle-condition-state.ts';
@@ -121,7 +129,7 @@ type PendingAction={
   originalTargets?:string[];
   targetPenalties?:Record<string,number>;
   mechanic?:MechanicRule;
-  effectProfile?:{optionalEffect?:'strength-sap'|'leech-seed';id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
+  effectProfile?:{sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
   drainTarget?:string;
   autoDefense?:boolean;reactionRule?:ReactionRule;reactionRoot?:string;clashDamageApplied?:number;
   profileResolved?:Record<string,boolean>;
@@ -214,7 +222,11 @@ type BattleState={
   itemHistory?:ItemHistoryEvent[];
   heldUsed:Record<string,boolean>;
   heldChoices?:Record<string,import('./battle-held-passives.ts').HeldChoice>;
-  closeout?:Record<string,CloseoutPokemonRecord>;
+  closeout?:Record<string,CloseoutRestrictionRecord&CloseoutSceneRecord&CloseoutFuryRecord>;
+  closeoutDelayed?:CloseoutDelayedEntry[];
+  v6Wishes?:Record<string,V6WishEntry>;
+  sceneAbilities?:Record<number,CopyableAbility[]>;
+  sceneBaseTypes?:Record<number,string>;
   pursuitMarks:Record<string,boolean>;
   switcherRound:Record<string,number>;
   maneuverUses:Record<string,Record<string,number>>;
@@ -227,7 +239,7 @@ type BagItem={
   equippedTo?:{pokemonId:number;name:string}[];units?:{unitIndex:number;usedCount:number;maxUses:number}[];
   useProfile?:{effects?:{kind?:string;value?:number}[]};medicine?:{kind?:string;amount?:number};
 };
-type BattleMove={closeoutDice?:string;forbidUserType?:string;targetMode?:TargetMode;moveGroup?:string;id?:number;slug?:string;printedPenalty?:number;moveId?:number|null;name?:string;type?:string;category?:string;power?:number;contact?:boolean;reaction?:string;properties?:string;accuracyFormula?:string|null;damageFormula?:string|null;isLearned?:boolean;isPrepared?:boolean;effects?:string|null};
+type BattleMove={furiousChain?:boolean;closeoutDice?:string;forbidUserType?:string;targetMode?:TargetMode;moveGroup?:string;id?:number;slug?:string;printedPenalty?:number;moveId?:number|null;name?:string;type?:string;category?:string;power?:number;contact?:boolean;reaction?:string;properties?:string;accuracyFormula?:string|null;damageFormula?:string|null;isLearned?:boolean;isPrepared?:boolean;effects?:string|null};
 type RosterPokemon={
   mega?:boolean;
   values:{
@@ -594,7 +606,9 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
     }
   }
   await tickSeeds(db,campaign,state,newEvents);
+  for(const p of Object.values(state.participants))await updateFury(db,campaign,state,p,newEvents);
   await finishCloseoutRound(db,campaign,state,newEvents);
+  await resolveGrudge(db,campaign,state,newEvents);
   applyRoundStats(state,newEvents);
   await restoreBalls(db,campaign,state,'roundBalls',newEvents);
   delete state.roundComplete;
@@ -615,6 +629,15 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   }
   newEvents.push({kind:'round',label:`Round ${state.round}`});
   state.turnSequence=0;
+  if(state.v6Wishes){
+    const wishes=planV6Wishes(state);
+    state.v6Wishes=wishes.nextWishes;
+    for(const wish of wishes.journal){
+      const healed=await closeoutHeal(db,campaign,state,state.participants[wish.key],wish.amount);
+      newEvents.push({kind:'tick',label:'Desiderio · +'+healed+' PS',key:wish.key,healed,public:false});
+    }
+  }
+  await resolveDelayedDamage(db,campaign,state,newEvents);
   applyRoundOrder(state,newEvents);
   syncAbilityWeather(state,new Set(Object.keys(state.participants)),newEvents);
   await resolveExtremeWeather(db,campaign,state,newEvents);
@@ -883,6 +906,7 @@ function pendingDefense(state:BattleState,p:PendingAction,key:string){
 }
 
 function piercesLayer(p:PendingAction,layer:string){
+  if(p.effectProfile?.closeoutHit==='futureSight')return true;
   return !!p.mechanic&&piercesBattleProtection({mechanicsProfile:{mechanics:[p.mechanic]}},layer);
 }
 function moveBlocked(state:BattleState,p:PendingAction,key:string){
@@ -891,7 +915,7 @@ function moveBlocked(state:BattleState,p:PendingAction,key:string){
     if(!p.move?.id||!bypassesProtection(source,p.move,{slug:p.move.slug,properties_text:p.move.properties},
       source?.team!==state.participants[key]?.team))return 'protect';
   }
-  if(coverForParticipant(state,key).fullBlock)return 'cover-full';
+  if(!piercesLayer(p,'cover')&&coverForParticipant(state,key).fullBlock)return 'cover-full';
   const reply=p.responsesByTarget?.[key];
   if(reply?.passed&&reply.successes>=targetAccuracy(p,key)){
     if(reply.kind==='evade')return 'evade';
@@ -1128,11 +1152,11 @@ function damagePlan(state:BattleState,p:PendingAction,reads:DefenseMap,body:Body
     const defStage=statStageBonus(category==='special'?fx?.statStages?.spd??0:fx?.statStages?.def??0);
     const baseDef=category==='special'?def?.specialDefense??target.specialDefense??0:def?.defense??target.defense??0;
     const single=(p.originalTargets??p.targets).length===1&&!ladder;
-    const override=single&&typeof body.defense==='number'&&Number.isInteger(body.defense)?body.defense:baseDef;
+    const override=single&&typeof body.defense==='number'&&Number.isInteger(body.defense)?body.defense:sceneDefense(state,target,category,baseDef);
     const adjusted=liveValue(override,traitDelta(equippedTraits(target,fx?.traits),category==='special'?'specialDefense':'defense'));
     const focused=source?.pokemonId&&state.closeout?.[source.pokemonId]?.laserFocus&&p.roll&&
       effectiveBattleSuccesses(p.roll)>=p.roll.difficulty+5;
-    const defense=focused?0:Math.max(0,adjusted+defStage+coverForParticipant(state,key).bonus+env.defense);
+    const defense=focused?0:Math.max(0,adjusted+defStage+(piercesLayer(p,'cover')?0:coverForParticipant(state,key).bonus)+env.defense);
     const criticalBlocked=damageBonuses.critical>0&&(isCriticalBlocked({abilities:target.abilities})||!computeDamageBonuses({...common,
       luckyChantActive:(fx?.luckyChantRound??-1)>=state.round,infatuated:!!source&&battleInfatuated(state,p.key,key)}).critical);
     const order=defense+(criticalBlocked?damageBonuses.critical:0);
@@ -1284,11 +1308,13 @@ async function movePreviews(db:D1Database,ids:Set<number|undefined|null>){
   return new Map(results.map(row=>[row.id,{mode:targetMode(row.target,row.slug),metadata:cataloguePreview(row)} as const]));
 }
 
-function responseMoves(moves:BattleMove[],previews:Awaited<ReturnType<typeof movePreviews>>){
+function responseMoves(moves:BattleMove[],previews:Awaited<ReturnType<typeof movePreviews>>,state:BattleState,
+  member:BattleParticipant,opponents:Record<string,CloseoutRestrictionCard>){
   return moves.flatMap(move=>{
     const preview=previews.get(move.moveId??0);
     if(!move.isLearned||!move.isPrepared||!preview?.metadata)return [];
-    return [{...move,...preview.metadata,targetMode:preview.mode}];
+    const candidate={...move,...preview.metadata,targetMode:preview.mode};
+    return moveUsage(state,member,{moves},candidate,preview.metadata.sceneRule,opponents).status==='allowed'?[candidate]:[];
   });
 }
 
@@ -1299,7 +1325,7 @@ async function assertDefenseChosen(db:D1Database,campaign:string,state:BattleSta
     const roster=await loadBattleRoster(db,campaign,p.trainerId);
     const moves=roster?.battlePokemon.find(m=>m.values.dbId===p.pokemonId)?.values.moves??[];
     const previews=await movePreviews(db,new Set(moves.map(m=>m.moveId)));
-    options=defenseChoices(state,attack,p,responseMoves(moves,previews));
+    options=defenseChoices(state,attack,p,responseMoves(moves,previews,state,p,await imprisonCards(db,campaign,state)));
   }
   if(options.length)fail(409,'DEFENSE_DECISION_PENDING','Attendi la risposta del difensore.');
 }
@@ -1310,17 +1336,20 @@ async function projectMoveTargets(db:D1Database,campaign:string,state:BattleStat
   if(!actors.length)return counters;
   const ids=new Set(actors.flatMap(p=>values.get(p.pokemonId!)!.moves!.map(m=>m.moveId).filter(Boolean)));
   const previews=await movePreviews(db,ids);
+  const opponents=await imprisonCards(db,campaign,state);
   await refreshTargetHp(db,campaign,state,visible);
   for(const p of actors){
     const card=values.get(p.pokemonId!)!;
-    counters.set(p.key,responseMoves(card.moves!,previews));
+    counters.set(p.key,responseMoves(card.moves!,previews,state,p,opponents));
     card.derived={...card.derived,targetLimit:targetLimit(card)};
     card.moves=card.moves!.map(move=>{
       if(!move.isLearned)return move;
       const {mode,metadata}=previews.get(move.moveId??0)??{mode:'' as const,metadata:null};
-      const {mechanic:_serverRule,...preview}=metadata??{};
+      const {mechanic:_serverRule,sceneRule,...preview}=metadata??{};
       const projected=equippedMove<BattleMove>(p,{...move,...preview},true);
       const {accuracyBase:previewAccuracyPool,accuracyPenalty:previewAccuracyPenalty,previewAccuracyDice}=moveAccuracy(state,p,projected,card as unknown as Record<string,unknown>);
+      const usage=moveUsage(state,p,card,projected,sceneRule,opponents);
+      if(usage.status==='blocked')return {...move,targetMode:mode,targetCandidates:[],restriction:usage.reason};
       const candidates=targetCandidates(state,p,mode,visible);
       const overrides=master&&['single','singleEnemy'].includes(mode)&&damageCategory(move.category)!=='support'
         ?targetCandidates(state,p,mode,visible,true).filter(key=>state.participants[key].manualOutOfRange):undefined;
@@ -1383,7 +1412,15 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   const visible=(p:{visible:boolean;trainerId:number|null})=>master||p.visible||myTrainer!==null&&p.trainerId===myTrainer;
   for(const p of Object.values(state.participants)){
     const card=p.pokemonId&&projection.valuesByPokemon.get(p.pokemonId);
-    if(card)projection.valuesByPokemon.set(card.dbId,liveTraits(state,p,card));
+    if(!card)continue;
+    const projected=liveTraits(state,p,card);
+    if(state.sceneBaseTypes?.[card.dbId]!==undefined){
+      projected.types=p.types;
+      [projected.type1,projected.type2]=(p.types??'').split('/');
+    }
+    const active=state.sceneAbilities?.[card.dbId];
+    if(active)projected.abilities=active.map(({name,nameEn,slug})=>({name,nameEn,slug,isActive:!gasSuppressed.has(p)}));
+    projection.valuesByPokemon.set(card.dbId,projected);
   }
   const counters=await projectMoveTargets(db,row.campaign,state,projection.valuesByPokemon,visible,master);
   const participants=Object.values(state.participants)
@@ -1486,7 +1523,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
     return {
       ...view,
       ...(effectProfile?.optionalEffect==='leech-seed'?{fieldChoices:fieldChoices({mechanicsProfile:{mechanics:[{kind:'leechSeed'}]}})}:{}),
-      ...(effectProfile?.optionalEffect==='strength-sap'?{mechanismV6:'strength-sap'}:{}),
+      ...(effectProfile?.optionalEffect&&effectProfile.optionalEffect!=='leech-seed'?{mechanismV6:effectProfile.optionalEffect}:{}),
       ...(master?{damageLadder,originalTargets,targetPenalties,availableDefenses}:{}),
       ...(plan?{damageBonuses:plan.damageBonuses,fieldByTarget:plan.fieldByTarget,
         highestDefense:plan.highestDefense,
@@ -2011,6 +2048,12 @@ function hasTeamAbility(state:BattleState,p:BattleParticipant,...names:string[])
 function liveTraits(state:BattleState,p:BattleParticipant,values:RosterPokemon['values']){
   const fx=state.combatEffects[p.key],traits=equippedTraits(p,fx?.traits);
   const initiative=heldBonus(heldCarrier(p),'initiative');
+  if(p.pokemonId&&state.closeout?.[p.pokemonId]?.statOffsets){
+    values=applyCloseoutStats(state,{...values,derived:{defense:values.def??p.defense??1,
+      specialDefense:values.spd??p.specialDefense??1,...values.derived}});
+    values.def=values.derived?.defense;
+    values.spd=values.derived?.specialDefense;
+  }
   if(!traits&&!fx?.steadfast&&!fx?.speedBoost&&!fx?.abilityStats&&!fx?.defiant&&!fx?.competitive&&!initiative)return values;
   const stats={...values.stats},derived={...values.derived},socialStats={...values.socialStats};
   for(const key of ['tough','cool','beauty','cute','clever']){
@@ -2096,6 +2139,72 @@ async function closeoutHeal(db:D1Database,campaign:string,state:BattleState,p:Ba
   const applied=await applyParticipantHpDelta(db,campaign,state,p,allowed);
   healing[p.key]=(healing[p.key]??0)+applied.delta;
   return applied.delta;
+}
+
+async function updateFury(db:D1Database,campaign:string,state:BattleState,member:BattleParticipant,
+  events:Record<string,unknown>[],pending?:PendingAction){
+  const id=member.pokemonId;
+  if(!id||pending?.counted)return;
+  const entry=state.closeout?.[id];
+  const move=pending?.move;
+  const chain=entry?.furyAttemptMove??entry?.fury;
+  const clash=!!pending&&isClash(pending.kind);
+  const usesFury=move?.furiousChain&&move.slug&&(pending?.kind==='move'||clash);
+  if(!chain&&!usesFury)return;
+  const interrupt=chain&&(!pending||['pass','evade'].includes(pending.kind)||
+    (pending.kind==='move'||clash||actionCost(pending)>0)&&move?.slug!==chain);
+  if(!interrupt&&!usesFury)return;
+  await refreshActionVitals(db,campaign,state,member);
+  const input={member,card:member,confusionBlockedOverride:newBattleConditionBlocked(state,member,'confusion')};
+  const snapshot=()=>({round:state.round,closeout:{[id]:state.closeout?.[id]??{}}});
+  if(interrupt){
+    const end=planEndFury({...input,state:snapshot()});
+    (state.closeout??={})[id]=end.nextCloseout[id];
+    if(end.confusionEdit)await addConditionWithEscalation(db,campaign,state,member.key,'confusion','Furia');
+    if(end.ended)events.push({kind:'condition',label:'Fine Furia',key:member.key,public:false});
+  }
+  if(usesFury){
+    if(state.closeout?.[id]?.furyEnded?.[move.slug!]===state.round)fail(409,'FURY_ENDED');
+    const use=planFuryUse({...input,state:snapshot(),rules:{slug:move.slug},clash,accuracyPassed:!!pending?.roll?.passed});
+    if(use.ignored)return;
+    (state.closeout??={})[id]=use.nextCloseout[id];
+    if(use.endedResult?.confusionEdit)await addConditionWithEscalation(db,campaign,state,member.key,'confusion','Furia');
+    events.push({kind:'move',label:use.endedResult?'Fine Furia':'Furia · '+use.furyAttempts+'/3',key:member.key,public:false});
+  }
+}
+
+async function resolveGrudge(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
+  const cardsByKey:Record<string,{hpCurrent:number;loyalty:number}>={};
+  for(const p of Object.values(state.participants)){
+    if(!p.active||!p.pokemonId||!p.hpCurrent||!state.closeout?.[p.pokemonId]?.grudgeDifficulty)continue;
+    const values=await actorValues(db,campaign,p);
+    if(!values)fail(409,'BATTLE_PARTICIPANT_STALE');
+    cardsByKey[p.key]={hpCurrent:p.hpCurrent,loyalty:values.loyalty??0};
+  }
+  if(!Object.keys(cardsByKey).length)return;
+  const input={state:{round:state.round,participants:state.participants,closeout:state.closeout},cardsByKey};
+  const rollResults=Object.fromEntries(planGrudgeRound(input).pendingRolls.map(req=>
+    [req.participantKey,rollBattlePool({...req,mode:'digital'})]));
+  for(const result of planGrudgeRound({...input,rollResults}).results){
+    const entry=state.closeout![result.pokemonId];
+    if(result.difficultyAfter!==null)entry.grudgeDifficulty=result.difficultyAfter;
+    else delete entry.grudgeDifficulty;
+    const applied=result.sacrifice?await applyParticipantHpDelta(db,campaign,state,state.participants[result.key],result.sacrifice.delta):undefined;
+    events.push({kind:'tick',label:'Rancore · Lealtà',key:result.key,roll:result.roll,applied,public:false});
+  }
+}
+
+async function resolveDelayedDamage(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
+  if(!state.closeoutDelayed?.length)return;
+  const plan=planCloseoutStartRound({round:state.round,participants:state.participants,
+    closeoutDelayed:state.closeoutDelayed,cardsByKey:state.participants});
+  state.closeoutDelayed=plan.nextCloseoutDelayed;
+  for(const result of plan.outcomes){
+    const applied=result.applied&&result.targetKey?
+      await applyParticipantHpDelta(db,campaign,state,state.participants[result.targetKey],result.applied.delta):null;
+    events.push({kind:'tick',key:result.targetKey??result.originalTargetKey,public:false,
+      label:result.name+(applied?' · '+applied.delta+' PS':' · nessun danno'),applied,replacedTarget:result.replacedTarget});
+  }
 }
 
 async function finishCloseoutRound(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
@@ -2213,6 +2322,9 @@ async function applyCloseoutHit(db:D1Database,campaign:string,state:BattleState,
         if(applied)results.push({condition:applied.label,applied:true});
         break;
       }
+      case 'sacrifice':
+        results.push(await applyParticipantHpDelta(db,campaign,state,recipient,-(recipient.hpCurrent??0)));
+        break;
       case 'hpDelta':
         results.push(await applyParticipantHpDelta(db,campaign,state,recipient,effect.delta));
         break;
@@ -2232,6 +2344,104 @@ async function checkedEffectRecord(db:D1Database,{id,version}:NonNullable<Pendin
   if(!raw||await hash(raw)!==version)fail(409,'BATTLE_MOVE_CHANGED','La mossa è cambiata. Annulla la richiesta e ripresentala.');
   reads.set(id,raw);
   return raw;
+}
+
+// Only the engine sees the set of learned moves behind Esclusiva.
+async function imprisonCards(db:D1Database,campaign:string,state:BattleState){
+  const cards:Record<string,CloseoutRestrictionCard>={};
+  const users=Object.values(state.participants).filter(p=>p.active&&p.pokemonId&&state.closeout?.[p.pokemonId]?.imprison);
+  if(!users.length)return cards;
+  await refreshTargetHp(db,campaign,state,p=>users.includes(p));
+  const owned=users.filter(p=>p.trainerId&&p.hpCurrent).map(p=>p.pokemonId!);
+  const profiles=owned.length?await battleProfiles(db,campaign,owned):new Map<number,Record<string,unknown>>();
+  const wild=mutationStates.get(db)?.wild??await wildCards(db,campaign,wildIds(Object.fromEntries(users.map(p=>[p.key,p]))));
+  for(const p of users){
+    const id=p.pokemonId!;
+    if(!p.hpCurrent)continue;
+    const profile=p.trainerId?profiles.get(id):wild.has(id)?JSON.parse(wild.get(id)!.profile):null;
+    if(!profile)fail(409,'BATTLE_PARTICIPANT_STALE');
+    cards[id]={hpCurrent:p.hpCurrent,moves:profile.moves??[]};
+  }
+  return cards;
+}
+
+function moveUsage(state:BattleState,member:BattleParticipant,card:CloseoutRestrictionCard,move:BattleMove,
+  sceneRule:SceneRule|undefined,opponentCardsByPokemonId:Record<string,CloseoutRestrictionCard>){
+  const entry=member.pokemonId?state.closeout?.[member.pokemonId]:undefined;
+  if(move.furiousChain&&move.slug&&entry?.furyEnded?.[move.slug]===state.round)
+    return {status:'blocked' as const,reason:'La sequenza di Furia di questa mossa è terminata.'};
+  return checkCloseoutUsage({state,member,card,move,opponentCardsByPokemonId,
+    rules:{slug:move.slug,mechanicsProfile:{mechanics:sceneRule?[sceneRule]:[]}}});
+}
+
+async function assertMoveAllowed(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,
+  card:CloseoutRestrictionCard,move:BattleMove,rule?:SceneRule){
+  const result=moveUsage(state,p,card,move,rule,await imprisonCards(db,campaign,state));
+  if(result.status==='blocked')fail(409,'MOVE_RESTRICTED',result.reason);
+}
+
+function sceneDefense(state:BattleState,p:BattleParticipant,category:string,value:number){
+  const amount=p.pokemonId?state.closeout?.[p.pokemonId]?.statOffsets?.[category==='special'?'specialDefense':'defense']:undefined;
+  return amount?Math.max(1,value+amount):value;
+}
+
+function sceneModifiers(fx:TraitEffects|undefined){
+  return Object.fromEntries(Object.entries(fx??{}).map(([k,v])=>[k,{
+    ...(v.up?{up:{amount:v.up}}:{}),...(v.down?{down:{amount:v.down}}:{})
+  }]));
+}
+
+function readSceneModifiers(fx:Record<string,StatModifierEntry>):TraitEffects{
+  return Object.fromEntries(Object.entries(fx).map(([k,v])=>[k,{
+    ...(v.up?{up:v.up.amount}:{}),...(v.down?{down:v.down.amount}:{})
+  }]));
+}
+
+async function applySceneRule(db:D1Database,campaign:string,state:BattleState,source:BattleParticipant,
+  target:BattleParticipant,rule:SceneRule,journal:AddedJournal){
+  if(!source.pokemonId||!target.pokemonId||rule.mode==='allOtherMoves')return;
+  const members=source===target?[source]:[source,target];
+  const cards=new Map<number,{hpCurrent:number;types?:string;abilities?:CopyableAbility[];stats?:Record<string,number>;derived?:Record<string,number>}>();
+  for(const p of members){
+    const id=p.pokemonId!;
+    let live;
+    if(rule.kind==='sceneStatExchange'||rule.kind==='sceneAbility'){
+      const data=await actorValues(db,campaign,p);
+      if(!data)fail(409,'BATTLE_PARTICIPANT_STALE');
+      live=liveTraits(state,p,data);
+    }
+    const selected=state.abilitySelections?.[id]?.ability;
+    const original=live?.abilities?.find(a=>typeof a==='object'&&'id' in a&&a.id===selected?.id);
+    const abilities=gasSuppressed.has(p)?[]:state.sceneAbilities?.[id]??
+      (selected?[{...(typeof original==='object'?original:{}),...selected,isActive:true}]:[]);
+    cards.set(id,{hpCurrent:p.hpCurrent??0,types:p.types,abilities,stats:live?.stats,
+      derived:{defense:live?.def??p.defense??1,specialDefense:live?.spd??p.specialDefense??1,...live?.derived}});
+  }
+  const input={source,target,user:cards.get(source.pokemonId),card:cards.get(target.pokemonId),
+    rules:{mechanicsProfile:{mechanics:[rule]}},state:{round:state.round,closeout:state.closeout,
+      statEffects:Object.fromEntries(members.map(p=>[p.key,sceneModifiers(state.combatEffects[p.key]?.traits)]))}};
+  let result=planCloseoutScene(input);
+  const choice=result.pendingDecisions[0];
+  if(choice)result=planCloseoutScene({...input,selectedPrimaryType:drawTarget(choice.candidates)});
+  if(!result.applied||result.pendingDecisions.length)fail(409,'SCENE_EFFECT_UNAVAILABLE');
+  if(result.syncGasRequired)restoreAbilities(state);
+  for(const p of members){
+    const id=p.pokemonId!;
+    if(result.nextCloseout[id])Object.assign((state.closeout??={})[id]??={},result.nextCloseout[id]);
+    const override=result.nextAbilityOverrides[id];
+    if(override){
+      (state.sceneAbilities??={})[id]=override;
+      p.abilities=abilitySlugs(override);
+    }
+    if(result.nextMoveTypeChanges[id]){
+      (state.sceneBaseTypes??={})[id]??=p.types??'';
+      p.types=result.nextMoveTypeChanges[id].replace;
+    }
+    if(rule.kind==='sceneStatExchange'&&result.nextStatEffects[p.key])
+      ensureCombatEffect(state,p.key).traits=readSceneModifiers(result.nextStatEffects[p.key]);
+  }
+  if(result.syncGasRequired)syncGas(state);
+  journal.push({group:rule.kind,recipient:target.key,opportunity:[],effects:[rule.mode,...result.notes]});
 }
 
 async function tickSeeds(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
@@ -2255,8 +2465,9 @@ async function tickSeeds(db:D1Database,campaign:string,state:BattleState,events:
 }
 
 async function applyOptionalEffect(db:D1Database,campaign:string,state:BattleState,source:BattleParticipant,
-  target:BattleParticipant,mode:'leech-seed'|'strength-sap',journal:AddedJournal){
+  target:BattleParticipant,mode:'leech-seed'|'strength-sap'|'wish',journal:AddedJournal,actionId:string){
   if(!source.pokemonId||!target.isPokemon||!target.hpCurrent)return;
+  if(mode==='wish'&&source.team!==target.team)fail(409,'INVALID_MOVE_TARGET','Desiderio richiede un alleato.');
   const key='leech-seed:'+target.key;
   if(mode==='leech-seed'&&(state.effects[key]||(target.types??'').split(/[\s/,;|]+/).map(typeKey).includes('grass')))return;
   const before=source.willCurrent??0;
@@ -2265,7 +2476,10 @@ async function applyOptionalEffect(db:D1Database,campaign:string,state:BattleSta
   const will=state.will[source.key]??={painIgnored:0,round:state.round,roundMode:null,spentLast:false};
   will.spentLast=before===1;
   const result:Record<string,unknown>={willBefore:before,willAfter:source.willCurrent};
-  if(mode==='leech-seed'){
+  if(mode==='wish'){
+    (state.v6Wishes??={})[actionId]={target:target.key,round:state.round+1,slot:source.key===target.key};
+    result.round=state.round+1;
+  }else if(mode==='leech-seed'){
     state.effects[key]={key,kind:'Altro',name:'Parassiseme',rounds:null,team:target.team,secret:false,
       protectedKey:target.key,seed:{source:source.pokemonId,target:target.pokemonId}};
   }else{
@@ -2277,7 +2491,7 @@ async function applyOptionalEffect(db:D1Database,campaign:string,state:BattleSta
       result.delta=plan.hpChange?(await applyParticipantHpDelta(db,campaign,state,source,plan.hpChange.delta)).delta:0;
     }else result.delta=await closeoutHeal(db,campaign,state,source,1);
   }
-  journal.push({group:mode,recipient:mode==='leech-seed'?target.key:source.key,opportunity:[],effects:[result]});
+  journal.push({group:mode,recipient:mode==='strength-sap'?source.key:target.key,opportunity:[],effects:[result]});
 }
 
 async function resolveAddedEffects(db:D1Database,campaign:string,state:BattleState,p:PendingAction,source:BattleParticipant,target:BattleParticipant){
@@ -2287,6 +2501,7 @@ async function resolveAddedEffects(db:D1Database,campaign:string,state:BattleSta
   const gear=heldCarrier(source);
   const groups=addedGroups(record.effects_json,record.slug,gear,p.move);
   await refreshActionVitals(db,campaign,state,source);
+  if(p.effectProfile.sceneRule)await applySceneRule(db,campaign,state,source,target,p.effectProfile.sceneRule,journal);
   if(p.effectProfile.closeoutHit)await applyCloseoutHit(db,campaign,state,p,source,target,p.effectProfile.closeoutHit,journal);
   p.profileResolved??={};
   for(const group of groups){
@@ -2859,6 +3074,7 @@ export async function mutateBattle(
             part.defense=form.mega.baseDefense;
             part.specialDefense=form.mega.baseSpecialDefense;
             if(form.mega.baseTypes!==undefined)part.types=form.mega.baseTypes;
+            if(state.sceneBaseTypes)delete state.sceneBaseTypes[Number(pidStr)];
           }
           if(form.mega.originalConditions){state.conditions[pkey]=form.mega.originalConditions;restoredMega.add(pkey);}
           if(form.mega.originalWill)state.will[pkey]=form.mega.originalWill;
@@ -3520,6 +3736,15 @@ export async function mutateBattle(
     let danceCopy:PendingAction['danceCopy'];
     let effectProfile:PendingAction['effectProfile'],accuracyPenalty=0,accuracyModifier=0;
     let move=kind==='move'&&body.move&&typeof body.move==='object'?body.move as BattleMove:undefined;
+    if(kind==='move'&&body.moveId===undefined&&p.pokemonId){
+      const restriction=state.closeout?.[p.pokemonId];
+      if(!master&&((restriction?.supportUntil??0)>=state.round||(restriction?.previousRoundUntil??0)>=state.round||
+        Object.values(state.participants).some(o=>o.active&&o.team!==p.team&&o.pokemonId&&state.closeout?.[o.pokemonId]?.imprison)))
+        fail(409,'MOVE_RESTRICTED','Seleziona una mossa preparata per verificare le restrizioni.');
+      // Ad hoc rolls cannot stand in for a learned move or unlock Last Resort.
+      if(move)move={...move,id:undefined,moveId:undefined,slug:undefined,furiousChain:undefined};
+      if(move)await assertMoveAllowed(db,campaign,state,p,{},move);
+    }
     if(kind==='move'&&body.reactionTo&&body.moveId===undefined)fail(409,'MOVE_NOT_REACTION');
     if(kind==='move'&&body.moveId!==undefined){
       if(typeof body.moveId!=='number'||!Number.isSafeInteger(body.moveId)||body.moveId<1||!p.pokemonId)
@@ -3541,7 +3766,7 @@ export async function mutateBattle(
           const record=JSON.parse(book);
           ruleTarget=cleanText(record.target,100);
           mode=targetMode(record.target,record.slug);
-          const {groups,mechanic:serverRule,closeoutHit,drain,optionalEffect,...metadata}=battleCatalogueMetadata(record);
+          const {groups,mechanic:serverRule,closeoutHit,drain,optionalEffect,sceneRule,...metadata}=battleCatalogueMetadata(record);
           mechanic=serverRule;
           if(isDanceMove(record.name_en))danceCopy={id:catalogueId,version:await hash(book),
             move:{...move,...metadata,targetMode:mode,moveGroup:cleanText(record.move_group,100)}};
@@ -3550,13 +3775,13 @@ export async function mutateBattle(
             const access=checkExtensionUser({},p,p,{mechanicsProfile:{mechanics:[{kind:'forbidUserType',type:move.forbidUserType}]}});
             if(access.status==='blocked')fail(409,'MOVE_USER_TYPE',access.reason);
           }
-          if(move.effects&&!groups&&!closeoutHit&&!drain&&!optionalEffect)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
+          if(move.effects&&!groups&&!closeoutHit&&!drain&&!optionalEffect&&!sceneRule)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
           if(state.closeout?.[p.pokemonId]?.normalElectric&&damageCategory(move.category)!=='support'&&typeKey(move.type??'')==='normal')
             move.type='electric';
-          if(closeoutHit||groups||drain||optionalEffect||applyHeldAddedGroups([],heldCarrier(p),move).length){
+          if(closeoutHit||groups||drain||optionalEffect||sceneRule||applyHeldAddedGroups([],heldCarrier(p),move).length){
             if(hooks.length||body.condition)fail(400,'MOVE_EFFECTS_FROM_CATALOGUE');
             if(optionalEffect&&damageCategory(move.category)!=='support')fail(409,'MOVE_PROFILE_MISMATCH');
-            effectProfile={id:catalogueId,version:await hash(book),closeoutHit,drain,optionalEffect};
+            effectProfile={id:catalogueId,version:await hash(book),closeoutHit,drain,optionalEffect,sceneRule};
           }
           move.contact=battleIsClosePhysical(move,{properties_text:move.properties},p)&&
             !heldBonus(heldCarrier(p),'suppressContactTriggers',move);
@@ -3574,6 +3799,7 @@ export async function mutateBattle(
       if(body.reactionTo&&!rule)fail(409,'MOVE_NOT_REACTION');
       if(move.effects&&!effectProfile)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
       if(pokemon){
+        await assertMoveAllowed(db,campaign,state,p,pokemon.values,move,effectProfile?.sceneRule);
         if(mode||targets.length||effectProfile){
           const visible=(t:{visible:boolean;trainerId:number|null})=>master||t.visible||t.trainerId===p.trainerId;
           if(body.manualRangeGrant!==undefined){
@@ -3608,6 +3834,8 @@ export async function mutateBattle(
             move.category='Supporto';
             move.damageFormula=null;
           }
+          if(['grudge','futureSight'].includes(effectProfile?.closeoutHit??'')&&targets.some(k=>!state.participants[k]?.pokemonId))
+            fail(409,'POKEMON_TARGET_REQUIRED','La mossa richiede un Pokémon con scheda.');
           if(effectProfile&&!targets.length)fail(400,'TARGET_REQUIRED');
         }
         const values=liveTraits(state,p,pokemon.values) as unknown as Record<string,unknown>;
@@ -3670,9 +3898,11 @@ export async function mutateBattle(
             if(!book)fail(409,'CLASH_MOVE_MISSING');
             tx.catalogueReads.set(known.moveId,book);
             const record=JSON.parse(book);
-            const metadata:BattleMove=battleCatalogueMetadata(record);
+            const metadata:BattleMove&{sceneRule?:SceneRule}=battleCatalogueMetadata(record);
             move={id:known.id,moveId:known.moveId,name:known.name,type:metadata.type??known.type,
               category:metadata.category??known.category,targetMode:targetMode(record.target,record.slug)};
+            move.slug=metadata.slug;move.furiousChain=metadata.furiousChain;
+            await assertMoveAllowed(db,campaign,state,p,values,move,metadata.sceneRule);
             if(!defenseChoices(state,parent,p,[move]).includes(kind))fail(409,'CLASH_UNAVAILABLE');
           }
           const [derived,formula]=kind==='clash'?['physicalClash','Forza + Contrasto']:
@@ -3966,17 +4196,10 @@ export async function mutateBattle(
       const blocked=pendingDefense(state,pending,resolutionTargets[0]);
       if(blocked)fail(409,'BATTLE_PENDING_REACTIONS','Risolvi prima le reazioni e le richieste collegate.');
     }
+    if(source?.pokemonId&&decision!=='cancel')await updateFury(db,campaign,state,source,newEvents,pending);
     if(source?.pokemonId&&pending.kind==='move'&&!pending.counted&&decision!=='cancel'){
-      const entry=(state.closeout??={})[String(source.pokemonId)]??={};
-      if(damageCategory(pending.move?.category)!=='support'){
-        delete entry.laserFocus;
-        if(typeKey(pending.move?.type??'')==='electric')delete entry.electricCharge;
-      }
-      entry.actionRound=state.round;
-      entry.lastMiss=!!pending.roll&&!pending.roll.passed;
-      entry.echo=pending.move?.slug==='echoed-voice'?(entry.echo??0)+1:0;
-      if(pending.move?.id&&['fusion-bolt','fusion-flare'].includes(pending.move.slug??''))
-        entry.attempted={...entry.attempted,[pending.move.slug!]:state.round};
+      const attempt=recordCloseoutAttempt({state,source,pending,rules:{slug:pending.move?.slug}});
+      if(attempt.nextRecord)(state.closeout??={})[source.pokemonId]=attempt.nextRecord;
     }
     const cost=actionCost(pending);
     const counts=decision!=='cancel'&&cost>0;
@@ -4152,6 +4375,7 @@ export async function mutateBattle(
       const nextKey=`p:${nextMon.values.dbId}`;
       const monName=nextMon.values.name||nextMon.values.species||'Pokémon';
       source.active=false;
+      if(state.v6Wishes)state.v6Wishes=planV6InheritWish(state.v6Wishes,source.key,nextKey);
       const returning=state.participants[nextKey];
       if(state.battleForms[nextMon.values.dbId]?.mega?.active){
         if(!returning?.hpCurrent||returning.active||returning.trainerId!==source.trainerId)
@@ -4169,9 +4393,9 @@ export async function mutateBattle(
           statusCondition:nextMon.values.statusCondition,
           heldItem:nextMon.values.heldItemName??undefined,
           abilityOptions:battleAbilityOptions(nextMon.values.abilities),
-          abilities:abilitySlugs([state.abilitySelections![String(nextMon.values.dbId)].ability]),
+          abilities:abilitySlugs(state.sceneAbilities?.[nextMon.values.dbId]??[state.abilitySelections![String(nextMon.values.dbId)].ability]),
           initiative:source.initiative,turnOrder:source.turnOrder,
-          types:[nextMon.values.type1,nextMon.values.type2].filter(Boolean).join('/'),
+          types:returning&&state.sceneBaseTypes?.[nextMon.values.dbId]!==undefined?returning.types:[nextMon.values.type1,nextMon.values.type2].filter(Boolean).join('/'),
           hpCurrent:nextMon.values.hpCurrent,hpMax:nextMon.values.hpMax,
           willCurrent:nextMon.values.willCurrent,willMax:nextMon.values.willMax,
           defense:nextMon.values.def??1,specialDefense:nextMon.values.spd??1
@@ -4391,7 +4615,7 @@ export async function mutateBattle(
             const defStages=tfx?.statStages??{};
             const defStageMod=statStageBonus(category==='special'?(defStages.spd??0):(defStages.def??0));
             const baseDef=typeof body.defense==='number'?body.defense:(category==='special'?(currentDefense?.values.specialDefense??target.specialDefense??0):(currentDefense?.values.defense??target.defense??0));
-            const adjusted=liveValue(baseDef,traitDelta(tfx?.traits,category==='special'?'specialDefense':'defense'));
+            const adjusted=liveValue(typeof body.defense==='number'?baseDef:sceneDefense(state,target,category,baseDef),traitDelta(tfx?.traits,category==='special'?'specialDefense':'defense'));
             const defense=Math.max(0,adjusted+defStageMod+cov.bonus+(weather==='neve'&&(target.types??'').toLowerCase().includes('ice')?1:0));
             return computeDamageWithWeather({
               rawSuccesses:Math.max(0,successes+atkStageMod),
@@ -4401,6 +4625,17 @@ export async function mutateBattle(
               hasLightScreen:!piercesLayer(pending,'forceField')&&hasScreen(state,target.team,'light-screen')
             });
           })();
+        if(pending.effectProfile?.closeoutHit==='futureSight'){
+          // Staged damage already includes type, field, abilities and the campaign damage rule.
+          const plan=planRegisterFutureSight({round:state.round,closeoutDelayed:state.closeoutDelayed,
+            victim:target,actionId:pending.id,stagedDamage:{damage:calc.damage},
+            moveRules:{name_it:pending.label,properties_text:pending.move?.properties,mechanicsProfile:{mechanics:[{kind:'closeoutHit',mode:'futureSight'}]}}});
+          if(plan.status!=='registered')fail(409,'DELAYED_DAMAGE_INVALID');
+          state.closeoutDelayed=plan.nextCloseoutDelayed;
+          appliedByTarget[tkey]={delta:0,scheduled:plan.entry.round};
+          addedEffects.push({group:'futureSight',recipient:tkey,opportunity:[],effects:[plan.message]});
+          continue;
+        }
         const infatuated=!!source&&battleInfatuated(state,source.key,tkey);
         if(infatuated&&pending.hooks?.length)fail(501,'INFATUATION_EFFECTS_NOT_MIGRATED');
         const hadDecoy=(tfx?.decoyHp??0)>0;
@@ -4452,6 +4687,10 @@ export async function mutateBattle(
           const applied=roll.successes?await applyParticipantHpDelta(db,campaign,state,source,-roll.successes):undefined;
           newEvents.push({kind:'held',key:source.key,label:source.publicName+' · Contraccolpo',roll,applied,public:false});
         }
+        if(source?.pokemonId&&pending.move?.id){
+          const success=recordCloseoutSuccess({closeout:state.closeout,source,hasVictim:true,move:pending.move});
+          if(success.applied)(state.closeout??={})[source.pokemonId]=success.nextCloseout[source.pokemonId];
+        }
         const venom=applyVenomDrench(state,target);
         if(venom.length)addedEffects.push({group:'venomDrench',recipient:target.key,opportunity:[],effects:venom});
         if(pending.effectProfile&&!hadDecoy&&!infatuated&&body.skipAdditionalEffects!==true){
@@ -4459,7 +4698,7 @@ export async function mutateBattle(
           addedEffects.push(...await resolveAddedEffects(db,campaign,state,pending,source,target));
           const mode=pending.effectProfile.optionalEffect;
           if(mode&&(mode==='leech-seed'?(body.fieldChoices as {seed?:boolean}|undefined)?.seed===true:body.activateHealing===true)){
-            await applyOptionalEffect(db,campaign,state,source,target,mode,addedEffects);
+            await applyOptionalEffect(db,campaign,state,source,target,mode,addedEffects,pending.id);
           }
         }
       }
@@ -4598,6 +4837,17 @@ export async function mutateBattle(
     fail(501,'BATTLE_ACTION_NOT_MIGRATED',`Azione '${action}' non ancora migrata.`);
   }
 
+  if(action==='close_scene'||action==='end'){
+    restoreAbilities(state);
+    for(const member of Object.values(state.participants)){
+      const id=member.pokemonId;
+      if(!id)continue;
+      const selected=state.abilitySelections?.[id]?.ability;
+      if(selected&&state.sceneAbilities?.[id])member.abilities=abilitySlugs([selected]);
+      if(state.sceneBaseTypes?.[id]!==undefined)member.types=state.sceneBaseTypes[id];
+    }
+    delete state.sceneAbilities;delete state.sceneBaseTypes;delete state.closeout;delete state.closeoutDelayed;delete state.v6Wishes;
+  }
   syncGas(state);
   await updateFateDecisions(db,campaign,state,status);
   finishAutomaticDefenses(state,status,newEvents);
@@ -4614,6 +4864,7 @@ export async function mutateBattle(
       ensureCombatEffect(state,p.key).enteredRound=state.round;
       if(action!=='start'&&hasAbility(p,'slow-start','lentoinizio','stall','rallentatore'))p.abilityInitiative=-1;
     }else if(!p.active&&activeBefore.has(p.key)){
+      await updateFury(db,campaign,state,p,newEvents);
       const fx=state.combatEffects[p.key];
       if(fx){
         delete fx.speedBoost;delete fx.snowChoice;delete fx.abilityStats;delete fx.truantTurn;delete fx.truantCheck;delete fx.truantBlocked;
