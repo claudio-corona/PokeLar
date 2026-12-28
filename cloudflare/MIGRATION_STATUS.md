@@ -28,6 +28,7 @@ Le basi già presenti includono autenticazione Google per account attivi, COM, A
 - Protezione e Individua da catalogo usano il tentativo A03 sul tiro di Precisione, anche differito. Un tentativo per round e penalità di 2 per ogni round consecutivo. La reazione protegge soltanto dal relativo attacco. Lo scudo ordinario si esaurisce al colpo, riduce il danno di 3 e impedisce gli effetti aggiuntivi. Finta lo supera e lo rimuove.
 - Supportati i quattro contratti semplici `shieldProfile` sui destinatari risolti, con durata di round, priorità, reazioni e riduzione massima tra gli scudi. Test Worker su riduzione parziale, doppio tentativo, reazione differita, interruzione della serie, Danno Lucky e scadenza. Nessuna migrazione SQL.
 
+- Lo smoke di Fortebunker confronta le condizioni prima e dopo la conferma ripetuta. Verifica un solo avvelenamento e la conservazione di eventuali condizioni preesistenti, incluso il tentennamento osservato in CI.
 - Collegato `shieldContact` ai profili di scudo con riduzione positiva. Il Worker verifica l’identità dello scudo tra tiro e risoluzione e applica una sola risposta al contatto fisico (veleno, scottatura, modifica statistica o tiro digitale di 2 dadi). Riusa le regole degli effetti aggiuntivi per immunità, riflessi e modificatori. Se lo scudo cambia dopo il tiro, la richiesta va annullata e ripresentata. Test Worker con profilo invalido, Fortebunker e conferma ripetuta. Nessuna migrazione SQL.
 
 ## Combattimenti · AI Studio A03
