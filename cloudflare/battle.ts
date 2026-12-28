@@ -1,3 +1,5 @@
+import {areBattleAbilitiesReady as abilitiesReady,planSelectAbility,buildAbilitySelectionView,type AbilitySelectionPokemonRow} from './battle-ability-selection-planner.ts';
+import {planCloseoutLifeDewRound} from './battle-closeout-runtime.ts';
 import {planAbilityWeather,planSetWeather} from './battle-field-events.ts';
 import {planExtremeWeatherDamage,planRoundStatAbilities,planRoundAbilityOrder,planTruantTurn,checkCannotSwitch,
   type MoodyStat,type RoundAbilityCard} from './battle-round-abilities.ts';
@@ -336,9 +338,6 @@ function updateBattleModuleRules(state:BattleState,raw:unknown){
     }
   }
 }
-function abilitiesReady(state:BattleState):boolean{
-  return Object.values(state.participants).every(p=>!p.pokemonId||!!state.abilitySelections?.[String(p.pokemonId)]);
-}
 async function abilitySelectionView(db:D1Database,campaign:string,state:BattleState,member:Member,status:BattleStatus){
   const master=member.role==='master',trainer=Number(member.trainerId??0);
   const ownerIds=master?[...new Set(Object.values(state.participants).map(p=>p.trainerId).filter((id):id is number=>!!id))]:[trainer];
@@ -354,26 +353,21 @@ async function abilitySelectionView(db:D1Database,campaign:string,state:BattleSt
     const wild=await wildCards(db,campaign,wildIds(state.participants));
     for(const [id,row] of wild)valuesByPokemon.set(id,battlePokemonValues(JSON.parse(row.profile)));
   }
-  const rows=new Map<number,{pokemonId:number;name:string;required:boolean;canSelect:boolean;options:BattleAbility[]}>();
+  const rows=new Map<number,AbilitySelectionPokemonRow>();
   for(const p of Object.values(state.participants)){
     if(!p.pokemonId||(!master&&p.trainerId!==trainer))continue;
-    const canSelect=p.isPlayer?p.trainerId===trainer&&trainer>0:master;
-    const current=valuesByPokemon.get(p.pokemonId);
-    rows.set(p.pokemonId,{pokemonId:p.pokemonId,name:p.name,required:true,canSelect,
-      options:canSelect?battleAbilityOptions(current?.abilities):[]});
+    rows.set(p.pokemonId,{id:p.pokemonId,name:p.name,trainer_id:p.trainerId,trainer_type:p.isPlayer?'PG':'PNG',
+      options:battleAbilityOptions(valuesByPokemon.get(p.pokemonId)?.abilities)});
   }
   if(!master&&trainer>0){
     for(const mon of rosters.get(trainer)?.pokemon??[]){
       const p=valuesByPokemon.get(mon.values.dbId)!;
-      if(!p.isReserve&&!rows.has(p.dbId))rows.set(p.dbId,{pokemonId:p.dbId,name:p.name||p.species||'Pokémon',required:false,
-        canSelect:true,options:battleAbilityOptions(p.abilities)});
+      if(!p.isReserve&&!rows.has(p.dbId))rows.set(p.dbId,{id:p.dbId,name:p.name||p.species||'Pokémon',
+        trainer_id:trainer,trainer_type:'PG',options:battleAbilityOptions(p.abilities)});
     }
   }
-  return {valuesByPokemon,ownerRank,rows:[...rows.values()].map(row=>{
-    const selected=state.abilitySelections?.[String(row.pokemonId)]?.ability;
-    return {...row,options:row.options.map(({id,name})=>({id,name})),locked:status!=='draft'&&!!selected,
-      selectedId:selected?.id??null,selectedName:selected?.name??null};
-  })};
+  return {valuesByPokemon,ownerRank,rows:buildAbilitySelectionView({state,master,trainerId:trainer,status,
+    rows:[...rows.values()],extraIds:[...rows.keys()]})};
 }
 
 function actionCost(p:PendingAction):number{
@@ -2217,6 +2211,9 @@ async function resolveDelayedDamage(db:D1Database,campaign:string,state:BattleSt
 }
 
 async function finishCloseoutRound(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[]){
+  const dew=planCloseoutLifeDewRound({round:state.round,participants:state.participants,
+    closeout:Object.fromEntries(Object.entries(state.closeout??{}).map(([id,e])=>[id,{lifeDew:e.lifeDew}]))});
+  const heals=new Map(dew.healTargets.map(t=>[t.key,t.amount]));
   for(const p of Object.values(state.participants)){
     const entry=p.pokemonId&&state.closeout?.[p.pokemonId];
     if(!entry)continue;
@@ -2232,11 +2229,11 @@ async function finishCloseoutRound(db:D1Database,campaign:string,state:BattleSta
       delete entry.venomDrench;
     }
     if(entry.lifeDew!==undefined){
-      if(p.active&&entry.lifeDew>=state.round){
+      if(heals.has(p.key)){
         const healed=await closeoutHeal(db,campaign,state,p,1);
         events.push({kind:'tick',label:p.publicName+' · Goccia Vitale +'+healed+' PS',key:p.key});
       }
-      if(entry.lifeDew<=state.round)delete entry.lifeDew;
+      if(dew.nextCloseout[p.pokemonId!]?.lifeDew===undefined)delete entry.lifeDew;
     }
   }
 }
@@ -3293,26 +3290,31 @@ export async function mutateBattle(
     const registered=Object.values(state.participants).find(p=>p.pokemonId===pokemon);
     const trainer=master?registered?.trainerId:Number(member.trainerId??0);
     const wild=tx.wild.get(pokemon);
+    let trainerType:string|null=null;
     if(wild&&!master)fail(403,'FORBIDDEN_ABILITY_SELECTION');
     if(!wild){
       if(!trainer||(!master&&!Object.values(state.participants).some(p=>p.trainerId===trainer)))fail(403,'FORBIDDEN_PARTICIPANT');
       const owner=await db.prepare('SELECT trainerType FROM trainers WHERE campaign=? AND id=?').bind(campaign,trainer).first<{trainerType:string}>();
       if(!owner||(owner.trainerType==='PG'?(master||trainer!==Number(member.trainerId??0)):!master||!registered))
         fail(403,'FORBIDDEN_ABILITY_SELECTION');
+      trainerType=owner.trainerType;
     }
     const loaded=trainer?await loadBattleRoster(db,campaign,trainer):null;
     const mon=wild?{values:battlePokemonValues(JSON.parse(wild.profile))}:loaded?.battlePokemon.find(p=>p.values.dbId===pokemon);
     if(!mon)fail(404,'POKEMON_NOT_FOUND');
-    const previous=state.abilitySelections?.[String(pokemon)];
-    if(previous&&status!=='draft'&&previous.ability.id!==choice)fail(409,'BATTLE_ABILITIES_LOCKED');
-    const ability=previous&&status!=='draft'?previous.ability:battleAbilityOptions(mon.values.abilities).find(a=>a.id===choice);
-    if(!ability)fail(400,'ABILITY_NOT_POSSESSED');
+    const options=battleAbilityOptions(mon.values.abilities);
+    const plan=planSelectAbility({state,status,pokemonId:pokemon,abilityId:choice,
+      actor:{id:accountId,role:member.role,trainer_id:master?null:trainer},
+      pokemon:{id:pokemon,name:mon.values.name||'Pokémon',trainer_id:trainer??null,trainer_type:trainerType,options}});
+    if(plan.status==='error')fail(plan.code,plan.code===409?'BATTLE_ABILITIES_LOCKED':plan.code===403?'FORBIDDEN_ABILITY_SELECTION':'ABILITY_NOT_POSSESSED',plan.reason);
+    const selected=plan.nextAbilitySelections[pokemon];
+    const ability=selected.ability;
     state.abilitySelections??={};
-    state.abilitySelections[String(pokemon)]={ability,selectedBy:accountId};
-    if(registered){registered.abilityOptions=battleAbilityOptions(mon.values.abilities);registered.abilities=abilitySlugs([ability]);}
+    state.abilitySelections[pokemon]={ability,selectedBy:String(selected.selectedBy)};
+    if(registered){registered.abilityOptions=options;registered.abilities=abilitySlugs([ability]);}
     // Bind the possessed option to the same roster revision at commit.
     if(trainer&&loaded)rosterChanges.set(trainer,loaded);
-    newEvents.push({kind:'select_ability',key:registered?.key,trainerId:trainer,label:`${mon.values.name||'Pokémon'} · abilità scelta: ${ability.name}`,public:false});
+    newEvents.push({...plan.event,key:registered?.key});
     responsePayload={pokemonId:pokemon,abilityId:choice};
   }else if(action==='add'){
     if(!master)fail(403,'MASTER_ONLY');
