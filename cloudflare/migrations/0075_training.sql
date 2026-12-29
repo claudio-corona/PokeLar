@@ -83,7 +83,7 @@ CREATE TABLE as_training_batches (
 );
 
 CREATE TABLE as_training_entries (
-  id TEXT PRIMARY KEY,
+  id TEXT NOT NULL,
   campaign TEXT NOT NULL,
   batch TEXT NOT NULL,
   pokemon INTEGER NOT NULL,

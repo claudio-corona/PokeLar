@@ -21,6 +21,8 @@ Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: catalogo (read/maste
 
 ## Verifiche eseguite
 
+Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Verificate 75 migrazioni SQLite in memoria e foreign_key_check. Nessuna applicazione remota.
+
 `git status -sb`, fetch e rebase su origin/cloudflare; confronto numerazioni migrazioni D1 (nessun conflitto: remote a 0074); `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (baseline e post-rebase); push verificato `e65a5fc..f071a2c`. Nessuna esecuzione applicativa, migrazione remota o deploy.
 
 ## Blocchi e problemi aperti
