@@ -1,4 +1,4 @@
-import {planFormRound} from './battle-form-abilities.ts';
+import {planIceWeather,planFormRound} from './battle-form-abilities.ts';
 import {formOffsets,resolveBattleForm} from './battle-form-catalog.ts';
 import {planCatalogShieldContact,type CatalogShieldContactSpec} from './battle-catalog-effects.ts';
 import {evaluateProfileShield,type ProfileShieldRecord,type ProfileShieldRule} from './battle-field-profiles.ts';
@@ -131,7 +131,7 @@ type BattleParticipant={
   owner?:string;photo?:string;appearance?:string;initiative:number|null;initiativeBase?:number;
   turnOrder?:number;abilityInitiative?:number;inArena?:boolean;pendingArena?:boolean;coverTurnDeferred?:boolean;
   manualOutOfRange?:boolean;outOfRange?:string[];types?:string;rank?:string;species?:string;speciesId?:number|null;
-  stanceHp?:{extra:number;remaining:number};
+  stanceHp?:{extra:number;remaining:number;ice?:boolean;formOnly?:boolean};
   captureDex?:number;weightKg?:number;
   hpCurrent?:number;hpMax?:number;willCurrent?:number;willMax?:number;defense?:number;specialDefense?:number;
   statusCondition?:string|null;abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
@@ -188,6 +188,7 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  iceOriginal?:string;iceFaceHp?:number;iceBrokenRound?:number;iceColdSince?:number;
   stanceRound?:number;
   commanderTarget?:string;commanderBlocked?:boolean;commanderOptions?:Record<string,string>;
   ripenHealing?:number;
@@ -615,6 +616,107 @@ function applyAuraWheel(state:BattleState,p:BattleParticipant,move:BattleMove){
     attacker:{...p,dbId:p.pokemonId,formName:slug,species:slug===undefined?p.species:undefined}}).type;
 }
 
+async function setFormMax(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,delta:number){
+  const pool=p.stanceHp;
+  const baseMax=p.hpMax!-(pool?.extra??0);
+  const max=Math.max(1,baseMax+delta);
+  const before=p.hpCurrent!;
+  if(pool?.formOnly)delete p.stanceHp;
+  if(max!==baseMax)p.stanceHp={extra:max-baseMax,remaining:Math.max(0,before-baseMax),formOnly:true};
+  p.hpMax=max;
+  if(before>Math.min(baseMax,max)){
+    await applyParticipantHpDelta(db,campaign,state,p,Math.min(baseMax,max)-before,0,false);
+  }
+}
+
+async function syncIceFaces(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[],roundEnd=false){
+  if(state.sceneEnded)return;
+  for(const p of Object.values(state.participants)){
+    const id=p.pokemonId;
+    if(!id||p.captured)continue;
+    const enabled=p.active&&!gasSuppressed.has(p)&&hasAbility(p,'ice-face','gelofaccia')&&!state.battleForms[id]?.mega;
+    if(!enabled){
+      if(p.stanceHp?.ice){
+        p.hpCurrent!-=p.stanceHp.remaining;p.hpMax!-=2;
+        const extra=p.stanceHp.extra-2;
+        if(extra)p.stanceHp={extra,remaining:0,formOnly:true};
+        else delete p.stanceHp;
+      }
+      const fx=state.combatEffects[p.key];
+      if(fx)delete fx.iceColdSince;
+      continue;
+    }
+    if(!p.speciesId)continue;
+    const fx=ensureCombatEffect(state,p.key);
+    const tx=mutationStates.get(db)!;
+    const readCard=async()=>p.trainerId?(await battleProfiles(db,campaign,[id])).get(id):JSON.parse(tx.wild.get(id)!.profile);
+    const change=async(broken:boolean,save:boolean)=>{
+      const card=await readCard();
+      if(!card||card.speciesId!==p.speciesId)fail(409,'BATTLE_PARTICIPANT_STALE');
+      const target=await resolveBattleForm(db,p.speciesId!,broken?'eiscue-no-ice':'');
+      const base=await resolveBattleForm(db,p.speciesId!,fx.iceOriginal!);
+      if(!target||!base||!card.stats)fail(409,'FORM_UNAVAILABLE');
+      const defense=await currentBattleDefense(db,campaign,id);
+      const settings=defense?JSON.parse(defense.snapshot).settings:null;
+      const stats=formOffsets(card.stats,base.template,target.template,Boolean(settings&&JSON.parse(settings).defenseMode==='tabletop'));
+      if(!stats)fail(409,'FORM_UNAVAILABLE');
+      await setFormMax(db,campaign,state,p,stats.hp);
+      const next={slug:target.slug,speciesId:target.speciesId};
+      state.battleForms[id]={...next,offsets:stats.delta,formName:String(target.template.formName??''),
+        spriteUrl:typeof target.template.spriteUrl==='string'?target.template.spriteUrl:undefined};
+      fx.iceFaceHp=broken?0:2;
+      if(!save)return;
+      const table=p.trainerId?'profiles':'wild_profiles';
+      if(broken||fx.iceOriginal!==''){
+        tx.writes.push({sql:`UPDATE ${table} SET profile=json_set(profile,'$.battleProfile',
+          json_set(coalesce(profile->>'$.battleProfile','{}'),'$.battlePersistentForm',json(?)))
+          WHERE campaign=? AND pokemon=?`,args:[JSON.stringify(next),campaign,id]});
+      }else{
+        tx.writes.push({sql:`UPDATE ${table} SET profile=json_remove(profile,'$.battleProfile.battlePersistentForm')
+          WHERE campaign=? AND pokemon=?`,args:[campaign,id]});
+      }
+      events.push({kind:'ability',key:p.key,public:false,label:p.name+' · Gelofaccia · '+(broken?'ghiaccio infranto':'ghiaccio ripristinato')});
+    };
+    if(fx.iceOriginal===undefined){
+      const card=await readCard();
+      if(!card||Number(String(card.dexNumber).replace(/^#/,''))!==875)continue;
+      const original=await db.prepare("SELECT form_key FROM battle_form_keys f JOIN species s ON s.id=f.species WHERE s.id=? AND s.dex='#875'")
+        .bind(p.speciesId).first<{form_key:string}>();
+      if(!original||!['','eiscue-no-ice'].includes(original.form_key))continue;
+      fx.iceOriginal=original.form_key;
+      const slug=card.battleProfile?.battlePersistentForm?.slug??original.form_key;
+      if(!['','eiscue-no-ice'].includes(slug))fail(409,'FORM_UNAVAILABLE');
+      if(slug!==original.form_key)await change(slug==='eiscue-no-ice',false);
+      else fx.iceFaceHp=slug===''?2:0;
+    }
+    if(p.stanceHp?.ice){
+      fx.iceFaceHp=p.stanceHp.remaining;
+      if(!fx.iceFaceHp){
+        p.hpMax!-=p.stanceHp.extra;
+        delete p.stanceHp;
+        fx.iceBrokenRound=state.round;
+        await change(true,true);
+      }
+    }
+    const card={dbId:id,dexNumber:875,species:fx.iceFaceHp?'eiscue':'eiscue-no-ice',
+      hpCurrent:p.hpCurrent??0,hpMax:p.hpMax??0,abilities:['ice-face']};
+    const input={state:{round:state.round,turnSequence:state.turnSequence,participants:{[p.key]:p},
+      combatEffects:{[p.key]:fx},effects:{weather:{kind:'Meteo',name:conditionWeather(state,p)??''}}},
+      cardsByPokemonId:{[id]:card}};
+    const weather=planIceWeather(input);
+    if(weather.clearIceColdSince.includes(p.key))delete fx.iceColdSince;
+    else fx.iceColdSince??=weather.setIceColdSince[p.key];
+    if(roundEnd&&planFormRound(input).actions.some(a=>a.kind==='iceFaceRestore')){
+      await change(false,true);
+      delete fx.iceColdSince;
+    }
+    if((!p.stanceHp||p.stanceHp.formOnly)&&fx.iceFaceHp&&(p.hpCurrent??0)>0){
+      p.stanceHp={extra:2+(p.stanceHp?.extra??0),remaining:fx.iceFaceHp,ice:true};
+      p.hpCurrent!+=fx.iceFaceHp;p.hpMax!+=2;
+    }
+  }
+}
+
 async function finishHungerSwitch(db:D1Database,state:BattleState,events:Record<string,unknown>[]){
   for(const p of Object.values(state.participants)){
     const id=p.pokemonId;
@@ -723,6 +825,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   }
   await tickSeeds(db,campaign,state,newEvents);
   await finishAdvancedRound(db,campaign,state,newEvents);
+  await syncIceFaces(db,campaign,state,newEvents,true);
   await finishHungerSwitch(db,state,newEvents);
   for(const p of Object.values(state.participants))await updateFury(db,campaign,state,p,newEvents);
   await finishCloseoutRound(db,campaign,state,newEvents);
@@ -2019,7 +2122,7 @@ async function applyRosterVitalDelta(
     willBefore=mon.values.willCurrent;
     if(requireWill!==undefined&&willBefore<requireWill)fail(409,'WILL_UNAVAILABLE','Volontà insufficiente.');
     willAfter=Math.max(0,Math.min(mon.values.willMax,willBefore+willDelta));
-    if(p.stanceHp)p.stanceHp.remaining=Math.min(after,Math.max(0,after-mon.values.hpMax,p.stanceHp.remaining+Math.min(0,hpDelta)));
+    if(p.stanceHp)p.stanceHp.remaining=Math.min(after,Math.max(0,after-(p.stanceHp.ice?max-2:mon.values.hpMax),p.stanceHp.remaining+Math.min(0,hpDelta)));
     mon.values.hpCurrent=after-(p.stanceHp?.remaining??0);
     mon.values.willCurrent=willAfter;
     p.hpCurrent=after;p.hpMax=max;p.willCurrent=willAfter;p.willMax=mon.values.willMax;
@@ -2057,6 +2160,10 @@ async function applyParticipantHpDelta(
   hpDelta:number,
   willDelta=0,redirect=true
 ):Promise<{before:number;after:number;delta:number;redirected?:{key:string;before:number;after:number;delta:number}}>{
+  if(p.stanceHp?.ice&&hpDelta>0){
+    hpDelta=Math.min(hpDelta,Math.max(0,p.hpMax!-2-p.hpCurrent!+p.stanceHp.remaining));
+    if(!hpDelta&&!willDelta)return {before:p.hpCurrent!,after:p.hpCurrent!,delta:0};
+  }
   const partner=state.participants[state.combatEffects[p.key]?.commanderTarget??''];
   if(redirect&&!state.sceneEnded&&hpDelta<0&&p.active&&(p.hpCurrent??0)>0&&partner?.active&&partner.team===p.team&&
       (partner.hpCurrent??0)>0&&hasAbility(p,'commander','torre-di-comando')){
@@ -2372,6 +2479,7 @@ function liveTraits(state:BattleState,p:BattleParticipant,values:RosterPokemon['
   const fx=state.combatEffects[p.key],traits=equippedTraits(p,fx?.traits);
   const initiative=heldBonus(heldCarrier(p),'initiative');
   const form=p.pokemonId?state.battleForms[p.pokemonId]:undefined;
+  if(p.stanceHp?.ice)values={...values,hpCurrent:p.hpCurrent!,hpMax:p.hpMax!};
   if(form?.offsets){
     const stats={...values.stats},derived={...values.derived};
     for(const key of ['str','dex','vit','spe','ins'])if(typeof stats[key]==='number')stats[key]+=form.offsets[key];
@@ -5585,6 +5693,7 @@ export async function mutateBattle(
   if(status==='active'||status==='paused'||action==='end')
     await syncCommander(db,campaign,battleId,state,newEvents,commanderChoice);
   if(status==='active')syncAbilityWeather(state,activeBefore,newEvents);
+  if(status==='active'||status==='paused')await syncIceFaces(db,campaign,state,newEvents);
   if((status==='active'||status==='paused')&&!state.sceneEnded&&abilitiesReady(state))
     await triggerBattleBerries(db,campaign,state,newEvents);
   const beforePass=state.round;

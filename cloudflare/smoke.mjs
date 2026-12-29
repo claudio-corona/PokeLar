@@ -4352,6 +4352,53 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   sql.exec("DELETE FROM held_catalog WHERE campaign='master' AND item=9901");
 }
 
+// Ice Face absorbs damage, persists between battles and needs a full cold round.
+{
+  sql.exec(`SAVEPOINT ice_face;
+    INSERT INTO species(id,dex) VALUES(90875,'#875'),(90876,'#875');
+    INSERT INTO battle_form_keys VALUES(90875,''),(90876,'eiscue-no-ice');
+    INSERT INTO pokemon_templates VALUES
+      (90875,'{"stats":{"str":1,"vit":4,"dex":2,"spe":1,"ins":4},"hpBase":4}'),
+      (90876,'{"stats":{"str":4,"vit":1,"dex":2,"spe":4,"ins":1},"hpBase":4,"attrLimits":{"strMax":4}}');
+    UPDATE profiles SET profile=json_set(profile,'$.speciesId',90875,'$.dexNumber','#875',
+      '$.stats',json('{"str":1,"vit":4,"dex":2,"spe":1,"ins":4}'),
+      '$.abilities',json('[{"id":875,"name":"Gelofaccia","slug":"ice-face"}]'))
+      WHERE campaign='master' AND pokemon=80;`);
+  const id=(await (await call('1','battle','POST',{name:'Ice'})).json()).id;
+  const post=async(body,status=200,actor='1')=>{
+    const res=await call(actor,'battle/'+id,'POST',body);
+    assert.equal(res.status,status,await res.text());
+  };
+  const read=()=>JSON.parse(sql.prepare("SELECT state_json FROM battle_encounters WHERE campaign='master' AND id=?").get(id).state_json);
+  const key='p:80',hp=()=>read().participants[key].hpCurrent;
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Enemy',team:'red',hpMax:10});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'start'});
+  const max=read().participants[key].hpMax;
+  const before=hp(),profile=()=>JSON.parse(sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile);
+  const hit={action:'participant',key,hpDelta:-1};
+  assert.equal(read().participants[key].stanceHp.remaining,2);
+  await post({...hit,requestId:'ice-first'});
+  await post({...hit,requestId:'ice-first'});
+  assert.equal(hp(),before-1);
+  await post({...hit,hpDelta:-2});
+  const broken=Math.min(before-3,max-5);
+  assert.equal(read().participants[key].hpMax,max-5);
+  assert.equal(hp(),broken);
+  assert.equal(profile().battleProfile.battlePersistentForm.slug,'eiscue-no-ice');
+  await post({action:'field',key:'snow',presetId:'neve',rounds:4});
+  await post({action:'next'});
+  assert.equal(read().battleForms[80].slug,'eiscue-no-ice');
+  await post({action:'next'});
+  assert.equal(read().battleForms[80].slug,'');
+  assert.equal(profile().battleProfile.battlePersistentForm,undefined);
+  assert.equal(hp(),broken+2);
+  await post({action:'end'});
+  assert.equal(hp(),broken);
+  sql.exec('ROLLBACK TO ice_face; RELEASE ice_face');
+}
+
 // Stance changes use the original sheet and a single shared HP pool.
 {
   sql.exec(`SAVEPOINT stance;
