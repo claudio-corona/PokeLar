@@ -19,7 +19,7 @@ TODO da iniziare o parziale · IN_PROGRESS in lavorazione · IMPLEMENTED codice 
 | 1.03 | Verificare isolamento e sessioni Google | 1.01, 1.02 | Codex | IMPLEMENTED | Login dopo refresh, revoca, contesto scaduto, archivio, lettura media e ticket sync provati con ruoli e campagne diversi. Controlli locali superati, manca OAuth reale dopo ricarica completa |
 | 1.04 | Riconciliare dati D1 e copertura R2 | 1.03 | Codex | IN_PROGRESS | Migrazioni, marcatori, proprietari, conteggi, riferimenti e file confrontati su copia autorizzata. Ripetizione senza duplicati. Verificato localmente il reinvio media e CAMERA, resta il confronto su copia completa |
 | 1.05 | Recuperare libreria audio esclusa dal dump | 1.04 | Codex | BLOCKED | Fonte completa autorizzata disponibile, tracce, parti e mixer riletti e confrontati in staging |
-| 1.06 | Chiudere la parità amministrativa | 1.03 | Codex | IN_PROGRESS | Richieste effettive di account, campagne, membri, cataloghi e gestione Master raggiungono handler autorizzati senza 501. Isolamento tra campagne richiesto. Verificate letture amministrative e ciclo attiva/archiviata, verificati inviti, ruoli, revoche e creazione idempotente. Restano impatto e cataloghi |
+| 1.06 | Chiudere la parità amministrativa | 1.03 | Codex | IN_PROGRESS | Richieste effettive di account, campagne, membri, cataloghi e gestione Master raggiungono handler autorizzati senza 501. Isolamento tra campagne richiesto. Verificate letture amministrative e ciclo attiva/archiviata, verificati inviti, ruoli, revoche e creazione idempotente. Impatto parziale in sola lettura e metadati collegati. Restano scritture strumenti e parità dei conteggi |
 
 ## 2 · Regole e Battle Organizer
 

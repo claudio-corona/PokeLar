@@ -1,5 +1,6 @@
 import {readFileSync,readdirSync} from 'node:fs';
 export const groups={
+  catalogMetadata:['catalog_metadata'],
   pokemonCreation:['pokemon_templates','pokemon_natures','pokeball_catalog'],
   speciesMoves:['species_moves'],
   battleSpecies:['battle_species'],

@@ -198,3 +198,93 @@ platform.post('/campaigns',async c=>{
   if(receipt.fingerprint!==fingerprint)fail(409,'CREATE_REQUEST_CONFLICT');
   return ok({campaignId:receipt.campaign,replayed:receipt.campaign!==id});
 });
+
+// Counts describe references in this campaign. Shared R2 objects must never be purged here.
+platform.get('/campaigns/:id/deletion-impact',async c=>{
+  const id=c.req.param('id');
+  const media=['resources','audio_files','archive_files','uploads','scene_map_assets','scene_player_maps',
+    'scene_machinery_media','scene_portraits','camera_location_assets'];
+  const tables={trainers:'trainers',trainer_pokemon:'admin_pokemon',locations:'location_directory',
+    archive_documents:'documents',battle_encounters:'battle_encounters',campaign_memberships:'members',
+    campaign_module_settings:'module_defs',com_messages:'messages',master_module_responses:'responses',
+    master_dex_target:'dex_targets',dex_scan_logs:'dex_scans',synergy_settings:'synergy_settings',
+    synergy_responses:'synergy_responses',operation_logs:'audit',distribution_stock:'scene_distribution_stock'};
+  const counts=Object.entries(tables).map(([key,table])=>`(SELECT count(*) FROM ${table} WHERE campaign=c.id) ${key}`);
+  const row=await c.env.DB.prepare(`SELECT c.name,c.status,c.revision lifecycleRevision,
+    EXISTS(SELECT 1 FROM battle_encounters WHERE campaign=c.id AND status IN ('active','paused')) battle,
+    EXISTS(SELECT 1 FROM synergy_operations WHERE campaign=c.id AND status IN ('pending','authorized','rolled')) synergy,
+    (SELECT count(*) FROM dice_rolls WHERE campaign_id=c.id) dice_roll_logs,
+    (SELECT count(*) FROM (${media.map(t=>'SELECT object_key FROM '+t+' WHERE campaign=c.id').join(' UNION ')})) media_assets,
+    ${counts.join(',')} FROM campaigns c WHERE c.id=?`).bind(id).first();
+  if(!row)fail(404,'CAMPAIGN_NOT_AVAILABLE');
+  const {name,status,lifecycleRevision,battle,synergy,...totals}=row;
+  const blockers=['PURGE_DB_STORAGE_GATE'];
+  if(status!=='archived')blockers.push('CAMPAIGN_NOT_ARCHIVED');
+  if(battle)blockers.push('BATTLE_IN_PROGRESS');
+  if(synergy)blockers.push('SYNERGY_IN_PROGRESS');
+  return ok({campaignId:id,name,status,lifecycleRevision,counts:totals,completeManifest:false,deleteAllowed:false,blockers});
+});
+
+const metadataFields:Record<string,Record<string,number>>={
+  species:{category_it:160,pokedex_description_it:60000,pokedex_description_source:180,notes:60000},
+  natures:{temperament:60000,description:60000},
+  moves:{short_description:60000,comments:60000},
+  abilities:{description:60000,trigger_text:255},
+  'move-properties':{description:60000,notes:60000}
+};
+function catalogSource(kind:string){
+  if(!Object.hasOwn(metadataFields,kind))fail(404,'CATALOG_NOT_AVAILABLE');
+  const table=kind==='moves'?'battle_move_catalog':kind==='abilities'?'battle_ability_catalog':'catalog_metadata';
+  const label=table==='catalog_metadata'?'name':'name_it';
+  const filter=table==='catalog_metadata'?'kind=?':kind==='abilities'?"CAST(record->>'$.is_custom' AS INTEGER)=0":'1=1';
+  return {table,label,filter,params:table==='catalog_metadata'?[kind]:[],limits:metadataFields[kind]};
+}
+platform.get('/catalog/items/:id?',async c=>{
+  const id=c.req.param('id');
+  const {results}=await c.env.DB.prepare(`SELECT record FROM catalog_metadata WHERE kind='items'
+    ${id?'AND id=?':''} ORDER BY record->>'$.name' COLLATE NOCASE,id`).bind(...(id?[id]:[])).all<{record:string}>();
+  if(id&&!results.length)fail(404,'ITEM_NOT_AVAILABLE');
+  const items=results.map(row=>JSON.parse(row.record));
+  return ok(id?{item:items[0]}:{items});
+});
+platform.get('/catalog/:kind/:id?',async c=>{
+  const kind=c.req.param('kind'),id=c.req.param('id');
+  const {table,label,filter,params,limits}=catalogSource(kind);
+  const keys=Object.keys(limits);
+  const columns=keys.map(k=>`record->>'$.${k}' AS ${k}`);
+  const {results}=await c.env.DB.prepare(`SELECT id,record->>'$.${label}' name,${columns.join(',')}
+    FROM ${table} WHERE ${filter}${id?' AND id=?':''} ORDER BY name COLLATE NOCASE,id`)
+    .bind(...params,...(id?[id]:[])).all();
+  const entries=await Promise.all(results.map(async({id:dbId,name,...fields})=>({
+    dbId,name,fields,modelRevision:await hash(JSON.stringify([kind,dbId,name,...keys.map(k=>fields[k])]))
+  })));
+  if(id&&!entries.length)fail(404,'CATALOG_NOT_AVAILABLE');
+  return ok(id?{entry:entries[0]}:{entries});
+});
+platform.patch('/catalog/:kind/:id',async c=>{
+  const kind=c.req.param('kind'),id=c.req.param('id');
+  const {table,label,filter,params,limits}=catalogSource(kind);
+  const {fields:changes,expectedModelRevision}=await fields(c,['fields','expectedModelRevision']);
+  if(!changes||typeof changes!=='object'||Array.isArray(changes)||!Object.keys(changes).length||
+    typeof expectedModelRevision!=='string')fail(422,'CATALOG_FIELDS_INVALID');
+  const edits=Object.entries(changes);
+  for(const [key,value] of edits){
+    if(!Object.hasOwn(limits,key)||(value!==null&&(typeof value!=='string'||[...value].length>limits[key])))
+      fail(422,'CATALOG_FIELDS_INVALID');
+  }
+  const db=c.env.DB,{account,token}=c.get('session');
+  const row=await db.prepare(`SELECT id,record FROM ${table} WHERE ${filter} AND id=?`)
+    .bind(...params,id).first<{id:number;record:string}>();
+  if(!row)fail(404,'CATALOG_NOT_AVAILABLE');
+  const current=JSON.parse(row.record);
+  const revision=await hash(JSON.stringify([kind,row.id,current[label],...Object.keys(limits).map(k=>current[k])]));
+  if(revision!==expectedModelRevision)fail(409,'CATALOG_STALE');
+  const [write]=await db.batch([
+    db.prepare(`UPDATE ${table} SET record=json_set(record,${edits.map(()=> '?,?').join(',')})
+      WHERE ${filter} AND id=? AND record=? AND ${adminGuard}`)
+      .bind(...edits.flatMap(([k,v])=>['$.'+k,v]),...params,id,row.record,await hash(token)),
+    record(db,account.id,'cam.catalog.metadata',kind,id)
+  ]);
+  if(!write.meta.changes)fail(409,'CATALOG_STALE');
+  return ok({});
+});
