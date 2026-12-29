@@ -66,7 +66,7 @@ for(const key of objects){
 if(db.prepare('PRAGMA foreign_key_check').get())throw Error('Riferimenti locali incoerenti');
 console.log(rows.length+' righe verificate, '+objects.size+' oggetti verificati.');
 const source=join(dir,'source-counts.json');
-if(!audioOnly&&existsSync(source))checkSource(db,JSON.parse(readFileSync(source,'utf8')));
+const matched=!audioOnly&&existsSync(source)&&checkSource(db,JSON.parse(readFileSync(source,'utf8')));
 if(mode==='--audit-staging'&&(audioOnly||!existsSync(source)||existsSync(join(dir,'deferred'))||pending.length!==Object.keys(groups).length))
   throw Error('Il confronto richiede un estratto completo con file, conteggi e marcatori.');
 if(mode==='--check')process.exit(0);
@@ -98,6 +98,7 @@ if(mode==='--audit-staging'){
   await checkPrivateBucket();
   await auditStaging(db,query,tables,pending,objects,async key=>
     Buffer.from(await (await api('/r2/buckets/'+bucket+'/objects/'+key)).arrayBuffer()),hash);
+  if(!matched)throw Error('Confronto remoto terminato con differenze storiche da riconciliare.');
   process.exit(0);
 }
 const existingObjects=new Set();

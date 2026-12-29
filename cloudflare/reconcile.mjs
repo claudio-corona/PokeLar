@@ -6,7 +6,14 @@ const asId=value=>value===null?null:String(value);
 export function checkSource(db,manifest){
   const remaining=new Set(db.prepare('SELECT id FROM campaigns').all().map(row=>row.id));
   const differences=new Set();
-  for(const {campaign,activeTrainers,owners,historical} of manifest){
+  let excluded=0,uncovered=0,totalMedia=0;
+  const keys=db.prepare(`SELECT object_key FROM resources WHERE campaign=? AND route LIKE '/media/%'
+    UNION SELECT object_key FROM scene_map_assets WHERE campaign=?
+    UNION SELECT object_key FROM scene_machinery_media WHERE campaign=?
+    UNION SELECT object_key FROM scene_portraits WHERE campaign=?
+    UNION SELECT object_key FROM camera_location_assets WHERE campaign=?
+    UNION SELECT object_key FROM archive_files WHERE campaign=?`);
+  for(const {campaign,activeTrainers,owners,historical,excludedEffects=[],media=[]} of manifest){
     if(!remaining.delete(campaign))throw Error('Campagna di origine inattesa o duplicata');
     const count=table=>db.prepare('SELECT count(*) n FROM '+table+' WHERE campaign=?').get(campaign).n;
     if(count('trainers')!==activeTrainers||count('location_directory')!==historical.locations)
@@ -23,15 +30,23 @@ export function checkSource(db,manifest){
     const archived=db.prepare('SELECT archived_trainers n FROM legacy_campaign_summary WHERE campaign=?').get(campaign)?.n??0;
     if(activeTrainers+archived!==historical.trainers)differences.add('trainers');
     const live=db.prepare('SELECT json_array_length(effects) n FROM campaign_clock WHERE campaign=?').get(campaign)?.n??0;
-    if(live+count('legacy_closed_effects')!==historical.campaign_item_effects)differences.add('campaign_item_effects');
+    excluded+=excludedEffects.length;
+    if(excludedEffects.length||live+count('legacy_closed_effects')!==historical.campaign_item_effects)
+      differences.add('campaign_item_effects');
     for(const source of ['warehouse','mensa']){
       const rows=db.prepare('SELECT count(*) n FROM legacy_distribution_rows WHERE campaign=? AND source=?').get(campaign,source);
       if(rows.n!==historical[source+'_items'])differences.add(source+'_items');
     }
-    if(historical.media_assets)differences.add('media_assets');
+    const references=new Set(keys.all(...Array(6).fill(campaign)).map(r=>r.object_key));
+    const missing=media.filter(file=>!file.digest||!references.has('pokelar/v1/'+file.digest)).length;
+    totalMedia+=media.length;
+    uncovered+=missing;
+    if(missing||historical.media_assets!==media.length)differences.add('media_assets');
   }
   if(remaining.size)throw Error('Campagna assente dai conteggi di origine');
+  console.log('Effetti esclusi dalla proiezione: '+excluded+'. Media senza riscontro: '+uncovered+' su '+totalMedia+'.');
   if(differences.size)console.warn('Storico da riconciliare separatamente: '+[...differences].sort().join(', '));
+  return differences.size===0;
 }
 
 // Read-only comparison against an isolated, quiescent staging copy. All identifiers

@@ -211,7 +211,7 @@ if(!$audioOnly){
     require __DIR__.'/camera-synergies.php';
     require __DIR__.'/history.php';
     // Source-side totals within the same read-only snapshot. Keep this file
-    // private: it contains identifiers, never names, email addresses or tokens.
+    // private: it contains source identifiers and excluded effects for manual review.
     $manifest=[];
     foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived') ORDER BY id") as $campaign){
         $scope=(string)$campaign['id'];
@@ -228,8 +228,27 @@ if(!$audioOnly){
         $active->execute([$scope]);
         $owners=$db->prepare("SELECT id,trainer_id FROM trainer_pokemon WHERE campaign_id=? ORDER BY id");
         $owners->execute([$scope]);
+        // Retain excluded live rows privately for review. Never reactivate an
+        // effect that the campaign's own visibility/ownership query excluded.
+        $visible=array_fill_keys(array_column(pokelar_cam_clock_read($db,['campaignId'=>$scope])['effects'],'id'),true);
+        $pending=$db->prepare("SELECT * FROM campaign_item_effects WHERE campaign_id=? AND state IN ('active','pending')");
+        $pending->execute([$scope]);
+        $excluded=[];
+        while($effect=$pending->fetch(PDO::FETCH_ASSOC)){
+            if(!isset($visible[$effect['id']]))$excluded[]=$effect;
+        }
+        $media=$db->prepare('SELECT id,storage_path,size_bytes FROM media_assets WHERE campaign_id=?');
+        $media->execute([$scope]);
+        $references=[];
+        while($file=$media->fetch(PDO::FETCH_ASSOC)){
+            $path=$noFiles?null:pokelar_resolve_safe_upload_path($cfg,$file['storage_path']);
+            $digest=null;
+            if($path&&$path===realpath($cfg['UPLOADS_DIR']).'/'.$file['storage_path']&&is_file($path)
+                &&filesize($path)===(int)$file['size_bytes'])$digest=hash_file('sha256',$path);
+            $references[]=['id'=>$file['id'],'digest'=>$digest];
+        }
         $manifest[]=['campaign'=>$scope,'activeTrainers'=>(int)$active->fetchColumn(),
-            'owners'=>$owners->fetchAll(PDO::FETCH_NUM),'historical'=>$counts];
+            'owners'=>$owners->fetchAll(PDO::FETCH_NUM),'historical'=>$counts,'excludedEffects'=>$excluded,'media'=>$references];
     }
     $json=json_encode($manifest,JSON_THROW_ON_ERROR);
     if(file_put_contents("$dir/source-counts.json",$json)!==strlen($json))throw new RuntimeException('Conteggi incompleti.');
