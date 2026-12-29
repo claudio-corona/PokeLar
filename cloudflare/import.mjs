@@ -151,6 +151,39 @@ if(appendMedia){
     if(existing)existingObjects.add(key);
     else commands.push(grant);
   }
+  // Deferred exports omit both CAMERA tables. Check identity before restoring either.
+  for(const [table,params] of rows){
+    if(table!=='camera_location_assets'&&table!=='archive_camera_captures')continue;
+    const [campaign,id]=params;
+    let prior;
+    if(table==='camera_location_assets'){
+      const [,,asset,key,,,size]=params;
+      const location='SELECT master_view FROM location_directory WHERE campaign=? AND location=?';
+      const source=db.prepare(location).get(campaign,id);
+      const [target]=await query(location,[campaign,id]);
+      if(!target||target.master_view!==source.master_view||bytes(key).length!==Number(size))
+        throw Error('Luogo o dimensione immagine CAMERA da riconciliare');
+      prior=await query('SELECT * FROM camera_location_assets WHERE campaign=? AND (location=? OR asset=?)',[campaign,id,asset]);
+      objects.add(key);
+      if(prior.length)existingObjects.add(key);
+    }else{
+      const [,,trainer,,,request,storage,content]=params;
+      const file=db.prepare(`SELECT f.object_key,d.file_ref FROM documents d JOIN archive_files f
+        ON f.campaign=d.campaign AND f.ref=d.file_ref WHERE d.campaign=? AND d.id=?`).get(campaign,id);
+      const owner=db.prepare('SELECT trnrCode FROM trainers WHERE campaign=? AND id=?').get(campaign,trainer);
+      if(!owner||!file||file.object_key!=='pokelar/v1/'+content||hash(file.object_key)!==storage||
+        !(await query(`SELECT 1 FROM documents d JOIN trainers t ON t.campaign=d.campaign
+          AND t.id=d.metadata->>'$.ownerTrainerId' WHERE d.campaign=? AND d.id=? AND t.id=? AND d.file_ref=? AND t.trnrCode IS ?`,
+          [campaign,id,trainer,file.file_ref,owner.trnrCode])).length)throw Error('Documento o proprietario CAMERA da riconciliare');
+      prior=await query(`SELECT * FROM archive_camera_captures WHERE campaign=? AND
+        (document_id=? OR (trainer_id=? AND request_key=?))`,[campaign,id,trainer,request]);
+    }
+    const idColumn=table==='camera_location_assets'?'location':'document_id';
+    const local=db.prepare('SELECT * FROM '+table+' WHERE campaign=? AND '+idColumn+'=?').get(campaign,id);
+    if(prior.length>1||(prior.length===1&&Object.keys(local).some(name=>prior[0][name]!==local[name])))
+      throw Error('Identità CAMERA già associata a dati diversi');
+    if(!prior.length)commands.push({sql:'INSERT INTO '+table+' VALUES ('+params.map(()=>'?').join(',')+')',params});
+  }
 }
 const extension=mode==='--stock';
 if(extension){
