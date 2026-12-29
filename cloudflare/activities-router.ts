@@ -10,6 +10,7 @@ import {authorizedForaging,decideForagingReview,listForagingReviews,requestForag
 import {equippedModuleLevel,type Module} from './devices.ts';
 import {masterForaging,provisionForagingMaterials,saveForaging} from './foraging-config.ts';
 import {activityDay,updateActivityDay} from './activity-day.ts';
+import {trainingCatalog} from './training-catalog.ts';
 import {Hono} from 'hono';
 import {fail} from './auth.ts';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
@@ -88,6 +89,10 @@ for(const kind of ['window','budget'] as const){
   activitiesRouter.put('/admin/activities/'+(kind==='budget'?'budgets':kind),async c=>
     ok(await updateActivityDay(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw,kind)));
 }
+activitiesRouter.get('/activities/training',async c=>ok(await trainingCatalog(
+  c.env.DB,c.get('member'),c.get('session').account.id)));
+activitiesRouter.get('/admin/activities/training',async c=>ok(await trainingCatalog(
+  c.env.DB,c.get('member'),c.get('session').account.id,true)));
 
 
 activitiesRouter.get('/activities/cf',async c=>{

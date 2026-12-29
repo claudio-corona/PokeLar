@@ -2,7 +2,7 @@
 
 Porting da PHP/MariaDB a TypeScript / Cloudflare Workers / Hono / D1.
 Backend-only: niente modifiche a PHP, MariaDB o presentazione (AGENTS.md punti 2, 9, 10).
-Ultimo aggiornamento: checkpoint Fase 1.
+Ultimo aggiornamento: task 2 (catalogo) completato.
 
 ## 1. File già implementati
 
@@ -11,13 +11,14 @@ Ultimo aggiornamento: checkpoint Fase 1.
 | `cloudflare/migrations/0075_training.sql` | ✅ Scritto e verificato (149 linee): tabelle as_operations, as_participants, as_session_steps, as_session_control, as_training_batches, as_training_entries, pokemon_training_history; trigger `admin_pokemon_cleanup` ricreato con DELETE aggiuntivo su pokemon_training_history (i lock `pokemon_training_locks` NON vengono eliminati: guard intenzionale). |
 | `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` | ✅ Questo documento. |
 | `cloudflare/training-types.ts` | ✅ Task 1 completato: tipi righe D1, contratti (TrainingTest/Approval, roll record, session state, request bodies), costanti di limite, stringhe di errore PHP esatte (TRAINING_ERRORS). `tsc --noEmit` → exit 0. |
+| `cloudflare/training-catalog.ts` | ✅ Task 2 completato: catalogo GET (trainer+master) con `dayFromHour`, `trainingWindow`, `trainingBudget`, `devicePowered`, `controlBlocked`, `subjectGuard`, proiezione sessione (incl. `sessionAuthMissing` per started senza control) e `choices` master. Rotta cablata in `activities-router.ts` (`/activities/training`, `/admin/activities/training`). `tsc --noEmit` → exit 0. |
 
 Pre-esistenti, non toccati (rilevanti):
 - `migrations/0070_pokemon_cleanup.sql` — `pokemon_training_locks(campaign,pokemon)` (solo CF; usata da pokemon-delete.ts / pokemon-editor.ts per bloccare eliminazione/modifica Pokémon durante allenamento attivo).
 - `migrations/0053_activity_catalogue.sql` — `activity_windows(campaign,day,enabled,revision)`, `activity_budgets(campaign,trainer,day,enabled,budget,spent,revision)`. NON ricreare.
 - `migrations/0067_admin_pokemon.sql`, `0001_core.sql`, `0003_roster.sql`, `0008_team.sql`, `0011_battery.sql`, `0025_location_position.sql`, `0026_master_maps.sql`.
 
-Non ancora implementati: `cloudflare/training-types.ts` (task 1, in corso), `cloudflare/training.ts`, wiring rotte in `activities-router.ts`, test.
+Non ancora implementati: `cloudflare/training.ts` (pool, sessione, will, TP/history, request/decide), rotte POST in `activities-router.ts`, test.
 
 ## 2. Schema D1 coinvolto (migrations/0075_training.sql)
 
@@ -88,8 +89,8 @@ Flusso: request → master decide → start (sessione due fasi) → roll → rec
 ## 6. Funzionalità ancora da implementare
 
 1. ~~Tipi e contratti dati (training-types.ts)~~ ✅ completato (tsc exit 0).
-2. Catalogo (read/master_read) — richiede rilettura mirata di campaign_activity_training_api.php 48-95 (shape choices/per-entry) e campaign_activities.php 61-129 (read_day).
-3. Validazione subject/unused/battle/posizione.
+2. ~~Catalogo (read/master_read)~~ ✅ completato in `training-catalog.ts` (tsc exit 0): read_day verificato contro campaign_activities.php 42-97, choices/per-entry contro training_api.php 48-95; `subjectGuard` (battle/posizione/obbedienza/PG) riusabile per i task seguenti; archivio trainer NON controllato (nessun flusso CF imposta is_archived; precedente: activity-day.ts).
+3. Validazione subject/unused/battle/posizione — SQL già in `training-catalog.ts` (`subjectGuard`, unused NOT EXISTS); manca la versione "single subject" con obedience per request/decide/start.
 4. trainingPool (trainer/pokemon).
 5. Session engine (start/advance/control/reconcile + begin_locked + lock lifecycle).
 6. Will (pushFate + recovery combinati).
@@ -100,12 +101,13 @@ Flusso: request → master decide → start (sessione due fasi) → roll → rec
 
 ## 7. Dubbi tecnici realmente irrisolti
 
-- Shape esatta di `read_day` e del campo `budget` nel catalogo trainer (campaign_activities.php 61-129 non riletti integralmente) → rilettura mirata al task 5.
-- Shape esatta di `choices` nel catalogo master (training_api.php 48-95 troncato) → rilettura mirata al task 5.
-- Se `will` nel catalogo trainer usi roster values directly (hpCurrent/willCurrent) o derivazione — PHP usa admin card per pokemon e derived per trainer; CF roster values contengono già i vitali → usare roster (decisione da confermare al task 5).
+- ~~Shape di `read_day`/`budget` nel catalogo trainer~~ → risolto: verificato contro campaign_activities.php 42-97 e implementato (`{ok,trainerId,day,available,window,budget}`, day null → available false con window/budget null).
+- ~~Shape di `choices` nel catalogo master~~ → risolto: `{pokemon:{attributes,skills},trainer:{attributes,skills}}`, costruzione fallita → null (parity DomainException→null).
+- ~~Origine di `will` nel catalogo~~ → risolto: valori da roster `$.pokemon[i].values.willCurrent` e `$.trainer.willCurrent` (max 0), nessuna derivation.
 
 ## 8. Risultati dei test già eseguiti
 
 - `node D:\POKELAR\node_modules\typescript\bin\tsc --noEmit -p tsconfig.json` da D:\POKELAR\cloudflare → exit 0 (baseline pulito, prima del training).
 - Migration 0075 rilettura completa verificata (149 linee); trigger pulizie corretto.
 - `npm run lint` NON esiste (nessuno script in package.json); usare tsc diretto come sopra (npm.cmd/npx.cmd disponibili se bloccati da PowerShell).
+- Dopo `training-catalog.ts` + wiring rotte: `tsc --noEmit -p cloudflare/tsconfig.json` → exit 0 (fix: `err` dichiarato come function declaration `:never` per il narrowing; `trainerId` ristretto con guard `!==null` nel blocco budget).
