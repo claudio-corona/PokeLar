@@ -3,13 +3,15 @@
 - Ultimo aggiornamento: 29 dicembre 2026
 - Branch: `cloudflare`
 - Agente: Qwen Coder locale (assegnazione del proprietario)
-- Commit di riferimento: `0f5b66d` (base documentaire `e65a5fc` di Codex integrada via rebase)
+- Commit di riferimento: `c0e4ec1` (validazione soggetto/unused e pool training; base catalogo `0f5b66d`)
 
 ## Task attivo
 
-3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo letto/master_read completato; prossimo punto incompleto: validazione subject/unused singola con obbedienza e trainingPool. Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
+3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo, validazione subject/unused e trainingPool completati; prossimo punto incompleto: motore sessioni (start/advance/control/reconcile). Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
 
 ## Ultimo lavoro completato
+
+Qwen · 3.02 (subject/unused/pool) su base `75aa8db`. `cloudflare/training.ts`: `trainingSubject` (PG, roster attivo non-riserva con HP>0, posizione follow/stay alla stessa location, guard battle via `trainerInBattle`+`scene_battle_subjects`, obbedienza da rank_index con diff 0→none / 1→low / altrimenti → 409), `trainingUnused` (caricata/eseguita/impegnata oggi → 409) e `trainingTest` (forma test, trait proiettati da profilo card o roll sheet, skill canoniche strette 12/17, bonus grado ≥6, pool 0..50). Helper catalogo (`pokemonAttributes`, `trainerAttributes`, chiavi skill) ora condivisi; `entryChoices` riusa `trainerAttributes`. Errori e messaggi allineati al PHP (campaign_activity_training.php 69-128, progression.php 153-189/720-728). `tsc --noEmit` exit 0; rebase su `75aa8db` (Codex 1.06) senza conflitti sul codice; push `6f410aa..c0e4ec1` verificato.
 
 Qwen · 3.02 (catalogo) su base `3670160`. `cloudflare/training-catalog.ts`: GET `/activities/training` e `/admin/activities/training` con dayFromHour, window/budget default PHP, guard subject/unused/battle/posizione, proiezione sessione per-entry (incl. `sessionAuthMissing` per operazione avviata senza control) e choices master. Archivi trainer non controllato (nessun flusso CF imposta is_archived; precedente activity-day.ts). Cutover omesso per decisione (solo ready path). Rebase su 5 commit di Codex senza conflitti (fix PK 0075 non incidente sul codice). `tsc --noEmit` exit 0; push `3670160..0f5b66d` verificato. Dubbi §7 del documento di stato chiusi.
 
@@ -24,9 +26,11 @@ Fondazione Training pubblicata: migrazione D1 `0075_training.sql` (motori sessio
 
 ## Lavoro ancora da completare
 
-Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: validazione subject/unused/battle/posizione per singolo soggetto con obbedienza, trainingPool, motore sessioni (start/advance/control/reconcile), Volontà (pushFate+recovery), TP+storico, request/decide, rotte POST in `activities-router.ts`, verifica di parità.
+Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: motore sessioni (start/advance/control/reconcile + begin_locked + lock lifecycle), Volontà (pushFate+recovery combinati), TP+storico, request/decide (batches/entries), rotte POST in `activities-router.ts`, verifica di parità finale.
 
 ## Verifiche eseguite
+
+Qwen · `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (post-training.ts); contratti confrontati rileggendo campaign_activity_training.php 69-128, campaign_activity_scene_guard.php 4-27 e progression.php 153-189/289-299/720-728 (guard soggetto, unused, forma test, pool, obbedienza); chiavi skill 17/12 verificate contro PHP `progression_skill_keys`. Nessuna esecuzione applicativa, migrazione remota o deploy.
 
 Qwen · `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (post-catalogo e post-rebase); contratto catalogo confrontato con campaign_activity_training_api.php, campaign_activities.php e campaign_activity_sessions.php (read_day, window/budget default, projection, suspended, sessionAuthMissing); push `3670160..0f5b66d`, SHA remoto verificato. Nessuna esecuzione applicativa, migrazione remota o deploy.
 
@@ -40,4 +44,4 @@ Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Ve
 
 ## Prossimo task consigliato
 
-Completare 3.02 (validazione soggetto singola e trainingPool, poi motore sessioni del Training). Codex prosegue con 1.06, gestione account e Master. Per 1.04 resta la verifica su copia completa.
+Completare 3.02 (motore sessioni del Training: start/advance/control/reconcile, poi Willpower, TP+storico, request/decide e rotte POST). Codex prosegue con 1.06, gestione account e Master; per 1.04 resta la verifica su copia completa.
