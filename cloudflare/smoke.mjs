@@ -98,6 +98,8 @@ import './battle-v6-helpers.smoke.mjs';
 import './battle-vitamin-rules.smoke.mjs';
 import './battle-will-helpers.smoke.mjs';
 import './battle-wounds.smoke.mjs';
+import './legacy-distribution.smoke.mjs';
+import './admin-catalog.smoke.mjs';
 import {battleDefenseGuardSQL,readBattleDefense} from './battle-defense.ts';
 import {battleConditionImmune,battleStatusDamageSuppressed} from './battle-condition-immunity.ts';
 import {battleCatalogueMetadata} from './battle-catalogue.ts';
@@ -1520,6 +1522,16 @@ assert.equal(sql.prepare("SELECT count(*) n FROM scene_distribution_stock WHERE 
 assert.equal(sql.prepare("SELECT count(*) n FROM scene_distribution_stations WHERE entity_id=?").get(station).n,0);
 assert.equal(sql.prepare("SELECT count(*) n FROM scene_distribution_history WHERE entity_id=?").get(station).n,beforeCopy.history.length);
 assert.equal((await (await playerStation({action:'receipt',requestKey:newPending.requestKey})).json()).status,'cancelled');
+
+// Legacy name-based distribution routes are retired: they must answer with the
+// documented contract (409 + code) instead of the generic 501, without side effects.
+const legacyCash=cash();
+for(const path of ['mensa/purchase','warehouse/withdraw']){
+const legacy=await call('2',path,'POST',{itemName:'Ricambio alternativo',quantity:1});
+assert.equal(legacy.status,409);
+assert.equal((await legacy.json()).code,'LOCATION_SERVICE_REQUIRED');
+}
+assert.equal(cash(),legacyCash);
 
 const placementScene=await (await call('1','admin/location-live')).json();
 const masterPlace={type:'place',kind:'trainer',ids:[2],position:{locationId:1},pokemonMode:null,

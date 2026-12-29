@@ -6,7 +6,7 @@ Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
-| 1.06 | Qwen locale | CRUD cataloghi Master, scritture inventario, acquisti Borsa/mensa, private workspace, pulizia campagna. Famiglie Luoghi/Entità (scritture luoghi, `/admin/requests`) rimandate per sovrapposizione con 3.04. |
+| 1.06 | Qwen locale | Conclusi: CRUD cataloghi Master (`{species,natures,moves,move-properties,abilities,items}` + `DELETE /:id`) e acquisti Borsa/mensa (contratto di distribuzione a nome dismessa, 409 senza effetti collaterali), verificati con smoke del Worker e TypeScript. Restano: scritture inventario, private workspace, pulizia campagna. Famiglie Luoghi/Entità (scritture luoghi, `/admin/requests`) rimandate per sovrapposizione con 3.04. |
 | 3.04 | Codex | Verifica dei flussi Entità e Luoghi. |
 
 Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualsiasi task libero delle fasi 0.00–3.00. Registrare qui solo prese in carico effettive e preservare quelle altrui. Nessun ordine tra macrofasi. Vedi [AGENTS](AGENTS.md) e [ROADMAP](ROADMAP.md). Tutti gli sviluppi futuri sono DEFERRED fino a sblocco esplicito del proprietario.
@@ -30,7 +30,7 @@ Coperti da rotte reali o per progetto: piattaforma (inclusi `PUT/DELETE /platfor
 
 Gap veri (viste montate raggiungibili → 501), per task proprietario:
 
-- **1.06** parità amministrativa: CRUD Master `/api/admin/{abilities,items,moves,move-properties,natures,species}` (+`/:id`); `PATCH/DELETE /api/admin/inventory/:id`; `POST /api/admin/locations`, `PUT/DELETE /api/admin/locations/:id`, `DELETE /api/admin/location-loot/:id`; `POST /api/warehouse/withdraw` e `POST /api/mensa/purchase` (Borsa/Silph via `acquireCatalogItem`); `GET /api/admin/requests`; `POST /api/admin/private-workspace/roll` + `PUT .../notes`; `POST /api/admin/campaign/cleanup`.
+- **1.06** parità amministrativa (residuo): `PATCH/DELETE /api/admin/inventory/:id`; `POST /api/admin/private-workspace/roll` + `PUT .../notes`; `POST /api/admin/campaign/cleanup`. Famiglie Luoghi/Entità (`POST /api/admin/locations`, `PUT/DELETE /api/admin/locations/:id`, `DELETE /api/admin/location-loot/:id`, `GET /api/admin/requests`) rimandate a 3.04. Chiusi in questo ramo: CRUD Master `{abilities,items,moves,move-properties,natures,species}` (+`/:id`) e `POST /api/warehouse/withdraw` / `POST /api/mensa/purchase` (contratto di distribuzione a nome dismessa).
 - **3.01** progressione: `GET/POST /api/progression/{me,pokemon/:id,trainer/:id}` (registrato solo `/rules`).
 - **3.02** riparazione e attività: `GET/POST /api/activities/repair` (+`/preview`, `/start`) e `GET /api/admin/activities/repair` (+`/finish`, `/reconcile`); `POST /api/activities/skill/roll` (DiceSimulatorModal, attribuzione da confermare).
 - **3.04** luoghi e terminali: `PATCH /api/admin/location-live/requests/:id` — la rotta è registrata solo come `PUT` (mismatch di metodo); `GET /api/admin/location-preview/:viewer`; `GET/POST /api/rocket/terminal` (RocketTouchScreen).
