@@ -205,15 +205,20 @@ platform.get('/campaigns/:id/deletion-impact',async c=>{
   const id=c.req.param('id');
   const media=['resources','audio_files','archive_files','uploads','scene_map_assets','scene_player_maps',
     'scene_machinery_media','scene_portraits','camera_location_assets'];
-  const tables={trainers:'trainers',trainer_pokemon:'admin_pokemon',locations:'location_directory',
+  const tables={trainer_pokemon:'admin_pokemon',locations:'location_directory',
     archive_documents:'documents',battle_encounters:'battle_encounters',campaign_memberships:'members',
     campaign_module_settings:'module_defs',com_messages:'messages',master_module_responses:'responses',
     master_dex_target:'dex_targets',dex_scan_logs:'dex_scans',synergy_settings:'synergy_settings',
-    synergy_responses:'synergy_responses',operation_logs:'audit',distribution_stock:'scene_distribution_stock'};
+    synergy_responses:'synergy_responses',distribution_stock:'scene_distribution_stock'};
   const counts=Object.entries(tables).map(([key,table])=>`(SELECT count(*) FROM ${table} WHERE campaign=c.id) ${key}`);
   const row=await c.env.DB.prepare(`SELECT c.name,c.status,c.revision lifecycleRevision,
     EXISTS(SELECT 1 FROM battle_encounters WHERE campaign=c.id AND status IN ('active','paused')) battle,
     EXISTS(SELECT 1 FROM synergy_operations WHERE campaign=c.id AND status IN ('pending','authorized','rolled')) synergy,
+    (SELECT count(*) FROM trainers WHERE campaign=c.id)+coalesce((SELECT archived_trainers FROM legacy_campaign_summary WHERE campaign=c.id),0) trainers,
+    (SELECT count(*) FROM legacy_operations WHERE campaign=c.id)+(SELECT count(*) FROM audit WHERE campaign=c.id) operation_logs,
+    (SELECT count(*) FROM legacy_distribution_rows WHERE campaign=c.id AND source='warehouse') warehouse_items,
+    (SELECT count(*) FROM legacy_distribution_rows WHERE campaign=c.id AND source='mensa') mensa_items,
+    (SELECT count(*) FROM legacy_closed_effects WHERE campaign=c.id)+coalesce((SELECT json_array_length(effects) FROM campaign_clock WHERE campaign=c.id),0) campaign_item_effects,
     (SELECT count(*) FROM dice_rolls WHERE campaign_id=c.id) dice_roll_logs,
     (SELECT count(*) FROM (${media.map(t=>'SELECT object_key FROM '+t+' WHERE campaign=c.id').join(' UNION ')})) media_assets,
     ${counts.join(',')} FROM campaigns c WHERE c.id=?`).bind(id).first();

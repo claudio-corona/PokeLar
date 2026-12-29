@@ -148,6 +148,19 @@ function call(id,path,method='GET',body,revision='1:1:1'){
 assert.equal((await call('4','auth/me')).status,401);
 {
   sql.exec("SAVEPOINT platform_check");
+    sql.exec(`INSERT INTO legacy_campaign_summary VALUES('master',1,'db_only',NULL);
+      INSERT INTO legacy_operations VALUES('master',7,'1',NULL,'master','test','item','1',NULL,'2025-01-01');
+      INSERT INTO legacy_distribution_sources VALUES('master','warehouse',3);
+      INSERT INTO legacy_distribution_rows VALUES('master','warehouse',5,'{"legacy":{"id":5}}');`);
+    for(const path of ['admin/dashboard','admin/logs'])assert.equal((await call('2',path)).status,403);
+    const dashboard=await (await call('1','admin/dashboard')).json();
+    assert.equal(dashboard.counts.trainersTotal,3);
+    assert.equal(dashboard.counts.warehouseItems,1);
+    assert.equal(dashboard.recentLogs[0].action,'test');
+    const preflight=await (await call('1','admin/distribution','POST',{action:'preflight'})).json();
+    assert.equal(preflight.sources.warehouse.historyCount,3);
+    assert.equal(preflight.sources.warehouse.rows[0].legacy.id,5);
+    sql.exec("DELETE FROM legacy_campaign_summary");
   try{
     assert.equal((await call('1','platform/users')).status,403);
     assert.equal((await call('2','platform/campaigns')).status,403);

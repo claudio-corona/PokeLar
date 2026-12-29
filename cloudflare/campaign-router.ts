@@ -93,3 +93,50 @@ campaignRouter.on(['POST','PATCH'],'/admin/users/:id?',async(c,next)=>{
   if(!result.meta.changes)fail(409,'CONTEXT_STALE');
   return ok({});
 });
+
+campaignRouter.get('/admin/logs',async c=>{
+  const m=c.get('member');
+  if(m.role!=='master')fail(403,'MASTER_REQUIRED');
+  return ok({logs:await campaignLogs(c.env.DB,m.campaignId,200)});
+});
+
+async function campaignLogs(db:D1Database,campaign:string,limit:15|200){
+  const logs=await db.prepare(`SELECT id,actor_user_id,actor_email,actor_role,action,entity_type,entity_id,details_json,created_at
+    FROM legacy_operations WHERE campaign=?
+    UNION ALL SELECT -id,account,NULL,NULL,action,'campaign',campaign,NULL,created_at
+    FROM audit WHERE campaign=? ORDER BY created_at DESC,id DESC LIMIT ?`).bind(campaign,campaign,limit).all();
+  return logs.results;
+}
+
+campaignRouter.get('/admin/dashboard',async c=>{
+  const m=c.get('member');
+  if(m.role!=='master')fail(403,'MASTER_REQUIRED');
+  const db=c.env.DB,id=m.campaignId;
+  const [campaign,counts,pendingUsers,recentLogs]=await Promise.all([
+    db.prepare(`SELECT c.name campaign_name,coalesce(l.data_mode,'db_only') data_mode,l.updated_at
+      FROM campaigns c LEFT JOIN legacy_campaign_summary l ON l.campaign=c.id WHERE c.id=?`).bind(id).first(),
+    db.prepare(`SELECT
+      (SELECT count(*) FROM trainers WHERE campaign=c.id)+coalesce(l.archived_trainers,0) trainersTotal,
+      coalesce(l.archived_trainers,0) trainersArchived,
+      (SELECT count(*) FROM trainers WHERE campaign=c.id AND trainerType='PG') trainersPg,
+      (SELECT count(*) FROM trainers WHERE campaign=c.id AND trainerType='PNG') trainersPng,
+      (SELECT count(*) FROM active_members m JOIN accounts a ON m.account=a.id WHERE m.campaign=c.id AND a.active=1) usersActive,
+      (SELECT count(*) FROM members WHERE campaign=c.id AND pending=1) usersPending,
+      (SELECT count(*) FROM admin_pokemon WHERE campaign=c.id) pokemonTotal,
+      (SELECT count(*) FROM admin_pokemon WHERE campaign=c.id AND coalesce(card->>'$.isReserve',0)=0) pokemonActive,
+      (SELECT count(*) FROM admin_pokemon WHERE campaign=c.id AND card->>'$.isReserve'=1) pokemonReserve,
+      (SELECT count(*) FROM catalog_metadata WHERE kind='items') items,
+      (SELECT count(*) FROM documents WHERE campaign=c.id) archiveDocs,
+      (SELECT count(*) FROM location_directory WHERE campaign=c.id) locations,
+      (SELECT count(*) FROM species) species,(SELECT count(*) FROM battle_move_catalog) moves,
+      (SELECT count(*) FROM battle_ability_catalog) abilities,
+      (SELECT count(*) FROM legacy_distribution_rows WHERE campaign=c.id AND source='warehouse') warehouseItems,
+      (SELECT count(*) FROM legacy_distribution_rows WHERE campaign=c.id AND source='mensa') mensaItems
+      FROM campaigns c LEFT JOIN legacy_campaign_summary l ON l.campaign=c.id WHERE c.id=?`).bind(id).first(),
+    db.prepare(`SELECT a.id,a.email,a.display_name,NULL avatar_url,'pending' status,m.trainer trainer_id,
+      NULL access_note,NULL last_login_at,NULL created_at FROM members m JOIN accounts a ON a.id=m.account
+      WHERE m.campaign=? AND m.pending=1 AND m.role='trainer' ORDER BY a.id`).bind(id).all(),
+    campaignLogs(db,id,15)
+  ]);
+  return ok({campaign,counts,pendingUsers:pendingUsers.results,recentLogs});
+});

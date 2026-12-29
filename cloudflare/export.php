@@ -209,6 +209,7 @@ if(!$audioOnly){
     require __DIR__.'/activities-history.php';
     require __DIR__.'/crafting.php';
     require __DIR__.'/camera-synergies.php';
+    require __DIR__.'/history.php';
     // Source-side totals within the same read-only snapshot. Keep this file
     // private: it contains identifiers, never names, email addresses or tokens.
     $manifest=[];

@@ -14,7 +14,21 @@ export async function masterDistribution(db:D1Database,m:Member,account:string,r
   const body:unknown=await req.json().catch(()=>null);
   if(!entityRecord(body))fail(400,'INVALID_DISTRIBUTION');
   const {action,stationId:id,expectedRevision}=body;
-  if(action==='preflight'||action==='bind'||action==='associate')fail(501,'LEGACY_DISTRIBUTION_RECONCILIATION_NOT_MIGRATED');
+  if(action==='preflight'){
+    if(Object.keys(body).length!==1)fail(400,'INVALID_DISTRIBUTION');
+    const {results}=await db.prepare(`SELECT s.source,s.history_count,r.record FROM legacy_distribution_sources s
+      LEFT JOIN legacy_distribution_rows r USING(campaign,source)
+      WHERE s.campaign=? ORDER BY s.source,r.id`).bind(m.campaignId)
+      .all<{source:string;history_count:number;record:string|null}>();
+    if(!results.length)fail(409,'LEGACY_DISTRIBUTION_NOT_IMPORTED');
+    const sources:Record<string,{historyCount:number;rows:unknown[]}>={};
+    for(const row of results){
+      const source=sources[row.source]??={historyCount:row.history_count,rows:[]};
+      if(row.record)source.rows.push(JSON.parse(row.record));
+    }
+    return {sources};
+  }
+  if(action==='bind'||action==='associate')fail(501,'LEGACY_DISTRIBUTION_RECONCILIATION_NOT_MIGRATED');
   if(!entityId(id))fail(400,'INVALID_DISTRIBUTION_ID');
   const c=m.campaignId;
   const [record,station]=await Promise.all([

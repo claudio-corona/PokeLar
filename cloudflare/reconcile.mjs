@@ -16,12 +16,19 @@ export function checkSource(db,manifest){
       cards.some(({pokemon,owner},i)=>String(pokemon)!==String(owners[i][0])||asId(owner)!==asId(owners[i][1])))
       throw Error('Identità o proprietari Pokémon diversi dalla sorgente');
     // These projections intentionally exclude some history or use a different model.
-    for(const [source,target] of Object.entries({trainers:'trainers',campaign_memberships:'members',
-      archive_documents:'documents',com_messages:'messages',battle_encounters:'battle_encounters',operation_logs:'audit'})){
+    for(const [source,target] of Object.entries({campaign_memberships:'members',
+      archive_documents:'documents',com_messages:'messages',battle_encounters:'battle_encounters',operation_logs:'legacy_operations'})){
       if(historical[source]!==undefined&&historical[source]!==count(target))differences.add(source);
     }
-    for(const table of ['warehouse_items','mensa_items','campaign_item_effects','media_assets'])
-      if(historical[table])differences.add(table);
+    const archived=db.prepare('SELECT archived_trainers n FROM legacy_campaign_summary WHERE campaign=?').get(campaign)?.n??0;
+    if(activeTrainers+archived!==historical.trainers)differences.add('trainers');
+    const live=db.prepare('SELECT json_array_length(effects) n FROM campaign_clock WHERE campaign=?').get(campaign)?.n??0;
+    if(live+count('legacy_closed_effects')!==historical.campaign_item_effects)differences.add('campaign_item_effects');
+    for(const source of ['warehouse','mensa']){
+      const rows=db.prepare('SELECT count(*) n FROM legacy_distribution_rows WHERE campaign=? AND source=?').get(campaign,source);
+      if(rows.n!==historical[source+'_items'])differences.add(source+'_items');
+    }
+    if(historical.media_assets)differences.add('media_assets');
   }
   if(remaining.size)throw Error('Campagna assente dai conteggi di origine');
   if(differences.size)console.warn('Storico da riconciliare separatamente: '+[...differences].sort().join(', '));
