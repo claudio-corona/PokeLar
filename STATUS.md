@@ -11,6 +11,8 @@
 
 ## Ultimo lavoro completato
 
+Codex · 2.02, base 3be1548. Pancialterna su #877 in fine round, proiezione della forma temporanea e tipo di Ruota d’Aura per le mosse ammesse dal catalogo. Verificati replay, ritorno e chiusura in SQLite. CI catalogo su MariaDB superata (16.511 righe). Restano Banco, Stato Zen, Gelofaccia, Accendilotta e Sciamefusione.
+
 Codex · 2.02, base ee6cf55. Catalogo forme 0081 con gruppo incrementale battleForms e controllo di coerenza. Strumenti tenuti collegati alle chiavi esatte. Risoluzione locale verificata per forma base, variante, assenza e ambiguità. Da collegare ai cambi di forma e ai ripristini.
 
 Codex · 2.02, base d62a11e. Torre di Comando usa il planner commander-and-shields per scansione, scelta e rilascio, con le scritture protette dello scontro. Verificati singolo, multiplo, permessi, replay, danni e chiusura in SQLite. Restano forme, selvatici da collaudare e staging D1. CI 1.06 su copia MariaDB: 15.115 righe, due effetti senza allenatore conservati separatamente. Restano 106 media senza verifica nella conversione differita.

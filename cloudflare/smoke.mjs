@@ -4352,6 +4352,35 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   sql.exec("DELETE FROM held_catalog WHERE campaign='master' AND item=9901");
 }
 
+// Hunger Switch is encounter-local and retries cannot toggle twice.
+{
+  sql.exec(`SAVEPOINT hunger_switch;
+    INSERT INTO species(id,dex) VALUES(90877,'#877'),(90878,'#877');
+    INSERT INTO battle_form_keys VALUES(90877,''),(90878,'morpeko-hangry');
+    INSERT INTO pokemon_templates VALUES(90877,'{}'),(90878,'{"formName":"Hangry"}');
+    UPDATE profiles SET profile=json_set(profile,'$.speciesId',90877,'$.species','Morpeko',
+      '$.abilities',json('[{"id":877,"name":"Pancialterna","slug":"hunger-switch"}]'))
+      WHERE campaign='master' AND pokemon=80;`);
+  const id=(await (await call('1','battle','POST',{name:'Hunger'})).json()).id;
+  const post=async body=>{
+    const res=await call('1','battle/'+id,'POST',body);
+    assert.equal(res.status,200,await res.text());
+  };
+  const form=()=>JSON.parse(sql.prepare("SELECT state_json FROM battle_encounters WHERE campaign='master' AND id=?").get(id).state_json).battleForms[80];
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Enemy',team:'red',hpMax:10});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'start'});
+  await post({action:'next',requestId:'hunger-first'});
+  await post({action:'next',requestId:'hunger-first'});
+  assert.equal(form()?.slug,'morpeko-hangry');
+  await post({action:'next',requestId:'hunger-second'});
+  assert.equal(form()?.slug,'');
+  await post({action:'end'});
+  assert.equal(form(),undefined);
+  sql.exec('ROLLBACK TO hunger_switch; RELEASE hunger_switch');
+}
+
 // Commander chooses only living allies, redirects damage and releases its scene lock.
 for(const count of [1,2]){
   sql.exec('SAVEPOINT commander_test');

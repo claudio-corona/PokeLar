@@ -1,3 +1,5 @@
+import {planFormRound} from './battle-form-abilities.ts';
+import {resolveBattleForm} from './battle-form-catalog.ts';
 import {planCatalogShieldContact,type CatalogShieldContactSpec} from './battle-catalog-effects.ts';
 import {evaluateProfileShield,type ProfileShieldRecord,type ProfileShieldRule} from './battle-field-profiles.ts';
 import {buildAbilityChoices} from './battle-ability-choices-planner.ts';
@@ -240,7 +242,7 @@ type BattleState={
   will:Record<string,{painIgnored:number;spentLast:boolean;roundMode:'reroll'|'fate'|null;round:number}>;
   obedience:Record<string,boolean>;
   combatEffects:Record<string,CombatEffectsEntry>;
-  battleForms:Record<string,{mega?:MegaFormRecord}>;
+  battleForms:Record<string,{mega?:MegaFormRecord;slug?:string;speciesId?:number;formName?:string;spriteUrl?:string}>;
   abilitySelections?:Record<string,{ability:BattleAbility;selectedBy:string}>;
   megaUsed?:Record<string,number>;
   environment?:{v6?:string[];v6Night?:boolean;legacyTerrainV6?:string[]};
@@ -268,7 +270,7 @@ type BattleMove={v6Environment?:string;furiousChain?:boolean;closeoutDice?:strin
 type RosterPokemon={
   mega?:boolean;
   values:{
-    statusCondition?:string|null;nature?:string|null;moves?:BattleMove[];dbId:number;name?:string;species?:string;speciesId?:number;rank?:string;
+    statusCondition?:string|null;nature?:string|null;moves?:BattleMove[];dbId:number;name?:string;species?:string;formName?:string;spriteUrl?:string;speciesId?:number;rank?:string;
     hpCurrent:number;hpMax:number;willCurrent:number;willMax:number;
     types?:string;stats?:Record<string,number>;socialStats?:Record<string,number>;derived?:Record<string,number>;type1?:string;type2?:string;def?:number;spd?:number;
     heldInventoryId?:number|null;heldItemId?:number|null;heldEquipment?:unknown;heldItemName?:string|null;abilities?:(string|{slug?:string;name?:string;nameEn?:string;isActive?:boolean})[];isReserve?:number|boolean;slotNumber?:number;pokeballId?:number;pokeballItemId?:number;pokeballName?:string;happiness?:number;loyalty?:number;
@@ -604,6 +606,37 @@ async function applyHeldRecovery(db:D1Database,campaign:string,state:BattleState
   return true;
 }
 
+function applyAuraWheel(state:BattleState,p:BattleParticipant,move:BattleMove){
+  if(move.slug!=='aura-wheel'||!p.pokemonId)return;
+  const slug=state.battleForms[p.pokemonId]?.slug;
+  move.type=resolveEffectiveMove({state,move,rules:{slug:move.slug},
+    attacker:{...p,dbId:p.pokemonId,formName:slug,species:slug===undefined?p.species:undefined}}).type;
+}
+
+async function finishHungerSwitch(db:D1Database,state:BattleState,events:Record<string,unknown>[]){
+  for(const p of Object.values(state.participants)){
+    const id=p.pokemonId;
+    if(!id||!p.active||!p.speciesId||(p.hpCurrent??0)<=0||gasSuppressed.has(p)||state.battleForms[id]?.mega||
+       !hasAbility(p,'hunger-switch','pancialterna'))continue;
+    const source=await db.prepare("SELECT form_key FROM battle_form_keys JOIN species ON species.id=battle_form_keys.species WHERE species.id=? AND species.dex='#877'")
+      .bind(p.speciesId).first<{form_key:string}>();
+    if(source?.form_key!==''&&source?.form_key!=='morpeko-hangry')continue;
+    const current=state.battleForms[id]?.slug??source.form_key;
+    const {actions}=planFormRound({
+      state:{round:state.round,participants:{[p.key]:p},battleForms:{[id]:{slug:current}}},
+      cardsByPokemonId:{[id]:{hpCurrent:p.hpCurrent!,hpMax:p.hpMax??p.hpCurrent!,abilities:['hunger-switch']}}
+    });
+    const action=actions[0];
+    if(action?.kind!=='hungerSwitch')continue;
+    const target=await resolveBattleForm(db,p.speciesId,action.form);
+    if(!target)continue;
+    const {formName,spriteUrl}=target.template;
+    state.battleForms[id]={slug:target.slug,speciesId:target.speciesId,
+      formName:typeof formName==='string'?formName:'',spriteUrl:typeof spriteUrl==='string'?spriteUrl:undefined};
+    events.push({kind:'ability',key:p.key,label:action.message,public:false});
+  }
+}
+
 async function finishBattleRound(db:D1Database,campaign:string,state:BattleState,newEvents:Record<string,unknown>[]){
   const terrain=activeTerrain(state);
   // End-of-round condition ticks, field hazards, aqua-ring/ingrain, wish heals
@@ -688,6 +721,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   }
   await tickSeeds(db,campaign,state,newEvents);
   await finishAdvancedRound(db,campaign,state,newEvents);
+  await finishHungerSwitch(db,state,newEvents);
   for(const p of Object.values(state.participants))await updateFury(db,campaign,state,p,newEvents);
   await finishCloseoutRound(db,campaign,state,newEvents);
   await resolveGrudge(db,campaign,state,newEvents);
@@ -1598,7 +1632,9 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   for(const p of Object.values(state.participants)){
     const card=p.pokemonId&&projection.valuesByPokemon.get(p.pokemonId);
     if(!card)continue;
-    const projected=liveTraits(state,p,card);
+    const form=state.battleForms[card.dbId];
+    const projected=liveTraits(state,p,form?.slug!==undefined?{...card,speciesId:form.speciesId,
+      formName:form.formName,spriteUrl:form.spriteUrl??card.spriteUrl}:card);
     if(state.sceneBaseTypes?.[card.dbId]!==undefined){
       projected.types=p.types;
       [projected.type1,projected.type2]=(p.types??'').split('/');
@@ -4367,6 +4403,7 @@ export async function mutateBattle(
       if(move.effects&&!effectProfile)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
       if(pokemon){
         await assertMoveAllowed(db,campaign,state,p,pokemon.values,move,effectProfile?.sceneRule);
+        applyAuraWheel(state,p,move);
         if(mode||targets.length||effectProfile){
           const visible=(t:{visible:boolean;trainerId:number|null})=>master||t.visible||t.trainerId===p.trainerId;
           if(body.manualRangeGrant!==undefined){
@@ -4481,6 +4518,7 @@ export async function mutateBattle(
             move={id:known.id,moveId:known.moveId,name:known.name,type:metadata.type??known.type,
               category:metadata.category??known.category,targetMode:targetMode(record.target,record.slug)};
             move.slug=metadata.slug;move.furiousChain=metadata.furiousChain;
+            applyAuraWheel(state,p,move);
             await assertMoveAllowed(db,campaign,state,p,values,move,metadata.sceneRule);
             if(!defenseChoices(state,parent,p,[move]).includes(kind))fail(409,'CLASH_UNAVAILABLE');
           }
@@ -5461,6 +5499,7 @@ export async function mutateBattle(
       if(selected&&state.sceneAbilities?.[id])member.abilities=abilitySlugs([selected]);
       if(state.sceneBaseTypes?.[id]!==undefined)member.types=state.sceneBaseTypes[id];
     }
+    for(const [id,form] of Object.entries(state.battleForms))if(form.slug!==undefined)delete state.battleForms[id];
     delete state.sceneAbilities;delete state.sceneBaseTypes;delete state.closeout;delete state.closeoutDelayed;delete state.v6Wishes;
   }
   syncGas(state);
