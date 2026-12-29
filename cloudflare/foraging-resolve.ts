@@ -28,7 +28,7 @@ export async function foragingReceipt(db:D1Database,member:Member,account:string
   return JSON.parse(result.receipt);
 }
 
-function draw(size:number){
+export function draw(size:number){
   const bound=4294967296-4294967296%size;
   const buffer=new Uint32Array(1);
   do{crypto.getRandomValues(buffer);}while(buffer[0]>=bound);

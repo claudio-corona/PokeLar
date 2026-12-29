@@ -1,13 +1,14 @@
-// Pokémon Training (S01) core: single-subject validation, training pool and
-// the R05.1b session engine (start/advance/control/reconcile + begin_locked +
-// lock lifecycle). Mirrors pokelar_as_training_subject()/pokelar_as_training_test()/
-// pokelar_training_pool() from public/api/campaign_activity_training.php,
+// Pokémon Training (S01) core: single-subject validation, training pool, the
+// R05.1b session engine (start/advance/control/reconcile + begin_locked + lock
+// lifecycle) and the roll step (dice, Pushing Fate, Willpower recovery, TP
+// award and train_roll history). Mirrors pokelar_as_training_subject()/
+// pokelar_as_training_test()/pokelar_training_pool()/pokelar_as_training_roll()
+// from public/api/campaign_activity_training.php, public/api/activity_will.php,
 // public/api/progression.php and the session engine of campaign_activity_
 // sessions.php/control.php/operations.php. D1 has no FOR UPDATE, so the guards
 // run without row locks; the trainer archive state is not checked (no
-// Cloudflare flow sets it — activity-day.ts precedent). Willpower, TP history
-// and the request/decide/start endpoints land in later tasks (see
-// TRAINING_IMPLEMENTATION_STATUS.md §6).
+// Cloudflare flow sets it — activity-day.ts precedent). The request/decide
+// endpoints land in later tasks (see TRAINING_IMPLEMENTATION_STATUS.md §6).
 
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {trainerInBattle} from './locations.ts';
@@ -15,9 +16,12 @@ import {trainerRollSheet,profileColumns,profileJoins,type RollProfile} from './e
 import {skillValue,trainerSkillEntries,type SkillKey} from '../src/data/pokeroleSkills.ts';
 import {pokemonAttributes,trainerAttributes,pokemonSkillKeys,trainerSkillKeys,dayFromHour,trainingWindow,trainingBudget,controlBlocked} from './training-catalog.ts';
 import {canonicalActivityCommandJson,isValidActivityRequestKey} from './battle-activity-operations-helpers.ts';
-import {TRAINING_ERRORS,TRAINING_COST_UT,TRAINING_MODIFIER_MAX,TRAINING_NOTE_MAX,TRAINING_POOL_MAX,TRAINING_RANK_BONUS,TRAINING_RANK_BONUS_THRESHOLD,
+import {countActivitySuccesses} from './battle-craft-rules.ts';
+import {applyActivityFateRoll} from './battle-activity-will.ts';
+import {draw} from './foraging-resolve.ts';
+import {TRAINING_ERRORS,TRAINING_COST_UT,TRAINING_MODIFIER_MAX,TRAINING_NOTE_MAX,TRAINING_POINTS_MAX,TRAINING_POOL_MAX,TRAINING_RANK_BONUS,TRAINING_RANK_BONUS_THRESHOLD,TRAINING_RECOVERY_POINTS,
   type AsOperationRow,type AsParticipantRow,type AsSessionControlRow,type AsSessionStepRow,type AsTrainingEntryRow,
-  type SessionProjection,type TrainingApproval,type TrainingObedience,type TrainingOperationStatus,type TrainingSessionState,type TrainingTest} from './training-types.ts';
+  type SessionProjection,type TrainingApproval,type TrainingObedience,type TrainingOperationStatus,type TrainingRollMode,type TrainingRollRecord,type TrainingSessionState,type TrainingTest,type TrainingWillRecovery,type TrainingWillSnapshot} from './training-types.ts';
 
 function err(key:keyof typeof TRAINING_ERRORS):never{
   return fail(TRAINING_ERRORS[key][0],key.toUpperCase(),TRAINING_ERRORS[key][1]);
@@ -167,7 +171,7 @@ const stepGuardBinds=(campaign:string,id:string,stepNo:number,actor:string,reque
 
 export type SessionApplyContext={
   campaign:string;trainer:number;row:AsOperationRow;control:AsSessionControlRow;day:number;state:TrainingSessionState;
-  stepNo:number;actor:string;requestKey:string;
+  stepNo:number;actor:string;requestKey:string;command:Record<string,unknown>;
 };
 export type SessionApplyOutcome={
   status:TrainingOperationStatus;
@@ -176,6 +180,10 @@ export type SessionApplyOutcome={
   // guard, typically stepWritten bound with stepGuardBinds(), so a batch that
   // loses the step-slot race cannot apply them.
   writes?:D1PreparedStatement[];
+  // Extra guards appended to the anchor WHERE (params bound last). Domains
+  // whose writes must stay consistent with a snapshot read outside the batch
+  // (roster revision) add one; the anchor re-evaluates it inside the batch.
+  guards?:{sql:string;params:unknown[]};
 };
 export type SessionReconcileContext={
   campaign:string;trainer:number;row:AsOperationRow;control:AsSessionControlRow;latest:AsSessionStepRow;day:number|null;
@@ -360,7 +368,7 @@ export async function trainingSessionAdvance(db:D1Database,member:Member,actor:s
   if(!participant||participant.debit_ut!==row.cost_ut)err('participationReconcile');
   await assertNoBattle(db,campaign,trainer);
   const state=JSON.parse(latest.result_json) as TrainingSessionState;
-  const outcome=await apply({campaign,trainer,row,control,day,state,stepNo:revision+1,actor,requestKey});
+  const outcome=await apply({campaign,trainer,row,control,day,state,stepNo:revision+1,actor,requestKey,command:cmd});
   if(!['started','succeeded','failed'].includes(outcome.status))err('sessionTerminated');
   const stepNo=revision+1,stepResult=JSON.stringify(outcome.result);
   const written=`EXISTS(SELECT 1 FROM as_session_steps WHERE campaign=? AND operation=? AND step_no=? AND actor=? AND request_key=?)`;
@@ -380,7 +388,7 @@ export async function trainingSessionAdvance(db:D1Database,member:Member,actor:s
       AND EXISTS(SELECT 1 FROM activity_budgets b2 WHERE b2.campaign=? AND b2.trainer=? AND b2.day=? AND b2.enabled=1)
       AND EXISTS(SELECT 1 FROM as_participants p WHERE p.campaign=? AND p.operation=? AND p.trainer=? AND p.participation_role='principal' AND p.debit_ut=?)
       AND NOT (${trainerInBattle})
-      AND NOT EXISTS(SELECT 1 FROM scene_battle_subjects sbs WHERE sbs.campaign=? AND sbs.kind='trainer' AND sbs.subject=?)
+      AND NOT EXISTS(SELECT 1 FROM scene_battle_subjects sbs WHERE sbs.campaign=? AND sbs.kind='trainer' AND sbs.subject=?)${outcome.guards?'\n      AND '+outcome.guards.sql:''}
       ON CONFLICT DO NOTHING`)
       .bind(campaign,id,row.canonical_day,stepNo,actor,requestKey,payloadHash,outcome.status,stepResult,
         campaign,id,trainer,
@@ -390,7 +398,8 @@ export async function trainingSessionAdvance(db:D1Database,member:Member,actor:s
         campaign,day,Number(cmd.windowRevision),
         campaign,trainer,day,
         campaign,id,trainer,row.cost_ut,
-        campaign,trainer,campaign,trainer),
+        campaign,trainer,campaign,trainer,
+        ...(outcome.guards?.params??[])),
     ...outcome.writes??[],
   ];
   if(outcome.status!=='started'){
@@ -531,4 +540,146 @@ export async function trainingMasterReconcile(db:D1Database,member:Member,actor:
     err('sessionTerminated');
   }
   return sessionProjection(row,{...latest,step_no:revision+1,status,result_json:stepResult});
+}
+
+// ── Pokémon Training roll ────────────────────────────────────────────────────
+// pokelar_as_training_roll: one roll step of an open session. The wrapper
+// validates the command shape; the apply callback re-checks entry/batch
+// authorization and phase, builds the dice roll (digital/manual/successes per
+// the pokelar_cf_roll contract), applies optional Pushing Fate (vitals -1,
+// pool<1 rejected before any vitals read), transitions the phase and, in the
+// trainer phase, awards TP, runs the daily Willpower recovery and records the
+// train_roll history row. PHP holds FOR UPDATE row locks; the CF batch anchor
+// re-evaluates the step preconditions and an extra roster-revision guard keeps
+// the vitals/TP writes consistent with the snapshot read before the batch.
+
+// The daily recovery marker: PHP persists lastTrainingRecoveryDay inside the
+// progression state (trainer_pokemon.progression_json / trainers.progression_
+// json). Cloudflare has no progression column yet (3.01 not ported), so the
+// marker lives next to the live roster values, where 3.01 can migrate it.
+export async function trainingRoll(db:D1Database,member:Member,actor:string,sessionId:unknown,requestKey:unknown,command:unknown):Promise<SessionProjection>{
+  const cmd=command&&typeof command==='object'&&!Array.isArray(command)?command as Record<string,unknown>:null;
+  if(!cmd||Object.keys(cmd).some(key=>!['revision','windowRevision','phase','attempt','mode','evidence','pushFate'].includes(key))||
+    !['digital','manual','successes'].includes(String(cmd.mode))||typeof cmd.attempt!=='number'||!Number.isInteger(cmd.attempt))
+    err('invalidTest');
+  if(cmd.pushFate!==undefined&&typeof cmd.pushFate!=='boolean')err('invalidFate');
+  return trainingSessionAdvance(db,member,actor,sessionId,requestKey,command,async context=>{
+    if(context.row.kind!=='pokemon_training')err('sessionUnavailable');
+    const {campaign,trainer,row}=context,command2=context.command;
+    // pokelar_as_training_entry + batch: the started entry must still belong to
+    // this operation and the batch actor/context revision must be unchanged.
+    const entry=await db.prepare(`SELECT e.*,b.actor batch_actor,b.context_revision
+      FROM as_training_entries e JOIN as_training_batches b ON b.campaign=e.campaign AND b.id=e.batch
+      WHERE e.campaign=? AND e.operation=? AND e.status='started'`).bind(campaign,row.id)
+      .first<AsTrainingEntryRow&{batch_actor:string;context_revision:string}>();
+    if(!entry)err('sessionReconcile');
+    if(entry.batch_actor!==actor||entry.context_revision!==member.revision)err('authorizationChanged');
+    const state=context.state;
+    if(state.phase!==(command2.phase??null)||state.attempt!==command2.attempt)err('phaseChanged');
+    const subject=await trainingSubject(db,campaign,trainer,entry.pokemon);
+    const approval=JSON.parse(entry.approval_json??'null') as TrainingApproval;
+    const pokemon=state.phase==='pokemon';
+    const pool=await trainingTest(db,campaign,subject,approval[pokemon?'pokemonTest':'trainerTest'],pokemon);
+    if(pool!==state.pool)err('reserveChanged');
+    // pokelar_cf_roll.
+    const mode=String(command2.mode) as TrainingRollMode;
+    const evidence=command2.evidence;
+    let dice:number[]|null=null;
+    let successes:number;
+    if(mode==='successes'){
+      if(typeof evidence!=='number'||!Number.isInteger(evidence)||evidence<0||evidence>pool)
+        fail(400,'INVALID_TRAINING_ROLL','Successi non validi.');
+      successes=evidence;
+    }else if(mode==='digital'){
+      if(evidence!==null)fail(400,'INVALID_TRAINING_ROLL','Lancio digitale non valido.');
+      dice=Array.from({length:pool},()=>draw(6)+1);
+      successes=countActivitySuccesses(dice);
+    }else{
+      if(!Array.isArray(evidence)||evidence.length!==pool)fail(400,'INVALID_TRAINING_ROLL','Numero di dadi non valido.');
+      dice=[...evidence] as number[];
+      if(dice.some(face=>!Number.isInteger(face)||face<1||face>6))fail(400,'INVALID_TRAINING_ROLL','Dado non valido.');
+      successes=countActivitySuccesses(dice);
+    }
+    // pokelar_activity_push_fate: the battle-encounter lookup of the PHP
+    // original cannot match here because the engine already asserted the
+    // trainer is battle-free, so the vitals read is the roster snapshot.
+    const pushFate=command2.pushFate===true;
+    const roster=await db.prepare(`SELECT r.state,r.revision,p.key idx FROM roster r
+      ,json_each(r.state,'$.pokemon') p
+      WHERE r.campaign=? AND r.trainer=? AND CAST(p.value->>'$.values.dbId' AS INTEGER)=?`)
+      .bind(campaign,trainer,entry.pokemon).first<{state:string;revision:number;idx:string}>();
+    if(!roster){if(pushFate)err('willInsufficient');err('willUnavailable');}
+    const live=JSON.parse(roster.state) as {
+      trainer?:{willCurrent?:unknown;willMax?:unknown;lastTrainingRecoveryDay?:unknown};
+      pokemon?:Array<{values?:{hpCurrent?:unknown;willCurrent?:unknown;willMax?:unknown;trainingPoints?:unknown;lastTrainingRecoveryDay?:unknown}}>};
+    const pokemonValues=live.pokemon?.[Number(roster.idx)]?.values;
+    const pushValues=(pokemon?pokemonValues:live.trainer) as {hpCurrent?:unknown;willCurrent?:unknown}|undefined;
+    const patches:[string,number|string][]=[];
+    let will:TrainingWillSnapshot|null=null;
+    if(pushFate){
+      if(pool<1)err('fateUnavailable');
+      const hpCurrent=Number(pushValues?.hpCurrent??0),willCurrent=Number(pushValues?.willCurrent??0);
+      if(!(hpCurrent>0)||!(willCurrent>0))err('willInsufficient');
+      will={before:willCurrent,after:willCurrent-1,spent:1,automatic:1,protected:true,
+        pokemonId:pokemon?entry.pokemon:null,trainerId:trainer};
+      patches.push([pokemon?`$.pokemon[${Number(roster.idx)}].values.willCurrent`:'$.trainer.willCurrent',willCurrent-1]);
+    }
+    // pokelar_activity_fate_roll: Pushing Fate turns the roll into a protected
+    // automatic success (combat interpretation).
+    const roll=applyActivityFateRoll({mode,dice,successes},will);
+    const record:TrainingRollRecord={mode,dice,successes:roll.successes,phase:state.phase,attempt:state.attempt,pool};
+    if(roll.rawSuccesses!==undefined)record.rawSuccesses=roll.rawSuccesses;
+    if(roll.automatic!==undefined)record.automatic=roll.automatic;
+    if(roll.willFate!==undefined)record.willFate=roll.willFate;
+    if(roll.will!==undefined)record.will=roll.will;
+    const next:TrainingSessionState={...state,rolls:[...state.rolls,record]};
+    const writes:D1PreparedStatement[]=[];
+    let status:TrainingOperationStatus='started';
+    if(pokemon){
+      if(roll.successes>=approval.difficulty){
+        next.phase='trainer';next.attempt=1;next.test=approval.trainerTest;
+        next.pool=await trainingTest(db,campaign,subject,approval.trainerTest,false);
+      }else if(state.attempt===1)next.attempt=2;
+      else{next.phase='failed';status='failed';}
+    }else{
+      let delta=roll.successes+approval.difficulty;
+      if(state.reducedAward||subject.obedience==='low')delta=Math.floor(delta/2);
+      const points=Number(pokemonValues?.trainingPoints??0)+delta;
+      if(points>TRAINING_POINTS_MAX)err('pointsOutOfRange');
+      // pokelar_activity_training_recovery: +2 Willpower per subject, at most
+      // once per campaign day, read after the Pushing Fate write.
+      const recovery:{pokemon?:TrainingWillRecovery;trainer?:TrainingWillRecovery}={};
+      for(const who of ['pokemon','trainer'] as const){
+        const values=who==='pokemon'?pokemonValues:live.trainer;
+        if(!values||typeof values.willMax!=='number')err('willUnavailable');
+        if(Number(values.lastTrainingRecoveryDay??-1)>=context.day)continue;
+        const pushed=pushFate&&(pokemon?who==='pokemon':who==='trainer');
+        const current=Number(values.willCurrent??0)-(pushed?1:0);
+        const after=Math.min(values.willMax,current+TRAINING_RECOVERY_POINTS);
+        recovery[who]={before:current,after,recovered:after-current,day:context.day};
+        patches.push([who==='pokemon'?`$.pokemon[${Number(roster.idx)}].values.willCurrent`:'$.trainer.willCurrent',after]);
+        patches.push([who==='pokemon'?`$.pokemon[${Number(roster.idx)}].values.lastTrainingRecoveryDay`:'$.trainer.lastTrainingRecoveryDay',context.day]);
+      }
+      next.willRecovery=recovery;
+      next.phase='complete';next.earned=delta;status='succeeded';
+      patches.push([`$.pokemon[${Number(roster.idx)}].values.trainingPoints`,points]);
+      // train_roll history row; the deterministic request key makes a second
+      // insert for the same operation a no-op.
+      const details=JSON.stringify({asOperationId:row.id,gameDay:context.day,earned:delta,rolls:next.rolls,willRecovery:recovery});
+      writes.push(db.prepare(`INSERT INTO pokemon_training_history(campaign,pokemon,request_id,actor,action,points_delta,points_after,details)
+        SELECT ?,?,?,?,?,?,?,? WHERE ${stepWritten} ON CONFLICT(campaign,pokemon,request_id) DO NOTHING`)
+        .bind(campaign,entry.pokemon,await hash(`as-training:${campaign}:${row.id}`),'','train_roll',delta,points,details,
+          ...stepGuardBinds(campaign,row.id,context.stepNo,context.actor,context.requestKey)));
+    }
+    if(patches.length){
+      let chain='state';
+      const binds:unknown[]=[];
+      for(const [path,value] of patches){binds.push(path,value);chain=`json_set(${chain},?,?)`;}
+      writes.push(db.prepare(`UPDATE roster SET state=${chain},revision=revision+1 WHERE campaign=? AND trainer=? AND ${stepWritten}`)
+        .bind(...binds,campaign,trainer,...stepGuardBinds(campaign,row.id,context.stepNo,context.actor,context.requestKey)));
+    }
+    return {status,result:next,
+      writes:writes.length?writes:undefined,
+      guards:patches.length?{sql:'EXISTS(SELECT 1 FROM roster r WHERE r.campaign=? AND r.trainer=? AND r.revision=?)',params:[campaign,trainer,roster.revision]}:undefined};
+  });
 }

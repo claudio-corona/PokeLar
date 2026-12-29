@@ -3,11 +3,11 @@
 - Ultimo aggiornamento: 29 dicembre 2026
 - Branch: `cloudflare`
 - Agente: Qwen Coder locale (assegnazione del proprietario)
-- Commit di riferimento: base `dbd0820` (sincronizzazione fast-forward; task 3–4 su `c0e4ec1`)
+- Commit di riferimento: base `dbd0820` (sincronizzazione fast-forward; task 3–4 su `c0e4ec1`, task 5 su `7e59e29`)
 
 ## Task attivo
 
-3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo, validazione subject/unused, trainingPool e motore sessioni (start/advance/reconcile + begin_locked + lock lifecycle) completati; prossimo punto incompleto: Willpower (pushFate+recovery). Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
+3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo, validazione subject/unused, trainingPool, motore sessioni (start/advance/reconcile + begin_locked + lock lifecycle) e roll (dadi, Pushing Fate, recovery Willpower, TP + storico) completati; prossimo punto incompleto: request/decide (batches/entries). Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
 
 ## Ultimo lavoro completato
 
@@ -27,6 +27,8 @@ Codex · 1.06 su fa5ee0e. Collegati POST e PATCH strumenti della console ai mode
 Codex · 1.06 su ca92d6a. Impatto limitato ai dati migrati, conteggio dei file distinti per chiave R2, cancellazione esclusa. Lettura dei sei cataloghi e modifica dei testi di cinque con controllo revisione e audit. Test TypeScript e Worker SQLite superati. Servono 0077_catalog_metadata.sql e import incrementale catalogMetadata prima della verifica in staging. Restano scritture strumenti e confronto dei conteggi storici.
 Codex · 1.06 su 78e598e. Migrazione D1 0076_platform_access.sql necessaria prima del nuovo Worker. Inviti e verifica Google, stato account e ruolo, nomina e revoca Master, audit e creazione idempotente di campagne vuote con movimento bloccato. Verificati TypeScript, smoke SQLite con Google simulato, revoche, conflitti, ultimo Admin e ultimo Master, import sintetico nel vecchio formato. Nessuna modifica remota D1. Restano riconciliazione storica e verifica Google reale.
 
+Qwen · 3.02 (roll: Willpower + TP + storico) su base `7e59e29`. `cloudflare/training.ts`: `trainingRoll` — validazione comando (invalidTest/invalidFate), dadi digital/manual/successes con i messaggi cf_roll esatti, transizioni di fase pokemon→trainer/failed/complete, pushFate (pool<1 → 409 prima dei vitali; vitali hp/will <1 → 409; will snapshot shape PHP) combinato in un unico UPDATE roster con la recovery giornaliera (+2 Volontà per soggetto, marker `lastTrainingRecoveryDay` accanto ai valori live del roster — 3.01 non portata, migrazione futura), TP con cap 4294967295 e riga `pokemon_training_history` (request_id deterministico, ON CONFLICT DO NOTHING). Engine esteso con `SessionApplyContext.command` e `SessionApplyOutcome.guards` (guard EXISTS revisione roster aggiunto in coda all'anchor). `draw` esportato da foraging-resolve.ts. `tsc --noEmit` exit 0.
+
 Qwen · 3.02 (session engine) su base `dbd0820`. `cloudflare/training.ts` + `training-types.ts`: motore R05.1b — `trainingSessionStart` (anchor batch con tutte le precondizioni come guard EXISTS, begin_locked con debit budget e refresh control sibling, control con revision budget post-debit, link entry, step 0, INSERT `pokemon_training_locks`), `trainingSessionAdvance` (replay per request_key, latest step/control/giorno/finestra/partecipazione/battle, callback apply con guard slot step, scritture terminali operation/participant/lock DELETE nello stesso batch) e `trainingMasterReconcile` (master-only, resume/force_close con regole PHP, audit 'as.reconcile'). Nuovi errori: sessionContextChanged, commandNotNormalized, deviceUnavailable. Contratti verificati rileggendo campaign_activity_sessions.php 50-177 e campaign_activity_control.php 88-167; `tsc --noEmit` exit 0.
 
 Qwen · 3.02 (subject/unused/pool) su base `75aa8db`. `cloudflare/training.ts`: `trainingSubject` (PG, roster attivo non-riserva con HP>0, posizione follow/stay alla stessa location, guard battle via `trainerInBattle`+`scene_battle_subjects`, obbedienza da rank_index con diff 0→none / 1→low / altrimenti → 409), `trainingUnused` (caricata/eseguita/impegnata oggi → 409) e `trainingTest` (forma test, trait proiettati da profilo card o roll sheet, skill canoniche strette 12/17, bonus grado ≥6, pool 0..50). Helper catalogo (`pokemonAttributes`, `trainerAttributes`, chiavi skill) ora condivisi; `entryChoices` riusa `trainerAttributes`. Errori e messaggi allineati al PHP (campaign_activity_training.php 69-128, progression.php 153-189/720-728). `tsc --noEmit` exit 0; rebase su `75aa8db` (Codex 1.06) senza conflitti sul codice; push `6f410aa..c0e4ec1` verificato.
@@ -44,9 +46,11 @@ Fondazione Training pubblicata: migrazione D1 `0075_training.sql` (motori sessio
 
 ## Lavoro ancora da completare
 
-Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: Willpower (pushFate+recovery combinati), TP+storico, request/decide (batches/entries), rotte POST in `activities-router.ts`, verifica di parità finale.
+Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: request/decide (batches/entries), rotte POST in `activities-router.ts`, verifica di parità finale.
 
 ## Verifiche eseguite
+
+Qwen · `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (post-roll); contratti confrontati rileggendo campaign_activity_training.php 170-212 (roll), activity_will.php 6-62 (push_fate/fate_roll/recovery) e campaign_cf_rules.php 52-66 (cf_roll); ordine dei bind dell'anchor advance con guard roster ricontato; un fix (approval_json `??'null'` colonna nullable). Nessuna esecuzione applicativa, migrazione remota o deploy.
 
 Qwen · `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (post-session engine); contratti confrontati rileggendo campaign_activity_sessions.php 50-177 (projection, append, start/advance), campaign_activity_control.php 88-167 (master_reconcile resume/force_close), battle-activity-operations-helpers.ts (canonical/request key) e locations.ts 441-443 (trainerInBattle); ordine dei bind delle tre ancore ricontato statement per statement; merge fast-forward su `dbd0820` senza conflitti sul codice training. Nessuna esecuzione applicativa, migrazione remota o deploy.
 
@@ -64,4 +68,4 @@ Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Ve
 
 ## Prossimo task consigliato
 
-Completare 3.02 (Training: Willpower pushFate+recovery, TP+storico, request/decide e rotte POST). Codex prosegue con 1.06, verifica conteggi; per 1.04 resta la verifica su copia completa.
+Completare 3.02 (Training: request/decide batches/entries, rotte POST in activities-router.ts e verifica di parità). Codex prosegue con 1.06, verifica conteggi; per 1.04 resta la verifica su copia completa.
