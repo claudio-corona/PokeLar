@@ -31,7 +31,13 @@ export function checkSource(db,manifest){
     if(activeTrainers+archived!==historical.trainers)differences.add('trainers');
     const live=db.prepare('SELECT json_array_length(effects) n FROM campaign_clock WHERE campaign=?').get(campaign)?.n??0;
     excluded+=excludedEffects.length;
-    if(excludedEffects.length||live+count('legacy_closed_effects')!==historical.campaign_item_effects)
+    const stored=db.prepare('SELECT id,reason FROM legacy_excluded_effects WHERE campaign=?').all(campaign);
+    const ids=new Set(stored.map(row=>String(row.id)));
+    for(const reason of ['trainer_missing','pokemon_missing','owner_missing']){
+      const n=stored.filter(row=>row.reason===reason).length;
+      if(n)console.log('Effetti esclusi · '+reason+': '+n);
+    }
+    if(stored.length!==excludedEffects.length||excludedEffects.some(id=>!ids.delete(String(id)))||live+stored.length+count('legacy_closed_effects')!==historical.campaign_item_effects)
       differences.add('campaign_item_effects');
     for(const source of ['warehouse','mensa']){
       const rows=db.prepare('SELECT count(*) n FROM legacy_distribution_rows WHERE campaign=? AND source=?').get(campaign,source);

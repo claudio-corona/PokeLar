@@ -231,11 +231,23 @@ if(!$audioOnly){
         // Retain excluded live rows privately for review. Never reactivate an
         // effect that the campaign's own visibility/ownership query excluded.
         $visible=array_fill_keys(array_column(pokelar_cam_clock_read($db,['campaignId'=>$scope])['effects'],'id'),true);
-        $pending=$db->prepare("SELECT * FROM campaign_item_effects WHERE campaign_id=? AND state IN ('active','pending')");
+        $pending=$db->prepare("SELECT e.*,CASE WHEN t.id IS NULL THEN 'trainer_missing'
+            WHEN e.pokemon_id IS NOT NULL AND p.id IS NULL THEN 'pokemon_missing'
+            WHEN p.trainer_id IS NOT NULL AND o.id IS NULL THEN 'owner_missing' END AS exclusion_reason
+            FROM campaign_item_effects e
+            LEFT JOIN trainers t ON t.id=e.trainer_id AND t.campaign_id=e.campaign_id
+            LEFT JOIN trainer_pokemon p ON p.id=e.pokemon_id AND p.campaign_id=e.campaign_id
+            LEFT JOIN trainers o ON o.id=p.trainer_id AND o.campaign_id=p.campaign_id
+            WHERE e.campaign_id=? AND e.state IN ('active','pending')");
         $pending->execute([$scope]);
         $excluded=[];
         while($effect=$pending->fetch(PDO::FETCH_ASSOC)){
-            if(!isset($visible[$effect['id']]))$excluded[]=$effect;
+            if(isset($visible[$effect['id']]))continue;
+            $reason=$effect['exclusion_reason'];
+            if(!$reason)throw new RuntimeException('Motivo di esclusione sconosciuto.');
+            unset($effect['exclusion_reason']);
+            row('legacy_excluded_effects',[$scope,$effect['id'],$reason,json_encode($effect,JSON_THROW_ON_ERROR)]);
+            $excluded[]=$effect['id'];
         }
         $media=$db->prepare('SELECT id,storage_path,size_bytes FROM media_assets WHERE campaign_id=?');
         $media->execute([$scope]);
@@ -250,6 +262,7 @@ if(!$audioOnly){
         $manifest[]=['campaign'=>$scope,'activeTrainers'=>(int)$active->fetchColumn(),
             'owners'=>$owners->fetchAll(PDO::FETCH_NUM),'historical'=>$counts,'excludedEffects'=>$excluded,'media'=>$references];
     }
+    touch("$dir/excluded-effects");
     $json=json_encode($manifest,JSON_THROW_ON_ERROR);
     if(file_put_contents("$dir/source-counts.json",$json)!==strlen($json))throw new RuntimeException('Conteggi incompleti.');
 }

@@ -20,7 +20,7 @@ Solo per il primo caricamento su D1 vuoto impostare la variabile `POKELAR_CF_INI
 
 ## Confronto in sola lettura
 
-Conservare la directory esportata fuori dal repository. Il file privato `source-counts.json` contiene conteggi, identificativi, impronte dei media ed eventuali effetti esclusi dalla proiezione della stessa transazione MariaDB. Il controllo locale confronta allenatori attivi, luoghi, Pokémon e proprietari. Le differenze di perimetro sullo storico sono segnalate separatamente e richiedono verifica prima del passaggio in produzione.
+Conservare la directory esportata fuori dal repository. Il file privato `source-counts.json` contiene conteggi, identificativi, impronte dei media e identificativi degli effetti esclusi dalla proiezione della stessa transazione MariaDB. Il controllo locale confronta allenatori attivi, luoghi, Pokémon e proprietari. Le differenze di perimetro sullo storico sono segnalate separatamente e richiedono verifica prima del passaggio in produzione.
 
 Su una copia di staging isolata, senza scritture concorrenti, eseguire `node cloudflare/import.mjs /percorso/privato --audit-staging` con un token di lettura per D1 e R2. Usare lo stesso estratto completo del caricamento, inclusi file e marcatori. Un estratto con media differiti non è sufficiente.
 

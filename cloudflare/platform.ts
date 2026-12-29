@@ -218,7 +218,7 @@ platform.get('/campaigns/:id/deletion-impact',async c=>{
     (SELECT count(*) FROM legacy_operations WHERE campaign=c.id)+(SELECT count(*) FROM audit WHERE campaign=c.id) operation_logs,
     (SELECT count(*) FROM legacy_distribution_rows WHERE campaign=c.id AND source='warehouse') warehouse_items,
     (SELECT count(*) FROM legacy_distribution_rows WHERE campaign=c.id AND source='mensa') mensa_items,
-    (SELECT count(*) FROM legacy_closed_effects WHERE campaign=c.id)+coalesce((SELECT json_array_length(effects) FROM campaign_clock WHERE campaign=c.id),0) campaign_item_effects,
+    (SELECT count(*) FROM legacy_excluded_effects WHERE campaign=c.id)+(SELECT count(*) FROM legacy_closed_effects WHERE campaign=c.id)+coalesce((SELECT json_array_length(effects) FROM campaign_clock WHERE campaign=c.id),0) campaign_item_effects,
     (SELECT count(*) FROM dice_rolls WHERE campaign_id=c.id) dice_roll_logs,
     (SELECT count(*) FROM (${media.map(t=>'SELECT object_key FROM '+t+' WHERE campaign=c.id').join(' UNION ')})) media_assets,
     ${counts.join(',')} FROM campaigns c WHERE c.id=?`).bind(id).first();
