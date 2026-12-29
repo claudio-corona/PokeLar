@@ -4398,6 +4398,51 @@ for(const base of ['','darmanitan-galarian']){
   sql.exec('ROLLBACK TO zen; RELEASE zen');
 }
 
+for(const wait of [0,1,2]){
+  sql.exec(`SAVEPOINT school;
+    INSERT INTO species(id,dex,base) VALUES(90746,'#746',1),(90747,'#746',0);
+    INSERT INTO battle_form_keys VALUES(90746,''),(90747,'wishiwashi-school');
+    INSERT INTO pokemon_templates VALUES
+      (90746,'{"stats":{"str":1,"vit":4,"dex":2,"spe":1,"ins":4},"hpBase":4}'),
+      (90747,'{"stats":{"str":4,"vit":1,"dex":2,"spe":4,"ins":1},"hpBase":9,"attrLimits":{"strMax":4}}');
+    UPDATE profiles SET profile=json_set(profile,'$.speciesId',90746,'$.dexNumber','#746',
+      '$.rank','Rookie','$.stats',json('{"str":1,"vit":4,"dex":2,"spe":1,"ins":4}'),
+      '$.abilities',json('[{"id":746,"name":"Banco","slug":"schooling"}]'))
+      WHERE campaign='master' AND pokemon=80;`);
+  const id=(await (await call('1','battle','POST',{name:'School'})).json()).id;
+  const post=async(body,status=200,actor='1')=>{
+    const res=await call(actor,'battle/'+id,'POST',body);
+    assert.equal(res.status,status,await res.text());
+  };
+  const read=()=>JSON.parse(sql.prepare("SELECT state_json FROM battle_encounters WHERE campaign='master' AND id=?").get(id).state_json);
+  const key='p:80',hp=()=>read().participants[key].hpCurrent;
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Enemy',team:'red',hpMax:10});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'start'});
+  const choose={action:'ability_choice',key,ability:'schooling',choice:String(wait)};
+  await post({action:'participant',key,hpDelta:1-hp()});
+  await post({...choose,choice:'101'},400);
+  await post(choose,403,'2');
+  await post({...choose,requestId:'school-test'});
+  await post({...choose,requestId:'school-test'});
+  await post(choose,409);
+  if(wait===2){
+    await post({action:'participant',key,hpDelta:1});
+    await post(choose,409);
+    await post({action:'next'});
+    await post({action:'next'});
+    assert.equal(read().battleForms[80],undefined);
+  }else{
+    if(wait)await post({action:'next'});
+    assert.equal(read().battleForms[80]?.rank,'Advanced');
+    assert.equal(hp(),read().participants[key].hpMax);
+  }
+  await post({action:'end'});
+  assert.equal(read().battleForms[80],undefined);
+  sql.exec('ROLLBACK TO school; RELEASE school');
+}
+
 // Ice Face absorbs damage, persists between battles and needs a full cold round.
 {
   sql.exec(`SAVEPOINT ice_face;

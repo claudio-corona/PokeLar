@@ -1,4 +1,5 @@
-import {planIceWeather,planFormRound} from './battle-form-abilities.ts';
+import {progressionRankIndex} from './battle-progression-helpers.ts';
+import {planSchoolingArrival,planIceWeather,planFormRound} from './battle-form-abilities.ts';
 import {formOffsets,nextRomeMidnight,resolveBattleForm} from './battle-form-catalog.ts';
 import {planCatalogShieldContact,type CatalogShieldContactSpec} from './battle-catalog-effects.ts';
 import {evaluateProfileShield,type ProfileShieldRecord,type ProfileShieldRule} from './battle-field-profiles.ts';
@@ -188,6 +189,7 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  schoolingDue?:number;schoolingCancelled?:boolean;
   zenChecked?:boolean;
   iceOriginal?:string;iceFaceHp?:number;iceBrokenRound?:number;iceColdSince?:number;
   stanceRound?:number;
@@ -246,7 +248,7 @@ type BattleState={
   will:Record<string,{painIgnored:number;spentLast:boolean;roundMode:'reroll'|'fate'|null;round:number}>;
   obedience:Record<string,boolean>;
   combatEffects:Record<string,CombatEffectsEntry>;
-  battleForms:Record<string,{mega?:MegaFormRecord;slug?:string;expiresAt?:number;previousTypes?:string;offsets?:Record<string,number>;speciesId?:number;formName?:string;spriteUrl?:string}>;
+  battleForms:Record<string,{mega?:MegaFormRecord;slug?:string;rank?:string;rankBonus?:number;expiresAt?:number;previousTypes?:string;offsets?:Record<string,number>;speciesId?:number;formName?:string;spriteUrl?:string}>;
   abilitySelections?:Record<string,{ability:BattleAbility;selectedBy:string}>;
   megaUsed?:Record<string,number>;
   environment?:{v6?:string[];v6Night?:boolean;legacyTerrainV6?:string[]};
@@ -630,6 +632,47 @@ async function setFormMax(db:D1Database,campaign:string,state:BattleState,p:Batt
   }
 }
 
+async function arriveSchool(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,events:Record<string,unknown>[]){
+  const id=p.pokemonId;
+  if(!id||!p.speciesId||state.battleForms[id]?.mega)fail(409,'FORM_UNAVAILABLE');
+  const tx=mutationStates.get(db)!;
+  const card=p.trainerId?(await battleProfiles(db,campaign,[id])).get(id):JSON.parse(tx.wild.get(id)!.profile);
+  if(!card||card.speciesId!==p.speciesId||!card.stats||Number(String(card.dexNumber).replace(/^#/,''))!==746)
+    fail(409,'BATTLE_PARTICIPANT_STALE');
+  const plan=planSchoolingArrival(p,{dbId:id,rank:card.rank});
+  const base=await resolveBattleForm(db,p.speciesId,'');
+  const target=await resolveBattleForm(db,p.speciesId,'wishiwashi-school');
+  if(!plan.ok||!base||base.speciesId!==p.speciesId||!target)fail(409,'FORM_UNAVAILABLE');
+  const defense=await currentBattleDefense(db,campaign,id);
+  const settings=defense?JSON.parse(defense.snapshot).settings:null;
+  const stats=formOffsets(card.stats,base.template,target.template,Boolean(settings&&JSON.parse(settings).defenseMode==='tabletop'));
+  if(!stats)fail(409,'FORM_UNAVAILABLE');
+  const old=progressionRankIndex(card.rank)!,rank=progressionRankIndex(plan.nextRank)!;
+  const bonus=rank>=6&&old<6?3:0;
+  stats.delta.defense+=bonus;
+  stats.delta.specialDefense+=bonus;
+  const missing=p.hpMax!-p.hpCurrent!;
+  const blocked=await hasCampaignHealBlock(db,campaign,id,p.trainerId);
+  await setFormMax(db,campaign,state,p,stats.hp+bonus);
+  const fx=ensureCombatEffect(state,p.key);
+  delete fx.schoolingDue;delete fx.schoolingCancelled;
+  const restore=Math.max(1,p.hpMax!-(blocked?missing:0));
+  if(restore!==p.hpCurrent)await applyParticipantHpDelta(db,campaign,state,p,restore-p.hpCurrent!,0,false);
+  state.battleForms[id]={slug:target.slug,speciesId:target.speciesId,rank:plan.nextRank,rankBonus:bonus,
+    offsets:stats.delta,formName:String(target.template.formName??''),spriteUrl:typeof target.template.spriteUrl==='string'?target.template.spriteUrl:undefined};
+  events.push({kind:'ability_choice',key:p.key,public:false,label:p.name+' · Banco · Forma Banco'});
+}
+
+function checkSchoolHealing(state:BattleState,p:BattleParticipant,before:number,after:number){
+  const fx=state.combatEffects[p.key];
+  if(!fx)return;
+  if(after>before&&fx.schoolingDue!==undefined){
+    delete fx.schoolingDue;
+    fx.schoolingCancelled=true;
+  }
+  if(after*2>p.hpMax!)delete fx.schoolingCancelled;
+}
+
 async function syncZen(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[],roundEnd=false){
   if(state.sceneEnded)return;
   const now=Math.floor(Date.now()/1000);
@@ -884,6 +927,11 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   }
   await tickSeeds(db,campaign,state,newEvents);
   await finishAdvancedRound(db,campaign,state,newEvents);
+  for(const p of Object.values(state.participants)){
+    const due=state.combatEffects[p.key]?.schoolingDue;
+    if(due!==undefined&&due<=state.round+1&&p.active&&p.hpCurrent&&p.hpCurrent*2<=p.hpMax!&&
+        !gasSuppressed.has(p)&&hasAbility(p,'schooling','banco'))await arriveSchool(db,campaign,state,p,newEvents);
+  }
   await syncZen(db,campaign,state,newEvents,true);
   await syncIceFaces(db,campaign,state,newEvents,true);
   await finishHungerSwitch(db,state,newEvents);
@@ -1814,9 +1862,9 @@ function masterAbilityMenus(state:BattleState,p:BattleParticipant,nowUnixSeconds
   const fx=state.combatEffects[p.key];
   const choices=buildAbilityChoices({participant:p,nowUnixSeconds,
     state:{round:state.round,turnSequence:state.turnSequence,fieldHasItemRestriction:fieldBlocksGear(state),
-      combatEffects:{[p.key]:{stanceRound:fx?.stanceRound,actedRound:state.roundActions[p.key]?state.round:undefined,cudChew:fx?.cudChew,commanderOptions:fx?.commanderOptions}}},
-    pokemon:{dbId:p.pokemonId,dexNumber:p.active&&(p.hpCurrent??0)>0&&!state.sceneEnded&&!gasSuppressed.has(p)?dexNumber:undefined,hpCurrent:p.hpCurrent,abilities:p.abilities}});
-  return Object.fromEntries(Object.entries(choices).filter(([id])=>['ripen','cud-chew','run-away','commander','stance-change'].includes(id)));
+      combatEffects:{[p.key]:{schoolingDue:fx?.schoolingDue,schoolingCancelled:fx?.schoolingCancelled,stanceRound:fx?.stanceRound,actedRound:state.roundActions[p.key]?state.round:undefined,cudChew:fx?.cudChew,commanderOptions:fx?.commanderOptions}}},
+    pokemon:{dbId:p.pokemonId,hpMax:p.hpMax,species:p.pokemonId&&state.battleForms[p.pokemonId]?.rank?'wishiwashi-school':p.species,dexNumber:p.active&&(p.hpCurrent??0)>0&&!state.sceneEnded&&!gasSuppressed.has(p)?dexNumber:undefined,hpCurrent:p.hpCurrent,abilities:p.abilities}});
+  return Object.fromEntries(Object.entries(choices).filter(([id])=>['ripen','cud-chew','run-away','commander','stance-change','schooling'].includes(id)));
 }
 
 async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],member:Member){
@@ -2235,6 +2283,7 @@ async function applyParticipantHpDelta(
   const mega=p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active;
   const applied=mega?null:await applyRosterVitalDelta(db,campaign,p,hpDelta,willDelta);
   if(applied){
+    checkSchoolHealing(state,p,applied.before,applied.after);
     if((applied.before>0)!==(applied.after>0)&&gasSource(p))syncGas(state);
     return applied;
   }
@@ -2242,6 +2291,7 @@ async function applyParticipantHpDelta(
   p.hpCurrent=Math.max(0,Math.min(p.hpMax??0,before+hpDelta));
   if(p.stanceHp)p.stanceHp.remaining=Math.max(0,p.hpCurrent-p.hpMax!+p.stanceHp.extra,p.stanceHp.remaining+Math.min(0,hpDelta));
   if(willDelta)p.willCurrent=Math.max(0,Math.min(p.willMax??0,(p.willCurrent??0)+willDelta));
+  checkSchoolHealing(state,p,before,p.hpCurrent);
   if((before>0)!==(p.hpCurrent>0)&&gasSource(p))syncGas(state);
   return {before,after:p.hpCurrent,delta:p.hpCurrent-before};
 }
@@ -2545,6 +2595,11 @@ function liveTraits(state:BattleState,p:BattleParticipant,values:RosterPokemon['
     for(const key of ['str','dex','vit','spe','ins'])if(typeof stats[key]==='number')stats[key]+=form.offsets[key];
     for(const [key,attr] of Object.entries({defense:'defense',specialDefense:'specialDefense',evasion:'dex',initiative:'dex',physicalClash:'str',specialClash:'spe'}))
       if(typeof derived[key]==='number')derived[key]+=form.offsets[attr];
+    if(form.rank){
+      values={...values,rank:form.rank};
+      if(form.rankBonus)for(const key of ['evasion','physicalClash','specialClash','initiative'])
+        if(typeof derived[key]==='number')derived[key]+=key==='initiative'?form.rankBonus:2;
+    }
     derived.maxHp=p.hpMax??values.hpMax;
     values={...values,stats,derived,hpCurrent:p.hpCurrent??values.hpCurrent,hpMax:derived.maxHp,
       def:derived.defense??values.def,spd:derived.specialDefense??values.spd};
@@ -4042,7 +4097,20 @@ export async function mutateBattle(
     if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80),p=Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
     if(status!=='active'||!p?.active||!p.isPokemon||Object.keys(state.pending).length)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
-    if(body.ability==='stance-change'){
+    if(body.ability==='schooling'){
+      if(!p.pokemonId||!p.speciesId||state.battleForms[p.pokemonId]?.mega)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+      await refreshActionVitals(db,campaign,state,p);
+      const dex=await db.prepare("SELECT dex FROM species WHERE id=? AND base=1").bind(p.speciesId).first<string>('dex');
+      if(!dex||!masterAbilityMenus(state,p,0,dex).schooling)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+      if(!['number','string'].includes(typeof body.choice)||!/^\d+$/.test(String(body.choice).trim())||Number(body.choice)>100)
+        fail(400,'INVALID_SCHOOL_WAIT','Indica i round di attesa stabiliti dal Master.');
+      const rounds=Number(body.choice);
+      if(!rounds)await arriveSchool(db,campaign,state,p,newEvents);
+      else{
+        ensureCombatEffect(state,key).schoolingDue=state.round+rounds;
+        newEvents.push({kind:'ability_choice',key,public:false,label:p.name+' · Banco · attesa '+rounds+' round'});
+      }
+    }else if(body.ability==='stance-change'){
       await chooseStance(db,campaign,state,p,body.choice);
       newEvents.push({kind:'ability_choice',key,public:false,label:p.name+' · Accendilotta · '+(body.choice==='blade'?'Forma Spada':'Forma Scudo')});
     }else if(body.ability==='commander'){
@@ -5747,6 +5815,7 @@ export async function mutateBattle(
       await updateFury(db,campaign,state,p,newEvents);
       const fx=state.combatEffects[p.key];
       if(fx){
+        delete fx.schoolingDue;delete fx.schoolingCancelled;
         delete fx.speedBoost;delete fx.snowChoice;delete fx.abilityStats;delete fx.truantTurn;delete fx.truantCheck;delete fx.truantBlocked;
       }
     }
