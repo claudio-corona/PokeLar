@@ -50,7 +50,7 @@ export async function connect(env:Env,req:Request) {
     .bind(await hash(value)).first<{campaign:string;session:string;context:string}>();
   if(!t)fail(403,'SYNC_DENIED');
   const m=await env.DB.prepare(`SELECT x.* FROM (${membershipSQL}) x JOIN sessions s ON s.account=x.account
-    WHERE s.digest=? AND s.expires>unixepoch() AND x.campaignId=? AND x.revision=?`).bind(t.session,t.campaign,t.context).first<Member>();
+    WHERE s.digest=? AND s.expires>unixepoch() AND s.revision=(SELECT revision FROM accounts WHERE id=s.account) AND x.campaignId=? AND x.revision=?`).bind(t.session,t.campaign,t.context).first<Member>();
   if(!m)fail(403,'SYNC_DENIED');
   return room(env,m.campaignId).fetch('https://room/connect',{headers:{Upgrade:'websocket',target:m.trainerId??'master'}});
 }

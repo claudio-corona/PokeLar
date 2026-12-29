@@ -1,5 +1,5 @@
 import {Hono,type Context} from 'hono';
-import {fail,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
+import {fail,hash,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
 import {connect,room,ticket} from './sync.ts';
 
 export const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
@@ -47,6 +47,11 @@ export function createApi(){
   });
 
   api.all('/auth/google',async(c,next)=>c.req.raw.method==='POST'?sessionView(c.env,c.get('session'),true):next());
+  api.post('/auth/logout',async c=>{
+    const {token,account}=c.get('session');
+    await c.env.DB.prepare('DELETE FROM sessions WHERE digest=? AND account=?').bind(await hash(token),account.id).run();
+    return ok({});
+  });
   api.all('/auth/me',async(c,next)=>c.req.raw.method==='GET'?sessionView(c.env,c.get('session'),false):next());
 
   api.use('*',async(c,next)=>{

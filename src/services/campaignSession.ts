@@ -90,6 +90,15 @@ export class CampaignSessionClient {
     this.emit();
   }
   private clearPlatformReads(){for(const read of this.platformReads)read.abort();this.platformReads.clear();}
+  signOut(){
+    const token=this.token;
+    this.logout();
+    // Revocation may finish after the document reloads. Offline logout still clears local state.
+    if(token && import.meta.env?.VITE_CF_SYNC==='1'){
+      return this.request('/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+token},
+        keepalive:true,redirect:'error',cache:'no-store'}).catch(()=>undefined);
+    }
+  }
   logout(){this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
   private async json(path:string,headers:Record<string,string>,method='GET',body?:unknown,signal?:AbortSignal):Promise<any>{
     const audio=path==='/api/audio/upload' && method==='POST' && body instanceof Blob;

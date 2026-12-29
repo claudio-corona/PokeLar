@@ -11,6 +11,8 @@
 
 ## Ultimo lavoro completato
 
+Codex · 1.03 su base 6da5ffb. Logout esplicito Worker con revoca del singolo bearer e controllo revisione al consumo del ticket. TypeScript e smoke Worker superati con Google simulato, due campagne, archivio, media, riuso ticket e scadenza. Resta la prova reale dopo ricarica completa. Il bearer resta solo in memoria e offline la revoca remota non è garantita.
+
 1.01 · Codex, base `34fbb81`. Push limitati alla verifica. D1 e stock richiedono avvio manuale esplicito, come descritto in [staging](cloudflare/README.md). YAML e Bash controllati, percorsi con e senza token simulati senza scritture remote.
 
 Fondazione Training pubblicata: migrazione D1 `0075_training.sql` (motori sessioni as_*, tabelle training, storico), contratti `training-types.ts` (tipi D1, errori PHP esatti, limiti) e note di stato. Sincronizzazione con il branch remote completata (rebase su `e65a5fc`, 10 commit di Codex integrati senza conflitti; numerazione migrazioni verificata: 0075 libero). TypeScript `tsc --noEmit` exit 0 prima e dopo il rebase. `.npm-cache/` escluso dal versionamento.
@@ -32,4 +34,4 @@ Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Ve
 
 ## Prossimo task consigliato
 
-Completare 3.02 (catalogo e poi motore sessioni del Training). Per Codex segue 1.03 · isolamento e sessioni Google.
+Completare 3.02 (catalogo e poi motore sessioni del Training). Codex prosegue con 1.04 · riconciliazione locale D1 e R2.

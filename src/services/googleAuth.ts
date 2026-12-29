@@ -329,11 +329,12 @@ export const refreshSessionMe=async():Promise<{user:AuthUser|null;trainer:CloudT
   return {user:currentAuthUser,trainer:null};
 };
 export const logout=async()=>{
-  campaignSession.logout();
+  const revocation=campaignSession.signOut();
   currentAuthUser=null;currentAuthGate=null;backendSessionToken=null;
   initialAssignedTrainerBundle=null;boundClient=null;boundMembership=null;
   setCachedGoogleAccessToken(null);notifyAuthListeners(null,null,null);
   // A new document prevents an old, delayed UI callback from writing under a
   // new membership. The bearer and all campaign data remain memory-only.
   if(boundEpoch!==null&&typeof window!=='undefined')window.location.reload();
+  await revocation;
 };

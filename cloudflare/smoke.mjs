@@ -176,6 +176,45 @@ assert.equal((await call('2','sync/ticket')).status,200);
 sql.exec("INSERT INTO resources VALUES ('master','2','1:1:1','/media/asset/2','test','text/plain')");
 assert.equal(await (await call('2','media/asset/2')).text(),'test');
 assert.notEqual((await call('3','media/asset/2')).status,200);
+{
+  sql.exec('SAVEPOINT auth_check');
+  const google=mock.method(globalThis,'fetch',async url=>Response.json(String(url).includes('tokeninfo')
+    ?{aud:'test',sub:'2',expires_in:100}:{sub:'2',email:'2',email_verified:true}));
+  try {
+    const api=(path,headers={},method='GET',aud='test')=>worker.fetch(new Request('https://example.test/api/'+path,{
+      headers,method,body:path==='auth/google'?JSON.stringify({accessToken:'fixture'}):undefined
+    }),{...env,GOOGLE_CLIENT_ID:aud,ROOMS:{idFromName:v=>v,get:id=>({fetch:async(url,init)=>{
+      assert.equal(id,'master');assert.equal(init.headers.target,'2');return new Response(null,{status:204});
+    }})}},{waitUntil(){}});
+    assert.equal((await api('auth/google',{},'POST','other')).status,401);
+    const {sessionToken}=await (await api('auth/google',{},'POST')).json();
+    const auth={Authorization:'Bearer '+sessionToken};
+    const me=await (await api('auth/me',auth)).json();
+    assert.equal(me.account.id,'2');assert.equal(me.sessionToken,undefined);
+    const context={...auth,'X-Pokelar-Campaign':'master','X-Pokelar-Context-Revision':'1:1:1'};
+    sql.exec("INSERT INTO campaigns VALUES ('other','Other','active','1'); INSERT INTO members VALUES ('other','2','master',NULL,'1')");
+    const other={...context,'X-Pokelar-Campaign':'other'};
+    assert.equal((await api('auth/me',auth)).status,200);
+    assert.notEqual((await api('media/asset/2',other)).status,200);
+    sql.exec("UPDATE campaigns SET status='archived' WHERE id='other'");
+    assert.equal((await api('archive/notes',other,'POST')).status,403);
+    const mint=async()=> (await (await api('sync/ticket',context)).json()).ticket;
+    const connect=t=>api('sync/connect',{Origin:'https://example.test',Upgrade:'websocket','Sec-WebSocket-Protocol':'pokelar, '+t});
+    const first=await mint();
+    assert.equal((await connect(first)).status,204);
+    assert.equal((await connect(first)).status,403);
+    const pending=await mint();
+    assert.equal((await api('auth/logout',auth,'POST')).status,200);
+    assert.equal((await connect(pending)).status,403);
+    assert.equal((await api('auth/me',auth)).status,401);
+    assert.equal((await call('2','auth/me')).status,200);
+    sql.exec("UPDATE sessions SET expires=0 WHERE account='2'");
+    assert.equal((await call('2','auth/me')).status,401);
+  } finally {
+    google.mock.restore();
+    sql.exec('ROLLBACK TO auth_check; RELEASE auth_check');
+  }
+}
 const state={trainer:{hpCurrent:3,hpMax:6,willCurrent:3,willMax:4},modules:[{id:8,moduleId:'ROCKET',name:'NERO',level:2,enabled:true,equippedSlot:null}],
   pokemon:[{mega:false,values:{dbId:7,hpCurrent:2,hpMax:4,willCurrent:1,willMax:2}}]};
 sql.prepare("INSERT INTO roster VALUES ('master',2,0,?)").run(JSON.stringify(state));
