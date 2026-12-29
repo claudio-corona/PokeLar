@@ -2,32 +2,30 @@
 
 - Ultimo aggiornamento: 29 dicembre 2026
 - Branch: `cloudflare`
-- Agente: Codex
-- Commit di riferimento: `8e561a038625c6bd5f9c82be0e8e3e5290c08f05`
+- Agente: Qwen Coder locale (assegnazione del proprietario)
+- Commit di riferimento: `f071a2c` (base documentaire `e65a5fc` di Codex integrada via rebase)
 
 ## Task attivo
 
-Nessuno. Fase 0 completata e pubblicazione documentale autorizzata. Attendere il via del proprietario per la Fase 1. Nessun deploy.
+3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Primo punto incompleto: catalogo read/master_read. Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
 
 ## Ultimo lavoro completato
 
-0.01 · Consolidati i riferimenti e verificato il perimetro documentale. 1.02 · Riscontrato il collegamento dei router Hono nel codice di partenza. Ultima modifica applicativa pubblicata sulla base esaminata: bonus casuali con sostituzione per provenienza.
+Fondazione Training pubblicata: migrazione D1 `0075_training.sql` (motori sessioni as_*, tabelle training, storico), contratti `training-types.ts` (tipi D1, errori PHP esatti, limiti) e note di stato. Sincronizzazione con il branch remote completata (rebase su `e65a5fc`, 10 commit di Codex integrati senza conflitti; numerazione migrazioni verificata: 0075 libero). TypeScript `tsc --noEmit` exit 0 prima e dopo il rebase. `.npm-cache/` escluso dal versionamento.
 
 ## Lavoro ancora da completare
 
-La migrazione è parziale. Consultare [ROADMAP](ROADMAP.md) per dipendenze e criteri. Le bozze locali per Torre di Comando sono separate da questa consegna e dal commit di riferimento. Prima di 2.02 recuperarle e confrontarle con il ramo aggiornato per evitare un doppio lavoro.
+Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: catalogo (read/master_read), validazioni subject/unused/battle/posizione, trainingPool, motore sessioni (start/advance/control/reconcile), Volontà (pushFate+recovery), TP+storico, request/decide, rotte in `activities-router.ts`, verifica di parità.
 
 ## Verifiche eseguite
 
-Sincronizzazione GitHub e confronto SHA, inventario dei 56 Markdown di partenza, lettura mirata di UI, Worker, schema, CI, test e percorsi PHP. Controllati riferimenti locali, ID, dipendenze e diff documentale. Nessuna nuova esecuzione applicativa, migrazione, prova remota o CI nella Fase 0. Gli stati IMPLEMENTED richiedono riscontro funzionale.
+`git status -sb`, fetch e rebase su origin/cloudflare; confronto numerazioni migrazioni D1 (nessun conflitto: remote a 0074); `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (baseline e post-rebase); push verificato `e65a5fc..f071a2c`. Nessuna esecuzione applicativa, migrazione remota o deploy.
 
 ## Blocchi e problemi aperti
 
-- Un push con credenziali può applicare migrazioni e dati incrementali a D1. Stato remoto e ripristino coordinato con R2 da verificare.
-- Il client richiede API per piattaforma, progressione e allenamento non trovate nei router. Altri rami 501 riguardano battaglie, Luoghi e distribuzione.
-- Due implementazioni del calcolo di Torre di Comando e sovrapposizioni fra planner e risolutori richiedono confronto prima dell’integrazione.
-- Mancano riscontri sulla sorgente audio completa, sulle fonti del regolamento e sui diritti degli asset. Editori di planimetrie e token esistenti non provano il completamento di MapStudio o Living World.
+- Dipendenze formali di 3.02 (3.01 schede/progressione, 1.04 riconciliazione dati) ancora TODO presso Codex; il porting procede su autorizzazione diretta del proprietario e non tocca i loro file.
+- Dubbi tecnici residui sul catalogo (shape `read_day`/`budget` e `choices` master) da chiudere rileggendo i sorgenti PHP nella fase in corso.
 
 ## Prossimo task consigliato
 
-1.01 · Codex. Dopo autorizzazione, chiarire e verificare la separazione fra validazione e scritture remote del workflow Cloudflare prima di proseguire con i dati.
+Completare 3.02 (catalogo e poi motore sessioni del Training). Dopodiché 1.01 · Codex, sulla separazione fra validazione e scritture remote del workflow Cloudflare.

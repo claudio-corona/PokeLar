@@ -35,7 +35,7 @@ TODO da iniziare o parziale · IN_PROGRESS in lavorazione · IMPLEMENTED codice 
 | ID | Task e obiettivo | Dipende da | Agente | Stato | Criterio di completamento |
 |---|---|---|---|---|---|
 | 3.01 | Completare schede, progressione ed evoluzioni | 1.04, 1.06 | Codex | TODO | PG, PNG e Pokémon salvabili con limiti ed eccezioni. Punti storici conservati, anteprima e decisione Master disponibili su D1 |
-| 3.02 | Completare allenamento e attività | 3.01 | Codex | TODO | Richiesta, revisione, costo, premio e storico funzionano per allenamento e riparazione. Raccolta e crafting rispettano giornata, stazioni e scorte |
+| 3.02 | Completare allenamento e attività | 3.01 | Qwen (assegnato dal proprietario) | IN_PROGRESS | Richiesta, revisione, costo, premio e storico funzionano per allenamento e riparazione. Raccolta e crafting rispettano giornata, stazioni e scorte |
 | 3.03 | Verificare Borsa, squadra e sopravvivenza | 1.04 | Qwen | IMPLEMENTED | Trasferimento, dosi, equipaggiamento, Centro Pokémon, pasti, riposo ed effetti temporizzati verificati su entrambe le viste |
 | 3.04 | Chiudere Luoghi, Entità e SILPH LIVE | 1.03, 1.04 | Codex | TODO | Copertine, accessi, spostamenti, contenitori, terminali, enigmi e macchinari richiesti funzionano. LIVE oscura sul server e mantiene posizione e diritti |
 | 3.05 | Verificare moduli, CAMERA e sinergie | 3.03, 3.04 | Qwen | IMPLEMENTED | Prove con attributi reali, acquisizione CAMERA, DEX, COM, ARCHIVE e NOTE riescono solo per destinatari ammessi. Replay senza doppi effetti |
