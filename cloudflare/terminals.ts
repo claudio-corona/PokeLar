@@ -31,9 +31,14 @@ function parseProfile(data:unknown,old:Profile|null):Profile{
       typeof acquirable!=='boolean'||typeof replay!=='boolean'||readable&&!titleVisible||acquirable&&!readable||
       !catalog.revealModes.includes(reveal)||!Number.isInteger(seconds)||
       (reveal==='permanent'?seconds!==0:seconds<1||seconds>86400)||!Array.isArray(puzzles)||puzzles.length&&!readable)return reject();
-    const supported=puzzleSequence(puzzles,true);
-    if(puzzles.length&&!supported&&!sameValue(puzzles,old?.documents.find(doc=>doc.id===id)?.puzzles))
-      fail(501,'TERMINAL_PUZZLES_NOT_MIGRATED','Seleziona un minigioco già disponibile su Cloudflare.');
+    const unchanged=sameValue(puzzles,old?.documents.find(doc=>doc.id===id)?.puzzles??[]);
+    const supported=puzzleSequence(puzzles,true,!unchanged);
+    if(puzzles.length&&!supported&&!unchanged){
+      if(puzzles.some(step=>step&&typeof step==='object'&&'type' in step&&typeof step.type==='string'&&
+        ['energy_stabilization','timing_precision','system_repair'].includes(step.type)))
+        fail(400,'DOCUMENT_PUZZLE_RESTRICTED','Questo minigioco richiede la regia o componenti riservati.');
+      fail(400,'INVALID_DOCUMENT_PUZZLES','Controlla i parametri dei minigiochi. Ogni frammento può contenere al massimo 200 caratteri.');
+    }
     seen.add(id);
     return {id,titleVisible,readable,acquirable,reveal,seconds,replay,puzzles:supported??puzzles};
   });

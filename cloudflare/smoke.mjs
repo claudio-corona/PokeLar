@@ -1096,6 +1096,11 @@ const docId=Number(sql.prepare("INSERT INTO documents(campaign,metadata,permissi
 const terminalConfig={theme:'scientific',mode:'pin',prompt:'Codice del turno',itemId:null,palette:[],
   documents:[{id:docId,titleVisible:true,readable:true,acquirable:true,reveal:'permanent',seconds:0,replay:false}]};
 assert.equal((await call('2',terminalPath)).status,403);
+for(const type of ['energy_stabilization','timing_precision','system_repair','data_reconstruction']){
+  const puzzle={type,difficulty:'normale',...(type==='data_reconstruction'?{fragments:['a','b','x'.repeat(201)]}:{})};
+  const config={...terminalConfig,documents:[{...terminalConfig.documents[0],puzzles:[puzzle]}]};
+  assert.equal((await call('1',terminalPath,'POST',{expectedRevision:null,config,answer:'8275'})).status,400);
+}
 assert.equal((await call('1',terminalPath,'POST',{expectedRevision:null,config:terminalConfig,answer:'8275'})).status,200);
 const terminalProfile=await (await call('1',terminalPath)).json();
 assert.equal(terminalProfile.hasSecret,true);

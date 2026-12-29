@@ -22,11 +22,14 @@ export type PuzzleRun={steps:Step[];step:number;round:number;issued:boolean;erro
   directorReceipt?:{key:string;hash:string};component?:VirtualItem};
 export type PuzzleResult={outcome:'success'|'failure'|'review';completedSteps:number;reason?:string;forced?:boolean;requiresMasterReview?:boolean;evidence?:Record<string,unknown>};
 
-export function puzzleSequence(input:unknown,document=false):Spec[]|null{
+// Tighten new writes without invalidating older, already playable sequences.
+export function puzzleSequence(input:unknown,document=false,editing=false):Spec[]|null{
   if(!Array.isArray(input)||input.length<1||input.length>8)return null;
   const steps:Spec[]=[];
   for(const [index,entry] of input.entries()){
     if(!entry||typeof entry!=='object')return null;
+    if(editing&&Object.keys(entry).some(k=>!['type','difficulty','timeLimitSeconds','maxErrors','hints',
+      'accessibleMode','phrase','fragments','circuitGrid'].includes(k)))return null;
     const {type,difficulty,timeLimitSeconds=0,maxErrors=3,hints=[],accessibleMode=false,phrase,fragments,circuitGrid:rawGrid}=entry;
     if(!puzzleTypes.includes(type)||!difficulties.includes(difficulty)||
       !Number.isInteger(timeLimitSeconds)||timeLimitSeconds<0||timeLimitSeconds>86400||
@@ -34,7 +37,7 @@ export function puzzleSequence(input:unknown,document=false):Spec[]|null{
       !Array.isArray(hints)||hints.length>20||hints.some(hint=>typeof hint!=='string'||[...hint].length>500)||
       phrase!=null&&(type!=='cipher_decode'||typeof phrase!=='string'||!/^[A-Za-z0-9 ,.!?-]{1,120}$/.test(phrase)||!phrase.trim())||
       fragments!=null&&(type!=='data_reconstruction'||!Array.isArray(fragments)||fragments.length<3||fragments.length>16||
-        fragments.some(fragment=>typeof fragment!=='string'||!fragment.trim()||[...fragment].length>1500)))
+        fragments.some(fragment=>typeof fragment!=='string'||!fragment.trim()||[...fragment].length>(editing?200:1500))))
       return null;
     const isTimed=type==='timing_precision'||type==='energy_stabilization';
     if(isTimed&&(document||index!==input.length-1)||document&&type==='system_repair')return null;
