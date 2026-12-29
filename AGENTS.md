@@ -1,31 +1,29 @@
 # PokeLar 5.0 · Regole obbligatorie per gli agenti
 
-Completare prima di espandere. Semplificare prima di aggiungere. Riutilizzare prima di riscrivere.
-Il proprietario decide priorità, funzionalità e cambiamenti strutturali.
+Priorità unica: completare e verificare su Cloudflare tutte le funzionalità esistenti di PokeLar, senza dipendenze operative da PHP e MariaDB. Limita il lavoro alle fasi 0.00–3.00 e alle funzionalità già avviate e approvate. Riusa ciò che funziona.
 
 ## Prima di lavorare
 
 1. Controlla `git status -sb`, esegui `git fetch origin cloudflare` e verifica il ramo con `git branch --show-current`. Lavora esclusivamente su `cloudflare`.
 2. Preserva le modifiche locali. Con albero pulito usa `git merge --ff-only origin/cloudflare`. Se le storie divergono, segnala il problema. Registra il commit di partenza.
 3. Leggi nell’ordine questo file, [ROADMAP](ROADMAP.md) e [STATUS](STATUS.md), poi solo i riferimenti tecnici pertinenti.
-4. Identifica ID assegnato, dipendenze e criterio di completamento. Verifica il turno con il proprietario e lo stato dell’altro agente, incluse patch non pubblicate.
-5. Gli agenti lavorano a turno. Se occupato, attendi il passaggio. Indica il task attivo in STATUS e IN_PROGRESS in ROADMAP. Analizza prima il percorso reale dalla UI ai dati.
+4. Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualunque area delle quattro fasi. Nessuna specializzazione, preassegnazione o sequenza obbligatoria. Contano solo dipendenze tecniche reali, incarichi in corso, conflitti e approvazioni necessarie.
+5. Scegli un task libero, controlla le patch in corso e registra ID, ambito e agente in STATUS e IN_PROGRESS in ROADMAP. Rendi visibile la presa in carico agli altri. Se c’è sovrapposizione, scegli altro lavoro libero. Quando sei autorizzato a procedere autonomamente, passa al successivo senza attendere. Conserva gli aggiornamenti degli altri agenti.
 
-## Durante il turno
+## Perimetro
+
+- Nessun agente può prendere in carico un task DEFERRED. Tutte le espansioni dalla fase 4.00 sono congelate. Solo il proprietario può sbloccarle esplicitamente, anche dopo la chiusura delle fasi attive.
+- Preserva requisiti e codice congelato. Sono ammesse solo correzioni indispensabili alla compilazione, alla sicurezza o al funzionamento attuale. Registrale nel task attivo interessato.
+- Applica i criteri di rilascio in ROADMAP. Il passaggio in produzione e la dismissione dell’ambiente precedente richiedono verifica e approvazione esplicita del proprietario. La prima approvazione non autorizza la seconda.
+
+## Durante il lavoro
 
 - KISS, YAGNI, DRY. Scegli la soluzione minima, circoscritta e riutilizzabile. Niente riscritture immotivate, astrazioni o dipendenze superflue.
-- Rispetta il task. Segnala subito blocchi e parti incomplete. Chiedi approvazione prima di ampliamenti, nuove funzionalità, cambi architetturali importanti o operazioni distruttive sui dati.
+- Rispetta il task. Segnala subito blocchi e parti incomplete. Non ampliare il prodotto. Chiedi approvazione per cambi architetturali importanti o operazioni distruttive sui dati.
 - Preserva autorizzazioni, isolamento, integrità, ricevute e revisioni. Escludi segreti, estratti privati e materiale del manuale da Git e dai servizi esterni.
 - Usa [GAME_RULES](docs/GAME_RULES.md). Nessuna regola inventata. Mantieni ID e chiavi tecniche, traduci i testi destinati agli utenti.
 - Usa il router Hono e gli helper già disponibili. Confronta il contratto con main senza modificarlo. Conserva la UI quando basta intervenire sul backend.
-- Evita documenti duplicati, registri per agente o modulo e test sproporzionati. Le note d’archivio documentano il passato.
-
-## Responsabilità preferenziali
-
-- **Codex** segue backend, database, sicurezza, architettura, regole, integrazioni, migrazioni e revisione.
-- **Google AI Studio** segue UI, UX, frontend, editor, MapStudio 2D/3D, Living World e interazioni visive.
-- **Qwen Coder locale** segue verifiche, traduzioni, piccoli componenti, pulizie e correzioni circoscritte.
-- Sono preferenze. Vale l’assegnazione del proprietario anche quando cambia il turno.
+- Introduci architetture, dipendenze, test o documenti solo per necessità concreta. Le note d’archivio documentano il passato.
 
 ## Interfaccia e verifiche
 
@@ -40,4 +38,4 @@ Il proprietario decide priorità, funzionalità e cambiamenti strutturali.
 1. Esegui le verifiche pertinenti, dichiara quelle non eseguibili. Aggiorna ROADMAP e sostituisci in STATUS le informazioni superate. Aggiorna solo i riferimenti tecnici necessari.
 2. DONE richiede obiettivo raggiunto, perimetro rispettato, controlli superati, nessuna regressione nota, documenti coerenti e lavoro pronto alla consegna. Usa IMPLEMENTED se manca verifica sufficiente.
 3. Controlla diff, file nuovi e ignorati e workflow attivati. Prepara un commit circoscritto. Commit e push solo quando autorizzati. Verifica SHA remoto ed esito CI. Rispetta i controlli obbligatori e l’approvazione prima del deploy.
-4. Distingui implementato, verificato e pubblicato. Indica il prossimo ID consigliato e libera il turno. Lo storico resta in Git.
+4. Distingui implementato, verificato e pubblicato. Aggiorna solo la tua presa in carico e liberala alla consegna. Lo storico resta in Git.
