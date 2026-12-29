@@ -26,6 +26,6 @@ Aprire `http://localhost:3000`. Vite avvia il frontend. Per login e dati serve a
 | `npm run build:cloudflare` | PWA per Workers Assets in `dist-cloudflare` |
 | `npx --yes wrangler@4.50.0 deploy --dry-run` | Controllo del pacchetto Worker senza pubblicazione |
 
-`wrangler.jsonc` punta allo staging. Un push può applicare migrazioni remote. La pubblicazione del Worker è manuale e richiede autorizzazione.
+`wrangler.jsonc` punta allo staging. I push eseguono solo verifiche. La preparazione di D1 richiede un avvio manuale. La pubblicazione del Worker è manuale e richiede autorizzazione.
 
 [Stato](STATUS.md) · [Roadmap](ROADMAP.md) · [Agenti](AGENTS.md) · [Architettura](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [Regole](docs/GAME_RULES.md) · [UI Silph](SILPH_UI_GUIDELINES.md)

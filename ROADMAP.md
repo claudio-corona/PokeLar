@@ -14,7 +14,7 @@ TODO da iniziare o parziale · IN_PROGRESS in lavorazione · IMPLEMENTED codice 
 
 | ID | Task e obiettivo | Dipende da | Agente | Stato | Criterio di completamento |
 |---|---|---|---|---|---|
-| 1.01 | Verificare che un push non autorizzato alla scrittura non alteri staging | 0.01 | Codex | TODO | Separazione fra controllo e operazioni remote approvata. Verificati i percorsi con e senza token, inclusi migrazioni e stock |
+| 1.01 | Verificare che un push non autorizzato alla scrittura non alteri staging | 0.01 | Codex | DONE | Separazione fra controllo e operazioni remote approvata. Verificati i percorsi con e senza token, inclusi migrazioni e stock |
 | 1.02 | Confermare l’ingresso modulare Worker | 0.01 | Codex | DONE | Ispezionati i 15 router registrati, middleware e risposta 501 senza inoltro PHP. Esclusa la parità delle singole API |
 | 1.03 | Verificare isolamento e sessioni Google | 1.01, 1.02 | Codex | IMPLEMENTED | Login dopo refresh, revoca, contesto scaduto, archivio, lettura media e ticket sync provati con ruoli e campagne diversi |
 | 1.04 | Riconciliare dati D1 e copertura R2 | 1.03 | Codex | TODO | Migrazioni, marcatori, proprietari, conteggi, riferimenti e file confrontati su copia autorizzata. Ripetizione senza duplicati |

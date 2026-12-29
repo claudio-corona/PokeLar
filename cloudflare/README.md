@@ -4,11 +4,16 @@ Prima di procedere controllare [stato](../STATUS.md), [importazione e salvaguard
 
 ## Pubblicazione su GitHub Actions
 
-Il workflow Pokelar Cloudflare staging si attiva su push a `cloudflare`. Senza credenziali verifica la compilazione e la conversione in una copia MariaDB temporanea isolata. La sorgente è fissata all'hash del dump verificato. Il file SQL resta fuori dal branch e dal bundle.
+Ogni push su `cloudflare` esegue build, smoke, dry run e verifica di conversione su MariaDB temporanea isolata a partire dal blob SQL verificato per hash. Il token Cloudflare è disponibile solo nel passo remoto manuale.
 
-1. Verificare che il bucket `pokelar` sia privato e che il D1 indicato in wrangler.jsonc sia quello di staging. Il Worker usa il prefisso `pokelar/v1/`.
-2. Impostare il secret di repository `CLOUDFLARE_API_TOKEN`. Servono i permessi di modifica Workers Scripts, D1 e Workers R2 Storage sul solo account di destinazione. Il passo che riceve il token prepara D1 anche quando la pubblicazione è disattivata.
-3. In GitHub Actions aggiungere la variabile di repository `POKELAR_CF_INITIAL_IMPORT` con valore `yes` solo per il primo caricamento su D1 vuoto ed eseguire il workflow manualmente. Rimuoverla subito dopo. I push ignorano questa variabile. Attivare il sottodominio workers.dev in Workers & Pages prima della pubblicazione. I push compilano e preparano D1. Per pubblicare il Worker di staging, avviare il workflow manualmente con `publish_worker` attivo. Con questa opzione disattivata è possibile preparare D1 anche prima di attivare il sottodominio.
-4. Registrare l'origine HTTPS di pokelar-staging su workers.dev tra le origini JavaScript autorizzate nel client OAuth Google. Verificare prima le viste con un account di test. Non modificare il DNS di produzione.
+In GitHub Actions selezionare **Pokelar Cloudflare staging** sul ramo `cloudflare`. Dopo i controlli valgono queste opzioni.
 
-Con token configurato, `staging.sh` applica le migrazioni remote e `needs-stock.mjs` può richiedere il caricamento incrementale. Il flag di pubblicazione governa solo il Worker. Verificare destinazione e backup prima del push.
+| Scelta manuale | Effetto |
+|---|---|
+| Nessuna opzione | Solo verifica |
+| `prepare_d1` | Applica migrazioni e gruppi incrementali mancanti |
+| `publish_worker`, anche da solo | Prepara D1 e pubblica il Worker su workers.dev |
+
+Prima di scrivere controllare backup, D1 e bucket privato `pokelar` (prefisso `pokelar/v1/`). Il secret `CLOUDFLARE_API_TOKEN` deve consentire le operazioni richieste su Workers Scripts, D1 e R2 nel solo account di staging. Se manca, il passo remoto fallisce prima di scrivere.
+
+Solo per il primo caricamento su D1 vuoto impostare la variabile `POKELAR_CF_INITIAL_IMPORT` a `yes`, avviare `prepare_d1` e rimuoverla subito dopo. Per pubblicare, attivare il sottodominio workers.dev e registrare l’origine HTTPS del Worker nel client OAuth Google. Verificare con account di prova. Lasciare invariato il DNS di produzione.

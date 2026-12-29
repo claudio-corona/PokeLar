@@ -11,6 +11,8 @@
 
 ## Ultimo lavoro completato
 
+1.01 · Codex, base `34fbb81`. Push limitati alla verifica. D1 e stock richiedono avvio manuale esplicito, come descritto in [staging](cloudflare/README.md). YAML e Bash controllati, percorsi con e senza token simulati senza scritture remote.
+
 Fondazione Training pubblicata: migrazione D1 `0075_training.sql` (motori sessioni as_*, tabelle training, storico), contratti `training-types.ts` (tipi D1, errori PHP esatti, limiti) e note di stato. Sincronizzazione con il branch remote completata (rebase su `e65a5fc`, 10 commit di Codex integrati senza conflitti; numerazione migrazioni verificata: 0075 libero). TypeScript `tsc --noEmit` exit 0 prima e dopo il rebase. `.npm-cache/` escluso dal versionamento.
 
 ## Lavoro ancora da completare
@@ -28,4 +30,4 @@ Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: catalogo (read/maste
 
 ## Prossimo task consigliato
 
-Completare 3.02 (catalogo e poi motore sessioni del Training). Dopodiché 1.01 · Codex, sulla separazione fra validazione e scritture remote del workflow Cloudflare.
+Completare 3.02 (catalogo e poi motore sessioni del Training). Per Codex segue 1.03 · isolamento e sessioni Google.

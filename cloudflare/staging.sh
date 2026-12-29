@@ -3,6 +3,10 @@
 set -euo pipefail
 umask 077
 if [[ "${IMPORT_INITIAL_DATA:-}" != verify ]]; then
+  if [[ "${GITHUB_EVENT_NAME:-}" != workflow_dispatch || "${GITHUB_REF:-}" != refs/heads/cloudflare || "${PREPARE_D1:-}" != yes ]]; then
+    echo 'Staging remoto consentito solo da avvio manuale esplicito su cloudflare.' >&2
+    exit 1
+  fi
   : "${CLOUDFLARE_API_TOKEN:?Configura il secret CLOUDFLARE_API_TOKEN}"
 fi
 work=$(mktemp -d)
