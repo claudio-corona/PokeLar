@@ -7,8 +7,8 @@
 // public/api/progression.php and the session engine of campaign_activity_
 // sessions.php/control.php/operations.php. D1 has no FOR UPDATE, so the guards
 // run without row locks; the trainer archive state is not checked (no
-// Cloudflare flow sets it — activity-day.ts precedent). The request/decide
-// endpoints land in later tasks (see TRAINING_IMPLEMENTATION_STATUS.md §6).
+// Cloudflare flow sets it — activity-day.ts precedent). The request/decide/
+// reconcile endpoints complete the module (see TRAINING_IMPLEMENTATION_STATUS.md).
 
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {trainerInBattle} from './locations.ts';
@@ -540,6 +540,58 @@ export async function trainingMasterReconcile(db:D1Database,member:Member,actor:
     err('sessionTerminated');
   }
   return sessionProjection(row,{...latest,step_no:revision+1,status,result_json:stepResult});
+}
+
+// pokelar_as_training_reconcile: the training domain decision for the master
+// reconcile engine (PHP 220-246). The PHP closure runs inside the savepoint
+// with FOR UPDATE locks; on D1 the engine's batch anchor re-evaluates the
+// operation/step preconditions, so the closure only reads. The training_ready
+// and cutover checks PHP performs are no-ops here (migration 0075 is the
+// cutover and the tables always exist — training-catalog.ts precedent).
+export async function trainingReconcile(db:D1Database,member:Member,actor:string,sessionId:unknown,requestKey:unknown,command:unknown):Promise<SessionProjection>{
+  return trainingMasterReconcile(db,member,actor,sessionId,requestKey,command,async context=>{
+    if(context.row.kind!=='pokemon_training')return false;
+    const campaign=context.campaign;
+    const entry=await db.prepare(`SELECT e.id,e.pokemon,e.approval_json,b.trainer,b.actor,b.context_revision
+      FROM as_training_entries e JOIN as_training_batches b ON b.campaign=e.campaign AND b.id=e.batch
+      WHERE e.campaign=? AND e.operation=? AND e.status='started'`)
+      .bind(campaign,context.row.id).first<{id:string;pokemon:number;approval_json:string|null;trainer:number;actor:string;context_revision:string}>();
+    if(!entry)return false;
+    // pokelar_as_training_actor_current: the revision triple captured when the
+    // request was accepted must still match (membershipSQL composite).
+    const access=await db.prepare(`SELECT (a.revision||':'||m.revision||':'||c.revision) current FROM members m
+      JOIN accounts a ON a.id=m.account JOIN campaigns c ON c.id=m.campaign
+      WHERE m.campaign=? AND m.trainer=? AND m.account=? AND m.revoked=0 AND m.pending=0 AND m.role='trainer' AND a.active=1`)
+      .bind(campaign,entry.trainer,entry.actor).first<{current:string}>();
+    const current=!!access&&access.current===entry.context_revision;
+    if(context.action==='force_close'){
+      if(context.reason==='access_revoked')return !current;
+      if(context.reason!=='domain_impossible')return false;
+      // Transferred or owner-archived, not simply absent: the pokemon must no
+      // longer sit with an active PG trainer (PHP trainer_pokemon+is_archived).
+      const held=await db.prepare(`SELECT 1 FROM holders h
+        JOIN trainers t ON t.campaign=h.campaign AND t.id=h.trainer
+        LEFT JOIN trainer_sheets s ON s.campaign=h.campaign AND s.trainer=h.trainer
+        WHERE h.campaign=? AND h.pokemon=? AND h.trainer=? AND t.trainerType='PG'
+        AND coalesce(s.summary->>'$.is_archived','0') NOT IN ('1','true')`)
+        .bind(campaign,entry.pokemon,entry.trainer).first();
+      return !held;
+    }
+    if(!current)return false;
+    const day=context.day;
+    if(day===null||day<context.row.canonical_day)return false;
+    const clash=await db.prepare(`SELECT 1 FROM as_training_entries e
+      LEFT JOIN as_session_control c ON c.campaign=e.campaign AND c.operation=e.operation
+      WHERE e.campaign=? AND e.pokemon=? AND e.id<>? AND (e.charged_day=? OR c.execution_day=?)`)
+      .bind(campaign,entry.pokemon,entry.id,day,day).first();
+    if(clash)return false;
+    const subject=await trainingSubject(db,campaign,entry.trainer,entry.pokemon);
+    const state=JSON.parse(context.latest.result_json) as {phase?:string;pool?:number};
+    const approval=JSON.parse(entry.approval_json??'null') as TrainingApproval;
+    const pokemon=state.phase==='pokemon';
+    if(!pokemon&&state.phase!=='trainer')return false;
+    return await trainingTest(db,campaign,subject,pokemon?approval.pokemonTest:approval.trainerTest,pokemon)===state.pool;
+  });
 }
 
 // ── Pokémon Training roll ────────────────────────────────────────────────────

@@ -11,6 +11,8 @@ import {equippedModuleLevel,type Module} from './devices.ts';
 import {masterForaging,provisionForagingMaterials,saveForaging} from './foraging-config.ts';
 import {activityDay,updateActivityDay} from './activity-day.ts';
 import {trainingCatalog} from './training-catalog.ts';
+import {trainingRequest,trainingSessionStart,trainingRoll,trainingDecide,trainingReconcile} from './training.ts';
+import {TRAINING_ERRORS} from './training-types.ts';
 import {Hono} from 'hono';
 import {fail} from './auth.ts';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
@@ -93,6 +95,53 @@ activitiesRouter.get('/activities/training',async c=>ok(await trainingCatalog(
   c.env.DB,c.get('member'),c.get('session').account.id)));
 activitiesRouter.get('/admin/activities/training',async c=>ok(await trainingCatalog(
   c.env.DB,c.get('member'),c.get('session').account.id,true)));
+// pokelar_as_training_api POST routes. PHP line 78 gates the role first (the
+// global middleware already rejects non-active members on every POST); then
+// the api-layer body checks with the exact messages, then the domain call.
+// The legacy pre-cutover request path (PHP 79-88) belongs to 3.01: absent.
+activitiesRouter.post('/activities/training/request',async c=>{
+  if(c.get('member').role!=='trainer')fail(403,'ACCESS_DENIED',TRAINING_ERRORS.accessDenied[1]);
+  const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+  if(!body||Object.keys(body).some(key=>!['requestKey','command'].includes(key))||
+    typeof body.requestKey!=='string'||!body.command||typeof body.command!=='object'||Array.isArray(body.command))
+    fail(400,'INVALID_BODY',TRAINING_ERRORS.invalidBody[1]);
+  return ok(await trainingRequest(c.env.DB,c.get('member'),c.get('session').account.id,body.requestKey,body.command));
+});
+activitiesRouter.post('/activities/training/start',async c=>{
+  if(c.get('member').role!=='trainer')fail(403,'ACCESS_DENIED',TRAINING_ERRORS.accessDenied[1]);
+  const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+  if(!body||Object.keys(body).some(key=>!['requestKey','command'].includes(key))||
+    typeof body.requestKey!=='string'||!body.command||typeof body.command!=='object'||Array.isArray(body.command))
+    fail(400,'INVALID_BODY',TRAINING_ERRORS.invalidBody[1]);
+  return ok(await trainingSessionStart(c.env.DB,c.get('member'),c.get('session').account.id,body.requestKey,body.command));
+});
+activitiesRouter.post('/activities/training/roll',async c=>{
+  if(c.get('member').role!=='trainer')fail(403,'ACCESS_DENIED',TRAINING_ERRORS.accessDenied[1]);
+  const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+  if(!body||Object.keys(body).some(key=>!['requestKey','sessionId','command'].includes(key))||
+    typeof body.requestKey!=='string'||!body.command||typeof body.command!=='object'||Array.isArray(body.command))
+    fail(400,'INVALID_BODY',TRAINING_ERRORS.invalidBody[1]);
+  if(typeof body.sessionId!=='string')fail(400,'INVALID_SESSION',TRAINING_ERRORS.invalidSession[1]);
+  return ok(await trainingRoll(c.env.DB,c.get('member'),c.get('session').account.id,body.sessionId,body.requestKey,body.command));
+});
+activitiesRouter.post('/admin/activities/training/decide',async c=>{
+  if(c.get('member').role!=='master')fail(403,'ACCESS_DENIED',TRAINING_ERRORS.accessDenied[1]);
+  const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+  if(!body||Object.keys(body).some(key=>!['entryId','revision','approval'].includes(key))||
+    typeof body.entryId!=='string'||typeof body.revision!=='string'||!('approval' in body)||
+    (body.approval!==null&&typeof body.approval!=='object'))
+    fail(400,'INVALID_DECISION',TRAINING_ERRORS.invalidDecision[1]);
+  return ok(await trainingDecide(c.env.DB,c.get('member'),c.get('session').account.id,body.entryId,body.revision,body.approval));
+});
+activitiesRouter.post('/admin/activities/training/reconcile',async c=>{
+  if(c.get('member').role!=='master')fail(403,'ACCESS_DENIED',TRAINING_ERRORS.accessDenied[1]);
+  const body=await c.req.json<Record<string,unknown>>().catch(()=>null);
+  if(!body||Object.keys(body).some(key=>!['sessionId','requestKey','command'].includes(key))||
+    typeof body.sessionId!=='string'||typeof body.requestKey!=='string'||
+    !body.command||typeof body.command!=='object'||Array.isArray(body.command))
+    fail(400,'INVALID_DECISION',TRAINING_ERRORS.invalidDecision[1]);
+  return ok(await trainingReconcile(c.env.DB,c.get('member'),c.get('session').account.id,body.sessionId,body.requestKey,body.command));
+});
 
 
 activitiesRouter.get('/activities/cf',async c=>{

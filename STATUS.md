@@ -3,11 +3,11 @@
 - Ultimo aggiornamento: 29 dicembre 2026
 - Branch: `cloudflare`
 - Agente: Qwen Coder locale (assegnazione del proprietario)
-- Commit di riferimento: base `dbd0820` (sincronizzazione fast-forward; task 3–4 su `c0e4ec1`, task 5 su `7e59e29`, task 6–7 su `f53a79f`)
+- Commit di riferimento: base `dbd0820` (sincronizzazione fast-forward; task 3–4 su `c0e4ec1`, task 5 su `7e59e29`, task 6–7 su `f53a79f`, task 8 su `fd32925`)
 
 ## Task attivo
 
-3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo, validazione subject/unused, trainingPool, motore sessioni (start/advance/reconcile + begin_locked + lock lifecycle), roll (dadi, Pushing Fate, recovery Willpower, TP + storico) e request/decide (batch/entries) completati; prossimo punto incompleto: rotte POST in `activities-router.ts`. Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
+3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo, validazione subject/unused, trainingPool, motore sessioni (start/advance/reconcile + begin_locked + lock lifecycle), roll (dadi, Pushing Fate, recovery Willpower, TP + storico), request/decide (batch/entries) e le 5 rotte POST con `trainingReconcile` completati; prossimo punto incompleto: verifica di parità finale (§6 item 10 — confronto messaggi/errori). Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
 
 ## Ultimo lavoro completato
 
@@ -26,6 +26,8 @@ Codex · 1.04 e 1.06 su fe019d2. Aggiunti conteggi nella transazione di export, 
 Codex · 1.06 su fa5ee0e. Collegati POST e PATCH strumenti della console ai modelli D1 di raccolta e distribuzione. Gli inventari già consegnati conservano le proprie copie. Collegati elenco, invito, assegnazione PG e revoca in /admin/users. Migrazione 0078_pending_members.sql necessaria prima del Worker. TypeScript e smoke SQLite superati, verificata anche la migrazione con riferimento media esistente e utente revocato. Nessuna applicazione remota. Restano verifica D1 e conteggi storici.
 Codex · 1.06 su ca92d6a. Impatto limitato ai dati migrati, conteggio dei file distinti per chiave R2, cancellazione esclusa. Lettura dei sei cataloghi e modifica dei testi di cinque con controllo revisione e audit. Test TypeScript e Worker SQLite superati. Servono 0077_catalog_metadata.sql e import incrementale catalogMetadata prima della verifica in staging. Restano scritture strumenti e confronto dei conteggi storici.
 Codex · 1.06 su 78e598e. Migrazione D1 0076_platform_access.sql necessaria prima del nuovo Worker. Inviti e verifica Google, stato account e ruolo, nomina e revoca Master, audit e creazione idempotente di campagne vuote con movimento bloccato. Verificati TypeScript, smoke SQLite con Google simulato, revoche, conflitti, ultimo Admin e ultimo Master, import sintetico nel vecchio formato. Nessuna modifica remota D1. Restano riconciliazione storica e verifica Google reale.
+
+Qwen · 3.02 (rotte POST + reconcile) su base `fd32925`. `cloudflare/activities-router.ts`: 5 POST che specchiano pokelar_as_training_api 76-103 — role gate per rotta (trainer su request/start/roll, master su decide/reconcile, messaggio 'Accesso non disponibile.'), controlli di forma del body con i messaggi esatti (invalidBody/invalidSession/invalidDecision), poi chiamata di dominio; gate scrittura/stato già coperto dal middleware globale. `cloudflare/training.ts`: `trainingReconcile` — closure di dominio per il motore master (entry avviata per operazione, actor_current sulla revisione composta membershipSQL, force_close access_revoked/domain_impossible con holders+trainers+trainer_sheets is_archived, resume con day≥canonical_day, no clash charged/execution, subject e pool riverificati). Path legacy pre-cutover fuori perimetro (3.01). `tsc --noEmit` exit 0.
 
 Qwen · 3.02 (request/decide) su base `f53a79f`. `cloudflare/training.ts`: `trainingRequest` — richiesta multi-Pokémon gratuita (trainer-only, ≤50 id, description ≤1000, hash comando 'training-batch', replay per request_key, assert_idle senza esclusione training, anchor batch con guard EXISTS su membership/finestra/budget/scorta/PG/battle/operazioni aperte + entry gated, race → replay o contextChanged); `trainingDecide` — master-only (entryId/revision guard nell'UPDATE, approval rivalidato forma+subject+unused+test, audit 'as.training.decide' gated changes() nello stesso batch). Path legacy pre-cutover (progression train_request) fuori perimetro: dipende da 3.01. Tipi nuovi in training-types.ts. `tsc --noEmit` exit 0.
 
@@ -48,9 +50,11 @@ Fondazione Training pubblicata: migrazione D1 `0075_training.sql` (motori sessio
 
 ## Lavoro ancora da completare
 
-Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: request/decide (batches/entries), rotte POST in `activities-router.ts`, verifica di parità finale.
+Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: resta la verifica di parità finale (item 10 — tsc + confronto messaggi/errori contro il contratto PHP).
 
 ## Verifiche eseguite
+
+Qwen · `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (post-rotte+reconcile); contratti confrontati rileggendo campaign_activity_training_api.php 76-104 (gate ruolo, forme body e messaggi delle 5 rotte) e campaign_activity_training.php 215-246 (actor_current e closure di reconcile); schema holders/trainers/trainer_sheets ricontrollato in migrations 0007/0075 e trainer-editor.ts 240-250; actor_current specchiato su membershipSQL senza filtro status campagna, come PHP; router confermato montato su `api.route('/',activitiesRouter)` in worker.ts. Nessuna esecuzione applicativa, migrazione remota o deploy.
 
 Qwen · `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (post-request/decide); contratti confrontati rileggendo campaign_activity_training.php 96-147 (request/decide), campaign_activity_training_api.php 75-104 (montaggio rotte + path legacy pre-cutover fuori perimetro), campaign_activities.php 48-101 (scope/root/require_current) e campaign_activity_operations.php 63-104 (command_hash/assert_idle); CHECK as_training_entries per stato 'requested' verificati su 0075; due fix in revisione (cast description, activitiesClosed vs secondaryClosed). Nessuna esecuzione applicativa, migrazione remota o deploy.
 
@@ -72,4 +76,4 @@ Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Ve
 
 ## Prossimo task consigliato
 
-Completare 3.02 (Training: rotte POST in activities-router.ts e verifica di parità finale). Codex prosegue con 1.06, verifica conteggi; per 1.04 resta la verifica su copia completa.
+Completare 3.02 (Training: verifica di parità finale — confronto sistematico messaggi/codici/errori e forma delle risposte contro il contratto PHP). Codex prosegue con 1.06, verifica conteggi; per 1.04 resta la verifica su copia completa.
