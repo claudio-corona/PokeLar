@@ -394,7 +394,7 @@ function adminLedger(quantity:unknown,maxUses:unknown,usedCount:unknown,units:un
     const entry=unit as Record<string,unknown>|null;
     if(entry===null||typeof entry!=='object'||entry.unitIndex!==index+1||entry.maxUses!==max||
       !int(entry.usedCount,0)||(entry.usedCount as number)>=(max as number))bad();
-    sum+=entry.usedCount as number;
+    sum+=entry!.usedCount as number;
   }
   if(sum!==(usedCount as number))fail(409,'LEDGER_TOTAL','Totale dosi incoerente.');
 }
