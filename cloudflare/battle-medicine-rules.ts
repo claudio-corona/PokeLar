@@ -51,7 +51,7 @@ export type SpendPotionResult=
   |{ok:true;quantity:number;usedCount:number;maxUses:number;units:PotionUnit[]|null;depleted:boolean}
   |{ok:false;reason:string};
 
-function slugText(raw:string):string{
+export function slugText(raw:string):string{
   return raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g,'')

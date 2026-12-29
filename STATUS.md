@@ -10,6 +10,7 @@
 3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo, validazione subject/unused e trainingPool completati; prossimo punto incompleto: motore sessioni (start/advance/control/reconcile). Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
 
 ## Ultimo lavoro completato
+Codex · 1.06 su fa5ee0e. Collegati POST e PATCH strumenti della console ai modelli D1 di raccolta e distribuzione. Gli inventari già consegnati conservano le proprie copie. Collegati elenco, invito, assegnazione PG e revoca in /admin/users. Migrazione 0078_pending_members.sql necessaria prima del Worker. TypeScript e smoke SQLite superati, verificata anche la migrazione con riferimento media esistente e utente revocato. Nessuna applicazione remota. Restano verifica D1 e conteggi storici.
 Codex · 1.06 su ca92d6a. Impatto limitato ai dati migrati, conteggio dei file distinti per chiave R2, cancellazione esclusa. Lettura dei sei cataloghi e modifica dei testi di cinque con controllo revisione e audit. Test TypeScript e Worker SQLite superati. Servono 0077_catalog_metadata.sql e import incrementale catalogMetadata prima della verifica in staging. Restano scritture strumenti e confronto dei conteggi storici.
 Codex · 1.06 su 78e598e. Migrazione D1 0076_platform_access.sql necessaria prima del nuovo Worker. Inviti e verifica Google, stato account e ruolo, nomina e revoca Master, audit e creazione idempotente di campagne vuote con movimento bloccato. Verificati TypeScript, smoke SQLite con Google simulato, revoche, conflitti, ultimo Admin e ultimo Master, import sintetico nel vecchio formato. Nessuna modifica remota D1. Restano riconciliazione storica e verifica Google reale.
 
@@ -46,4 +47,4 @@ Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Ve
 
 ## Prossimo task consigliato
 
-Completare 3.02 (motore sessioni del Training: start/advance/control/reconcile, poi Willpower, TP+storico, request/decide e rotte POST). Codex prosegue con 1.06, scritture strumenti e verifica conteggi; per 1.04 resta la verifica su copia completa.
+Completare 3.02 (motore sessioni del Training: start/advance/control/reconcile, poi Willpower, TP+storico, request/decide e rotte POST). Codex prosegue con 1.06, verifica conteggi; per 1.04 resta la verifica su copia completa.

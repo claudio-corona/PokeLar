@@ -204,6 +204,25 @@ assert.equal((await call('4','auth/me')).status,401);
       INSERT INTO catalog_metadata VALUES('natures',9,'{"name":"Test","temperament":null}');`);
     sql.exec(`INSERT INTO catalog_metadata VALUES('items',8,'{"dbId":8,"name":"Test","id":"test"}')`);
     assert.equal((await (await admin('catalog/items')).json()).items[0].dbId,8);
+    const food={name:'Alola al Cocco',category:'Alimenti',effect:'Cocco',isCustom:false,isConsumable:true,isStackable:true,defaultMaxUses:'1'};
+    const itemPath='catalog/items';
+    assert.equal((await call('1','platform/'+itemPath,'POST',food)).status,403);
+    const saved=await (await write(itemPath,'POST',food)).json();
+    assert.equal(saved.dbId,9);
+    assert.equal((await write(itemPath,'POST',food)).status,409);
+    const itemUrl=itemPath+'/'+saved.dbId;
+    const {item}=await (await admin(itemUrl)).json();
+    assert.equal(item.id,'alola-al-cocco');
+    const editFood={name:'Alola',expectedModelRevision:item.modelRevision};
+    assert.equal((await admin(itemUrl,{...editFood,healingUnits:0})).status,422);
+    assert.equal((await admin(itemUrl,{...editFood,isCustom:true})).status,403);
+    assert.equal((await admin(itemUrl,editFood)).status,200);
+    assert.equal((await admin(itemUrl,editFood)).status,409);
+    const loot=sql.prepare('SELECT name,inventory FROM scene_loot_catalog WHERE item=?').get(saved.dbId);
+    assert.equal(loot.name,'Alola');
+    assert.equal(JSON.parse(loot.inventory).useAction,'Mangia');
+    assert.equal((await (await admin(itemUrl)).json()).item.id,item.id);
+    assert.equal(sql.prepare("SELECT count(*) n FROM platform_audit WHERE action='cam.catalog.save_item'").get().n,2);
     const path='catalog/moves/7';
     const entry=(await (await admin('catalog/moves')).json()).entries[0];
     assert.equal(entry.name,'Demo');
@@ -233,6 +252,23 @@ assert.equal((await call('4','auth/me')).status,401);
       assert.equal(session.platformRole,'standard');
       assert.deepEqual(session.campaigns,[]);
       assert.equal((await master(userId,'PUT',null)).status,200);
+      const local=(path,method='GET',body)=>worker.fetch(new Request('https://example.test/api/'+path,{
+        method,headers:{Authorization:'Bearer '+'1'.repeat(64),'X-Pokelar-Campaign':created.campaignId,
+        'X-Pokelar-Context-Revision':'1:1:0'},body:JSON.stringify(body)
+      }),env,{waitUntil(){}});
+      assert.equal((await call('2','admin/users')).status,401);
+      assert.equal((await local('admin/users','POST',{email,status:'pending',trainerId:null,expectedMembershipRevision:null})).status,200);
+      const pending=(await (await local('admin/users')).json()).users.find(u=>u.userId===userId);
+      assert.equal(pending.status,'pending');
+      assert.equal(pending.trainerId,null);
+      const changeMember=(id,status,revision,trainerId=null)=>local('admin/users/'+id,'PATCH',{status,trainerId,expectedMembershipRevision:revision});
+      assert.equal((await changeMember('1','revoked','1')).status,403);
+      assert.equal((await changeMember(userId,'active','1','2')).status,422);
+      sql.prepare("INSERT INTO trainers VALUES(?,22,'New','PG',NULL,NULL,1)").run(created.campaignId);
+      assert.equal((await changeMember(userId,'active','1','22')).status,200);
+      assert.equal((await changeMember(userId,'active','1','22')).status,409);
+      assert.equal((await changeMember(userId,'revoked','2')).status,200);
+      assert.equal(sql.prepare("SELECT count(*) n FROM active_members WHERE account=? AND campaign=?").get(userId,created.campaignId).n,0);
     }finally{provider.mock.restore();}
   }finally{sql.exec('ROLLBACK TO platform_check; RELEASE platform_check');}
 }

@@ -1,3 +1,4 @@
+import {editableItemFields,platformItem} from './platform-items.ts';
 import {Hono,type Context} from 'hono';
 import {fail,hash} from './auth.ts';
 import {ok,type ApiEnv} from './http.ts';
@@ -46,7 +47,7 @@ platform.get('/campaigns',async c=>{
 platform.get('/campaigns/:id/masters',async c=>{
   const id=c.req.param('id');
   if(!await c.env.DB.prepare('SELECT 1 FROM campaigns WHERE id=?').bind(id).first())fail(404,'CAMPAIGN_NOT_AVAILABLE');
-  const {results}=await c.env.DB.prepare(`SELECT m.account userId,m.role,CASE m.revoked WHEN 1 THEN 'revoked' ELSE 'active' END status,m.revision,a.email,a.display_name displayName
+  const {results}=await c.env.DB.prepare(`SELECT m.account userId,m.role,CASE WHEN m.revoked THEN 'revoked' WHEN m.pending THEN 'pending' ELSE 'active' END status,m.revision,a.email,a.display_name displayName
     FROM members m JOIN accounts a ON m.account=a.id WHERE m.campaign=? ORDER BY CAST(m.account AS INTEGER)`).bind(id).all();
   return ok({members:results});
 });
@@ -148,7 +149,7 @@ platform.on(['PUT','DELETE'],'/campaigns/:campaign/masters/:id',async c=>{
       AND EXISTS(SELECT 1 FROM campaigns WHERE id=?)
       AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND active=1 AND google_sub<>'' AND google_sub NOT LIKE 'invite:%')
       AND (SELECT revision FROM members WHERE campaign=? AND account=?) IS ?
-    ON CONFLICT(campaign,account) DO UPDATE SET role='master',trainer=NULL,revision=members.revision+1,revoked=0
+    ON CONFLICT(campaign,account) DO UPDATE SET role='master',trainer=NULL,revision=members.revision+1,revoked=0,pending=0
       WHERE members.role='master' OR ?=1`).bind(campaign,id,digest,campaign,id,campaign,id,rev,Number(replaceTrainer))
     :db.prepare(`UPDATE members SET revoked=1,revision=revision+1 WHERE campaign=? AND account=?
       AND role='master' AND revoked=0 AND revision=? AND ${adminGuard}
@@ -225,6 +226,39 @@ platform.get('/campaigns/:id/deletion-impact',async c=>{
   return ok({campaignId:id,name,status,lifecycleRevision,counts:totals,completeManifest:false,deleteAllowed:false,blockers});
 });
 
+async function saveItem(c:Context<ApiEnv>){
+  const db=c.env.DB,{account,token}=c.get('session'),id=c.req.param('id');
+  const body=await fields(c,[...editableItemFields,'isCustom',...(id?['expectedModelRevision']:[])]);
+  const prior=id?await db.prepare(`SELECT m.id,m.record,l.inventory FROM catalog_metadata m
+    LEFT JOIN scene_loot_catalog l ON l.item=m.id WHERE m.kind='items' AND m.id=?`)
+    .bind(id).first<{id:number;record:string;inventory:string|null}>():null;
+  if(id&&!prior)fail(404,'ITEM_NOT_AVAILABLE');
+  const dbId=prior?.id??await db.prepare(`SELECT max(coalesce((SELECT max(id) FROM catalog_metadata WHERE kind='items'),0),
+    coalesce((SELECT max(item) FROM scene_loot_catalog),0),coalesce((SELECT max(id) FROM teaching_items),0))+1 next`).first<number>('next');
+  if(!dbId||!Number.isSafeInteger(dbId))fail(409,'ITEM_ID_INVALID');
+  const {item,model}=platformItem(body,dbId,prior?.record??null,prior?.inventory??null);
+  const digest=await hash(token);
+  // Only a successful compare-and-set may change the model used by loot and distribution.
+  const write=prior?db.prepare(`UPDATE catalog_metadata SET record=? WHERE kind='items' AND id=? AND record=?
+      AND (SELECT inventory FROM scene_loot_catalog WHERE item=?) IS ? AND ${adminGuard}`)
+      .bind(JSON.stringify(item),dbId,prior.record,dbId,prior.inventory,digest)
+    :db.prepare(`INSERT INTO catalog_metadata(kind,id,record) SELECT 'items',?,? WHERE ${adminGuard}
+      AND NOT EXISTS(SELECT 1 FROM scene_loot_catalog WHERE item=?)
+      AND NOT EXISTS(SELECT 1 FROM teaching_items WHERE id=?) ON CONFLICT DO NOTHING`)
+      .bind(dbId,JSON.stringify(item),digest,dbId,dbId);
+  const [result]=await db.batch([
+    write,
+    db.prepare(`INSERT INTO scene_loot_catalog(item,name,category,inventory) SELECT ?,?,?,? WHERE changes()=1
+      ON CONFLICT(item) DO UPDATE SET name=excluded.name,category=excluded.category,inventory=excluded.inventory`)
+      .bind(dbId,item.name,item.category,JSON.stringify(model)),
+    record(db,account.id,'cam.catalog.save_item','items',String(dbId)),
+    ...(!prior?[db.prepare('INSERT INTO teaching_items(id,profile) SELECT ?,NULL WHERE changes()=1').bind(dbId)]:[])
+  ]);
+  if(!result.meta.changes)fail(409,prior?'ITEM_MODEL_STALE':'ITEM_CONFLICT','Aggiorna il catalogo e verifica il nome dello strumento.');
+  return ok({dbId});
+}
+platform.post('/catalog/items',saveItem);
+platform.patch('/catalog/items/:id',saveItem);
 const metadataFields:Record<string,Record<string,number>>={
   species:{category_it:160,pokedex_description_it:60000,pokedex_description_source:180,notes:60000},
   natures:{temperament:60000,description:60000},
