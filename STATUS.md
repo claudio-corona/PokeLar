@@ -6,6 +6,7 @@ Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
+| 3.01 | Qwen locale | Presa in carico: rotte `/api/progression/{me,pokemon/:id,trainer/:id}` (GET payload + POST azioni) da `pokelar_progression_service`, adattate allo schema D1 (`item_progression`). Include schede salvabili con limiti, punti storici, anteprima e decisione Master su D1. |
 | 3.04 | Codex | Verifica dei flussi Entità e Luoghi. |
 
 Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualsiasi task libero delle fasi 0.00–3.00. Registrare qui solo prese in carico effettive e preservare quelle altrui. Nessun ordine tra macrofasi. Vedi [AGENTS](AGENTS.md) e [ROADMAP](ROADMAP.md). Tutti gli sviluppi futuri sono DEFERRED fino a sblocco esplicito del proprietario.

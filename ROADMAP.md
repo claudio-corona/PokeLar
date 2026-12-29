@@ -40,7 +40,7 @@ TODO disponibile anche se parziale · IN_PROGRESS preso in carico · IMPLEMENTED
 
 | ID | Task e obiettivo | Dipende da | Stato | Criterio di completamento |
 | --- | --- | --- | --- | --- |
-| 3.01 | Completare schede, progressione ed evoluzioni | — | TODO | PG, PNG e Pokémon salvabili con limiti ed eccezioni. Punti storici conservati, anteprima e decisione Master disponibili su D1 |
+| 3.01 | Completare schede, progressione ed evoluzioni | — | IN_PROGRESS | PG, PNG e Pokémon salvabili con limiti ed eccezioni. Punti storici conservati, anteprima e decisione Master disponibili su D1. Presa in carico Qwen locale: rotte `GET/POST /api/progression/{me,pokemon/:id,trainer/:id}` (gap 1.07) in implementazione su schema D1 `item_progression` |
 | 3.02 | Completare allenamento e attività su schema D1 0075 | 3.01 per la progressione | TODO | Schema 0082 e pianificatore riparazioni disponibili, handler da collegare. Training presente, verificare sessioni e storico nel Worker su D1. Completare riparazione e integrazione raccolta e crafting. |
 | 3.03 | Verificare Borsa, squadra e sopravvivenza | — | IMPLEMENTED | Trasferimento, dosi, equipaggiamento, Centro Pokémon, pasti, riposo ed effetti temporizzati verificati su entrambe le viste |
 | 3.04 | Chiudere Luoghi, Entità e SILPH LIVE | — | IN_PROGRESS | Cambio e rimozione copertina verificati in SQLite per immagini validate. Verificati vincoli puzzle documentali e filtri LIVE per POI e contenitori in SQLite. Accessi, spostamenti, contenitori, terminali, enigmi e macchinari richiesti funzionano. LIVE oscura sul server e mantiene posizione e diritti |
