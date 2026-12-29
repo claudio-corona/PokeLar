@@ -6,12 +6,13 @@ Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
-| 1.06 | Qwen locale | Conclusi: CRUD cataloghi Master (`{species,natures,moves,move-properties,abilities,items}` + `DELETE /:id`) e acquisti Borsa/mensa (contratto di distribuzione a nome dismessa, 409 senza effetti collaterali); scritture inventario (`PATCH/DELETE /api/admin/inventory/:id`), private workspace (`POST /admin/private-workspace/roll` + note, migrazione 0083) e pulizia campagna (`POST /admin/campaign/cleanup`: conferma, ambiti, transizioni di reset, guardie di ritenzione PHP riprodotte e isolamento, con smoke dedicato). Tutto verificato con smoke del Worker e TypeScript. Famiglie Luoghi/Entità (scritture luoghi, `/admin/requests`) rimandate per sovrapposizione con 3.04. Restano verifica media e collaudo D1. |
 | 3.04 | Codex | Verifica dei flussi Entità e Luoghi. |
 
 Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualsiasi task libero delle fasi 0.00–3.00. Registrare qui solo prese in carico effettive e preservare quelle altrui. Nessun ordine tra macrofasi. Vedi [AGENTS](AGENTS.md) e [ROADMAP](ROADMAP.md). Tutti gli sviluppi futuri sono DEFERRED fino a sblocco esplicito del proprietario.
 
 ## Riscontri sul codice pubblicato e lavoro residuo
+
+- **1.06** · Presa in carico rilasciata alla consegna: parità amministrativa residua pubblicata su `cloudflare` (`933d844` + fix `78e07af`, CI staging verde) — CRUD cataloghi Master, acquisti Borsa/mensa, scritture inventario (`PATCH/DELETE /api/admin/inventory/:id`), private workspace (`POST /admin/private-workspace/roll` + note, migrazione 0083) e pulizia campagna (`POST /admin/campaign/cleanup`: conferma, ambiti, transizioni di reset, guardie di ritenzione PHP riprodotte e isolamento), tutti con smoke dedicati nel Worker. Famiglie Luoghi/Entità rimandate a 3.04. Restano verifica media e collaudo D1 su staging.
 
 - **1.05, 2.02–2.04, 3.02** · Integrate le quattro patch su base `fdabe77`. I 14 smoke sono inclusi nella suite Worker. A04 e A05 aggiungono 12 moduli puri, senza sostituire i gestori delle forme già attivi. Riparazioni con schema `0082_repair.sql` e vincolo di campagna, ancora senza rotte operative. Recupero audio documentato in `cloudflare/README.md`, da verificare sulla sorgente completa.
 
