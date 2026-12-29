@@ -4339,6 +4339,57 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   sql.exec("DELETE FROM held_catalog WHERE campaign='master' AND item=9901");
 }
 
+// Commander chooses only living allies, redirects damage and releases its scene lock.
+for(const count of [1,2]){
+  sql.exec('SAVEPOINT commander_test');
+  const team=structuredClone(metadataRoster);
+  const profile=id=>JSON.parse(sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=?").get(id).profile);
+  for(let id=80;id<=80+count;id++){
+    const card={...profile(80),dbId:id,dexNumber:id===80?'#978':'#977',name:'Member '+id,
+      abilities:[{id:id*100+1,name:id===80?'Torre di Comando':'Acquaiuto',slug:id===80?'commander':'torrent'}]};
+    if(id!==80){
+      team.pokemon.push({mega:false,values:{dbId:id,hpCurrent:7,hpMax:8,willCurrent:3,willMax:4,isReserve:false}});
+      sql.prepare("INSERT INTO holders(campaign,trainer,pokemon,name,blocked) VALUES ('master',2,?,'Ally',NULL)").run(id);
+      sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,master_notes) VALUES ('master',?,0,0,'{}','')").run(id);
+    }
+    sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=?").run(JSON.stringify(card),id);
+  }
+  sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(team));
+  const id=(await (await call('1','battle','POST',{name:'Commander'})).json()).id;
+  const path='battle/'+id;
+  const post=async(body,actor='1',status=200)=>{
+    const res=await call(actor,path,'POST',body),data=await res.json();
+    assert.equal(res.status,status,body.action+' '+JSON.stringify(data).slice(0,200));
+    return data;
+  };
+  const members=async(actor='1')=>(await (await call(actor,path)).json()).battle.state.participants;
+  for(let pokemonId=80;pokemonId<=80+count;pokemonId++)await post({action:'add',kind:'pokemon',trainerId:2,pokemonId,team:'blue'});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Enemy',team:'red',hpMax:10,initiative:12});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'start'});
+  const key='p:80',choice={action:'ability_choice',key,ability:'commander',choice:'p:81',requestId:'select-commander'};
+  if(count===2){
+    assert.deepEqual(Object.keys((await members()).find(p=>p.key===key).abilityChoices.commander.options).sort(),['p:81','p:82']);
+    assert.equal((await members('2')).find(p=>p.key===key).abilityChoices.commander,undefined);
+    await post(choice,'2',403);
+    await post({...choice,choice:key},'1',409);
+    await post(choice);
+    await post(choice);
+    assert.equal(profile(82).battleProfile?.commanderScene,undefined);
+  }
+  assert.equal(profile(81).battleProfile.commanderScene,id);
+  await post({action:'participant',key:'p:81',active:false},'1',409);
+  const enemy=(await members()).find(p=>!p.key.startsWith('p:'));
+  const attack=await post({action:'submit',kind:'move',key:enemy.key,targets:[key],move:{name:'Azione',category:'Fisica'},roll:{mode:'successes',successes:2}});
+  const hit=await post({action:'resolve',pendingId:attack.pendingId,decision:'confirm',successes:2,defense:0});
+  assert.equal(hit.applied[key].delta,0);
+  assert.equal(hit.applied[key].redirected.delta,-2);
+  assert.equal((await members()).find(p=>p.key==='p:81').hp.current,5);
+  await post({action:'end'});
+  assert.equal(profile(81).battleProfile?.commanderScene,undefined);
+  sql.exec('ROLLBACK TO commander_test; RELEASE commander_test');
+}
+
 // Closeout is resolved from the catalogued version, once per command and once per area sacrifice.
 {
   sql.exec('SAVEPOINT hit_profiles');

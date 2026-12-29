@@ -11,6 +11,8 @@
 
 ## Ultimo lavoro completato
 
+Codex · 2.02, base d62a11e. Torre di Comando usa il planner commander-and-shields per scansione, scelta e rilascio, con le scritture protette dello scontro. Verificati singolo, multiplo, permessi, replay, danni e chiusura in SQLite. Restano forme, selvatici da collaudare e staging D1. CI 1.06 su copia MariaDB: 15.115 righe, due effetti senza allenatore conservati separatamente. Restano 106 media senza verifica nella conversione differita.
+
 Codex · 1.06, base 5f51db9. Migrazione 0080 per conservare gli effetti privi di collegamenti validi senza riattivarli. Confronto degli ID per campagna e diagnostica aggregata. Restano da verificare media e staging.
 Codex · 1.04 su 47f4dce. CI con 15.113 righe, 30 oggetti, scostamenti residui su effetti e media. Il manifest privato conserva gli effetti non proiettati e verifica la presenza del contenuto dei media per campagna. Nessun recupero automatico di autorizzazioni e nessuna riattivazione.
 Codex · 1.04 e 1.06 su 2afd860. Migrazione 0079_campaign_history.sql e gruppo campaignHistory per registro, effetti conclusi, riepilogo campagna e origini di distribuzione. Collegati dashboard, registri Master e preflight in sola lettura. Nessuna attivazione di vecchie scorte o effetti. Restano bind e associate in 3.06, file di origine e prova D1. TypeScript e smoke SQLite superati.

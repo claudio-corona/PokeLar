@@ -2,7 +2,7 @@ import {planCatalogShieldContact,type CatalogShieldContactSpec} from './battle-c
 import {evaluateProfileShield,type ProfileShieldRecord,type ProfileShieldRule} from './battle-field-profiles.ts';
 import {buildAbilityChoices} from './battle-ability-choices-planner.ts';
 import {planCloseoutSacrifice} from './battle-closeout-apply.ts';
-import {getActiveShield,planShieldAttempt,type ShieldAttemptRecord} from './battle-commander-and-shields.ts';
+import {planCommanderScan,planPairCommander,planReleaseCommander,type CommanderCombatEffect,type CommanderCard,getActiveShield,planShieldAttempt,type ShieldAttemptRecord} from './battle-commander-and-shields.ts';
 import {planItemLeftovers,isManualDamageAllowed} from './battle-item-held-round.ts';
 import {planAutoBerry} from './battle-held-events-planner.ts';
 import {planEatBerry,planApplyBerry,type BerryCombatEffects} from './battle-held-berries-planner.ts';
@@ -185,6 +185,7 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  commanderTarget?:string;commanderBlocked?:boolean;commanderOptions?:Record<string,string>;
   ripenHealing?:number;
   cudChew?:BerryCombatEffects['cudChew'];
   speedBoost?:number;snowChoice?:string;enteredRound?:number;truantTurn?:string;truantCheck?:boolean;truantBlocked?:boolean;
@@ -1505,13 +1506,85 @@ function checkTargetRange(state:BattleState,p:PendingAction,target:BattlePartici
 }
 
 // Only publish choices with matching server-side handlers. The other A03 choices are still offline.
+async function syncCommander(db:D1Database,campaign:string,battleId:number,state:BattleState,
+  events:Record<string,unknown>[],choice?:{key:string;target:string}){
+  const tx=mutationStates.get(db)!;
+  const members=Object.values(state.participants).filter(p=>p.pokemonId&&!p.captured);
+  const closing=state.sceneEnded;
+  const effects:Record<string,CommanderCombatEffect>={};
+  let scan=false,locked=false;
+  for(const p of members){
+    const fx=state.combatEffects[p.key];
+    if(fx?.commanderBlocked){
+      if(!closing&&!p.active)fail(409,'CANNOT_SWITCH','Torre di Comando impedisce il ritiro.');
+      locked=true;
+    }
+    if(fx)delete fx.commanderOptions;
+    effects[p.key]={commanderTarget:fx?.commanderTarget,commanderBlocked:fx?.commanderBlocked};
+    if(p.active&&!fx?.commanderTarget&&hasAbility(p,'commander','torre-di-comando'))scan=true;
+  }
+  if(closing?!locked:!scan){
+    if(choice)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+    return;
+  }
+  if(!closing)await refreshTargetHp(db,campaign,state,p=>!!p.pokemonId);
+  const profiles=await battleProfiles(db,campaign,members.filter(p=>p.trainerId).map(p=>p.pokemonId!));
+  const cardsByPokemonId:Record<number,CommanderCard>={};
+  for(const p of members){
+    const id=p.pokemonId!;
+    const profile=p.trainerId?profiles.get(id):JSON.parse(tx.wild.get(id)!.profile);
+    if(!profile)fail(409,'BATTLE_PARTICIPANT_STALE');
+    const scene=profile.battleProfile?.commanderScene;
+    cardsByPokemonId[id]={dbId:id,dexNumber:profile.dexNumber,hpCurrent:p.hpCurrent,
+      abilities:hasAbility(p,'commander','torre-di-comando')?p.abilities:[],battleProfile:{commanderScene:scene}};
+  }
+  const input={state:{round:state.round,sceneBattleId:battleId,participants:state.participants,combatEffects:effects},
+    cardsByPokemonId,scoped:true,battleExists:true};
+  if(closing){
+    for(const {dbId} of planReleaseCommander({...input,battleId})){
+      const table=tx.wild.has(dbId)?'wild_profiles':'profiles';
+      tx.writes.push({sql:`UPDATE ${table} SET profile=json_remove(profile,'$.battleProfile.commanderScene')
+        WHERE campaign=? AND pokemon=? AND profile->>'$.battleProfile.commanderScene'=?`,args:[campaign,dbId,battleId]});
+    }
+    for(const fx of Object.values(state.combatEffects)){
+      delete fx.commanderTarget;delete fx.commanderBlocked;delete fx.abilityStats?.commander;
+    }
+    return;
+  }
+  const result=planCommanderScan(input);
+  let next=result.nextCombatEffects;
+  if(choice){
+    if(!Object.hasOwn(next[choice.key]?.commanderOptions??{},choice.target))fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+    const pair=planPairCommander({...input,state:{...input.state,combatEffects:next},commanderKey:choice.key,dondozoKey:choice.target});
+    if(!pair.ok)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+    next=pair.nextCombatEffects;
+  }
+  for(const p of members){
+    const entry=next[p.key];
+    if(entry?.commanderOptions&&Object.keys(entry.commanderOptions).length)
+      ensureCombatEffect(state,p.key).commanderOptions=entry.commanderOptions;
+    const target=entry?.commanderTarget;
+    if(!target||effects[p.key].commanderTarget)continue;
+    const ally=state.participants[target],id=ally.pokemonId!;
+    const fx=ensureCombatEffect(state,target);
+    fx.commanderBlocked=true;
+    (fx.abilityStats??={}).commander=next[target].abilityStats!.commander;
+    ensureCombatEffect(state,p.key).commanderTarget=target;
+    const table=tx.wild.has(id)?'wild_profiles':'profiles';
+    tx.writes.push({sql:`UPDATE ${table} SET profile=json_set(profile,'$.battleProfile',
+      json_set(coalesce(profile->>'$.battleProfile','{}'),'$.commanderScene',?))
+      WHERE campaign=? AND pokemon=?`,args:[battleId,campaign,id]});
+    events.push({kind:'ability_choice',key:p.key,public:false,label:p.name+' · Torre di Comando · '+ally.name});
+  }
+}
+
 function masterAbilityMenus(state:BattleState,p:BattleParticipant,nowUnixSeconds:number){
   const fx=state.combatEffects[p.key];
   const choices=buildAbilityChoices({participant:p,nowUnixSeconds,
     state:{round:state.round,turnSequence:state.turnSequence,fieldHasItemRestriction:fieldBlocksGear(state),
-      combatEffects:{[p.key]:{cudChew:fx?.cudChew}}},
+      combatEffects:{[p.key]:{cudChew:fx?.cudChew,commanderOptions:fx?.commanderOptions}}},
     pokemon:{dbId:p.pokemonId,hpCurrent:p.hpCurrent,abilities:p.abilities}});
-  return Object.fromEntries(Object.entries(choices).filter(([id])=>['ripen','cud-chew','run-away'].includes(id)));
+  return Object.fromEntries(Object.entries(choices).filter(([id])=>['ripen','cud-chew','run-away','commander'].includes(id)));
 }
 
 async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],member:Member){
@@ -1909,8 +1982,15 @@ async function applyParticipantHpDelta(
   state:BattleState,
   p:BattleParticipant,
   hpDelta:number,
-  willDelta=0
-):Promise<{before:number;after:number;delta:number}>{
+  willDelta=0,redirect=true
+):Promise<{before:number;after:number;delta:number;redirected?:{key:string;before:number;after:number;delta:number}}>{
+  const partner=state.participants[state.combatEffects[p.key]?.commanderTarget??''];
+  if(redirect&&!state.sceneEnded&&hpDelta<0&&p.active&&(p.hpCurrent??0)>0&&partner?.active&&partner.team===p.team&&
+      (partner.hpCurrent??0)>0&&hasAbility(p,'commander','torre-di-comando')){
+    const applied=await applyParticipantHpDelta(db,campaign,state,partner,hpDelta,0,false);
+    if(willDelta)await applyParticipantHpDelta(db,campaign,state,p,0,willDelta,false);
+    return {before:p.hpCurrent!,after:p.hpCurrent!,delta:0,redirected:{...applied,key:partner.key}};
+  }
   // Transformed vitals live only in this encounter, even while the Pokémon is on the bench.
   const mega=p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active;
   const applied=mega?null:await applyRosterVitalDelta(db,campaign,p,hpDelta,willDelta);
@@ -2564,6 +2644,8 @@ async function assertMoveAllowed(db:D1Database,campaign:string,state:BattleState
 }
 
 function sceneDefense(state:BattleState,p:BattleParticipant,category:string,value:number){
+  const boost=state.combatEffects[p.key]?.abilityStats?.commander;
+  if(boost&&!gasSuppressed.has(p))value=liveValue(value,boost[category==='special'?'specialDefense':'defense']);
   const amount=p.pokemonId?state.closeout?.[p.pokemonId]?.statOffsets?.[category==='special'?'specialDefense':'defense']:undefined;
   return amount?Math.max(1,value+amount):value;
 }
@@ -3473,6 +3555,7 @@ export async function mutateBattle(
   let name=row.name;
   const newEvents:Record<string,unknown>[]=[];
   let syncScene=false;
+  let commanderChoice:{key:string;target:string}|undefined;
   let responsePayload:Record<string,unknown>={};
 
   if((state.ambush||ambushPending)&&(
@@ -3705,7 +3788,11 @@ export async function mutateBattle(
     if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80),p=Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
     if(status!=='active'||!p?.active||!p.isPokemon||Object.keys(state.pending).length)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
-    if(body.ability==='dancer'){
+    if(body.ability==='commander'){
+      if(typeof body.choice!=='string'||!Object.hasOwn(state.combatEffects[key]?.commanderOptions??{},body.choice))
+        fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+      commanderChoice={key,target:body.choice};
+    }else if(body.ability==='dancer'){
       const pendingId=await chooseDance(db,campaign,state,p,body.choice);
       responsePayload={pendingId};
       newEvents.push({kind:'ability_choice',key,trainerId:p.trainerId,public:false,
@@ -3782,6 +3869,9 @@ export async function mutateBattle(
     const key=cleanText(body.key,80);
     const p=state.participants[key];
     if(!p)fail(404,'PARTICIPANT_NOT_FOUND');
+    const linked=state.combatEffects[key];
+    if((linked?.commanderBlocked||linked?.commanderTarget)&&(body.remove===true||typeof body.team==='string'&&body.team!==p.team))
+      fail(409,'COMMANDER_LINKED','Chiudi la scena prima di modificare la coppia.');
     if(body.remove===true){
       if(p.pokemonId&&state.battleForms[p.pokemonId]?.mega?.active)
         fail(409,'MEGA_STILL_ACTIVE','Ritira il Pokémon e termina la lotta prima di rimuoverlo.');
@@ -3964,6 +4054,7 @@ export async function mutateBattle(
     if(!target||!target.isPokemon||target.trainerId!==null||!target.active||target.captured)fail(404,'CAPTURE_TARGET_NOT_FOUND');
     const trainerId=Number(body.trainerId);
     const destination=await captureDestination(db,campaign,trainerId,body.reserve);
+    if(state.combatEffects[key]?.commanderBlocked)fail(409,'COMMANDER_LINKED');
     const caughtId=await addCapturedPokemonToRoster(db,campaign,destination,target,2,1);
     target.active=false;
     target.captured=true;
@@ -4780,6 +4871,7 @@ export async function mutateBattle(
         const captured=(roll.passed||body.forceCapture===true)&&!escapeRoll?.passed;
         let captureResult='Pokémon catturato';
         if(captured){
+          if(state.combatEffects[victim.key]?.commanderBlocked)fail(409,'COMMANDER_LINKED');
           const happiness=Math.min(5,(preview.knockedOut?0:2)+(seal?.happinessBonus??0));
           const caughtId=await addCapturedPokemonToRoster(db,campaign,destination,victim,
             happiness,preview.knockedOut?0:1,current);
@@ -5171,7 +5263,7 @@ export async function mutateBattle(
         }
         if(remainingDmg>0){
           const applied=await applyParticipantHpDelta(db,campaign,state,target,-remainingDmg,0);
-          totalDamageDealt+=Math.abs(applied.delta);
+          totalDamageDealt+=Math.abs(applied.redirected?.delta??applied.delta);
           appliedByTarget[tkey]={...applied,typeMod:calc.typeMod,weatherMod:calc.weatherMod,screenMod:calc.screenMod,...(staged?.damageRule?{damageRule:staged.damageRule}:{}),...(focusSashSaved?{focusSash:true}:{})};
           if(heldBonus(heldCarrier(target),'consumeHeld')&&target.trainerId&&target.pokemonId){
             await consumeEquippedHeld(db,campaign,state,target);
@@ -5394,6 +5486,8 @@ export async function mutateBattle(
       }
     }
   }
+  if(status==='active'||status==='paused'||action==='end')
+    await syncCommander(db,campaign,battleId,state,newEvents,commanderChoice);
   if(status==='active')syncAbilityWeather(state,activeBefore,newEvents);
   if((status==='active'||status==='paused')&&!state.sceneEnded&&abilitiesReady(state))
     await triggerBattleBerries(db,campaign,state,newEvents);
