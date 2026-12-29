@@ -4352,6 +4352,52 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   sql.exec("DELETE FROM held_catalog WHERE campaign='master' AND item=9901");
 }
 
+// Stance changes use the original sheet and a single shared HP pool.
+{
+  sql.exec(`SAVEPOINT stance;
+    INSERT INTO species(id,dex) VALUES(90681,'#681'),(90682,'#681');
+    INSERT INTO battle_form_keys VALUES(90681,''),(90682,'aegislash-blade');
+    INSERT INTO pokemon_templates VALUES
+      (90681,'{"stats":{"str":1,"vit":4,"dex":2,"spe":1,"ins":4},"hpBase":4}'),
+      (90682,'{"stats":{"str":4,"vit":1,"dex":2,"spe":4,"ins":1},"hpBase":4,"attrLimits":{"strMax":4}}');
+    UPDATE profiles SET profile=json_set(profile,'$.speciesId',90682,'$.dexNumber','#681',
+      '$.stats',json('{"str":5,"vit":1,"dex":2,"spe":4,"ins":1}'),
+      '$.abilities',json('[{"id":681,"name":"Accendilotta","slug":"stance-change"}]'))
+      WHERE campaign='master' AND pokemon=80;`);
+  const id=(await (await call('1','battle','POST',{name:'Stance'})).json()).id;
+  const post=async(body,status=200,actor='1')=>{
+    const res=await call(actor,'battle/'+id,'POST',body);
+    assert.equal(res.status,status,await res.text());
+  };
+  const read=()=>JSON.parse(sql.prepare("SELECT state_json FROM battle_encounters WHERE campaign='master' AND id=?").get(id).state_json);
+  const key='p:80',hp=()=>read().participants[key].hpCurrent;
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Enemy',team:'red',hpMax:10});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'start'});
+  const before=hp(),stance={action:'ability_choice',ability:'stance-change',key,choice:'shield'};
+  const menu=async()=>((await (await call('1','battle/'+id)).json()).battle.state.participants
+    .find(p=>p.key===key).abilityChoices['stance-change']);
+  assert.deepEqual(Object.keys((await menu()).options).sort(),['blade','shield']);
+  await post(stance,403,'2');
+  await post({...stance,choice:'other'},409);
+  await post({...stance,requestId:'shield-001'});
+  await post({...stance,requestId:'shield-001'});
+  assert.equal(hp(),before+3);
+  assert.equal(read().battleForms[80].offsets.str,-3);
+  assert.equal(await menu(),undefined);
+  await post(stance,409);
+  await post({action:'participant',key,hpDelta:-4});
+  await post({action:'next'});
+  await post({...stance,choice:'blade'});
+  assert.equal(read().battleForms[80].offsets.str,-1);
+  assert.equal(hp(),before-1);
+  await post({action:'end'});
+  assert.equal(hp(),before-1);
+  assert.equal(read().battleForms[80],undefined);
+  sql.exec('ROLLBACK TO stance; RELEASE stance');
+}
+
 // Hunger Switch is encounter-local and retries cannot toggle twice.
 {
   sql.exec(`SAVEPOINT hunger_switch;

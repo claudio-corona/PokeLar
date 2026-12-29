@@ -1,5 +1,5 @@
 import {planFormRound} from './battle-form-abilities.ts';
-import {resolveBattleForm} from './battle-form-catalog.ts';
+import {formOffsets,resolveBattleForm} from './battle-form-catalog.ts';
 import {planCatalogShieldContact,type CatalogShieldContactSpec} from './battle-catalog-effects.ts';
 import {evaluateProfileShield,type ProfileShieldRecord,type ProfileShieldRule} from './battle-field-profiles.ts';
 import {buildAbilityChoices} from './battle-ability-choices-planner.ts';
@@ -131,6 +131,7 @@ type BattleParticipant={
   owner?:string;photo?:string;appearance?:string;initiative:number|null;initiativeBase?:number;
   turnOrder?:number;abilityInitiative?:number;inArena?:boolean;pendingArena?:boolean;coverTurnDeferred?:boolean;
   manualOutOfRange?:boolean;outOfRange?:string[];types?:string;rank?:string;species?:string;speciesId?:number|null;
+  stanceHp?:{extra:number;remaining:number};
   captureDex?:number;weightKg?:number;
   hpCurrent?:number;hpMax?:number;willCurrent?:number;willMax?:number;defense?:number;specialDefense?:number;
   statusCondition?:string|null;abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
@@ -187,6 +188,7 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  stanceRound?:number;
   commanderTarget?:string;commanderBlocked?:boolean;commanderOptions?:Record<string,string>;
   ripenHealing?:number;
   cudChew?:BerryCombatEffects['cudChew'];
@@ -242,7 +244,7 @@ type BattleState={
   will:Record<string,{painIgnored:number;spentLast:boolean;roundMode:'reroll'|'fate'|null;round:number}>;
   obedience:Record<string,boolean>;
   combatEffects:Record<string,CombatEffectsEntry>;
-  battleForms:Record<string,{mega?:MegaFormRecord;slug?:string;speciesId?:number;formName?:string;spriteUrl?:string}>;
+  battleForms:Record<string,{mega?:MegaFormRecord;slug?:string;offsets?:Record<string,number>;speciesId?:number;formName?:string;spriteUrl?:string}>;
   abilitySelections?:Record<string,{ability:BattleAbility;selectedBy:string}>;
   megaUsed?:Record<string,number>;
   environment?:{v6?:string[];v6Night?:boolean;legacyTerrainV6?:string[]};
@@ -270,7 +272,7 @@ type BattleMove={v6Environment?:string;furiousChain?:boolean;closeoutDice?:strin
 type RosterPokemon={
   mega?:boolean;
   values:{
-    statusCondition?:string|null;nature?:string|null;moves?:BattleMove[];dbId:number;name?:string;species?:string;formName?:string;spriteUrl?:string;speciesId?:number;rank?:string;
+    statusCondition?:string|null;nature?:string|null;moves?:BattleMove[];dbId:number;name?:string;species?:string;dexNumber?:string;formName?:string;spriteUrl?:string;speciesId?:number;rank?:string;
     hpCurrent:number;hpMax:number;willCurrent:number;willMax:number;
     types?:string;stats?:Record<string,number>;socialStats?:Record<string,number>;derived?:Record<string,number>;type1?:string;type2?:string;def?:number;spd?:number;
     heldInventoryId?:number|null;heldItemId?:number|null;heldEquipment?:unknown;heldItemName?:string|null;abilities?:(string|{slug?:string;name?:string;nameEn?:string;isActive?:boolean})[];isReserve?:number|boolean;slotNumber?:number;pokeballId?:number;pokeballItemId?:number;pokeballName?:string;happiness?:number;loyalty?:number;
@@ -841,7 +843,7 @@ async function refreshActionVitals(db:D1Database,campaign:string,state:BattleSta
   const loaded=changes.get(p.trainerId)??await loadRoster(db,campaign,p.trainerId);
   const vitals=p.pokemonId?loaded?.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId)?.values:loaded?.state.trainer;
   if(!loaded||!vitals)fail(409,'BATTLE_PARTICIPANT_STALE');
-  p.hpCurrent=vitals.hpCurrent;p.hpMax=vitals.hpMax;p.willCurrent=vitals.willCurrent;p.willMax=vitals.willMax;
+  p.hpCurrent=vitals.hpCurrent+(p.stanceHp?.remaining??0);p.hpMax=vitals.hpMax+(p.stanceHp?.extra??0);p.willCurrent=vitals.willCurrent;p.willMax=vitals.willMax;
   changes.set(p.trainerId,loaded);
 }
 
@@ -1399,11 +1401,11 @@ async function refreshTargetHp(db:D1Database,campaign:string,state:BattleState,v
         const p=state.participants[row.key];
         const values=p.pokemonId?read.state.pokemon.find(mon=>mon.values.dbId===p.pokemonId)?.values:read.state.trainer;
         if(!values)fail(409,'BATTLE_PARTICIPANT_STALE');
-        p.hpCurrent=values.hpCurrent;
+        p.hpCurrent=values.hpCurrent+(p.stanceHp?.remaining??0);
         continue;
       }
     }
-    state.participants[row.key].hpCurrent=row.hp??0;
+    state.participants[row.key].hpCurrent=(row.hp??0)+(state.participants[row.key].stanceHp?.remaining??0);
   }
   if(tx&&results.length!==targets.length)fail(409,'BATTLE_PARTICIPANT_STALE');
 }
@@ -1612,13 +1614,46 @@ async function syncCommander(db:D1Database,campaign:string,battleId:number,state
   }
 }
 
-function masterAbilityMenus(state:BattleState,p:BattleParticipant,nowUnixSeconds:number){
+async function chooseStance(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant,choice:unknown){
+  const id=p.pokemonId;
+  if(!id||!p.speciesId||state.battleForms[id]?.mega||(choice!=='blade'&&choice!=='shield'))
+    fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+  await refreshActionVitals(db,campaign,state,p);
+  const tx=mutationStates.get(db)!;
+  const card=p.trainerId?(await battleProfiles(db,campaign,[id])).get(id):JSON.parse(tx.wild.get(id)!.profile);
+  if(!card||card.speciesId!==p.speciesId||!masterAbilityMenus(state,p,0,card.dexNumber)['stance-change'])
+    fail(409,'ABILITY_CHOICE_UNAVAILABLE');
+  const original=await db.prepare("SELECT form_key FROM battle_form_keys f JOIN species s ON s.id=f.species WHERE s.id=? AND s.dex='#681'")
+    .bind(p.speciesId).first<{form_key:string}>();
+  if(!original||!['','aegislash-blade'].includes(original.form_key))fail(409,'FORM_UNAVAILABLE');
+  const shield=await resolveBattleForm(db,p.speciesId,''),blade=await resolveBattleForm(db,p.speciesId,'aegislash-blade');
+  if(!shield||!blade||!card.stats)fail(409,'FORM_UNAVAILABLE');
+  const base=original.form_key?blade:shield;
+  const defense=await currentBattleDefense(db,campaign,id);
+  const settings=defense?JSON.parse(defense.snapshot).settings:null;
+  const tabletop=Boolean(settings&&JSON.parse(settings).defenseMode==='tabletop');
+  const first=formOffsets(card.stats,base.template,shield.template,tabletop);
+  const second=formOffsets(card.stats,base.template,blade.template,tabletop);
+  if(!first||!second)fail(409,'FORM_UNAVAILABLE');
+  const extra=Math.max(0,first.hp,second.hp);
+  if(!p.stanceHp){
+    p.stanceHp={extra,remaining:extra};
+    p.hpMax=(p.hpMax??0)+extra;p.hpCurrent=(p.hpCurrent??0)+extra;
+  }
+  const target=choice==='blade'?blade:shield;
+  state.battleForms[id]={slug:target.slug,speciesId:target.speciesId,
+    offsets:(choice==='blade'?second:first).delta,formName:String(target.template.formName??''),
+    spriteUrl:typeof target.template.spriteUrl==='string'?target.template.spriteUrl:undefined};
+  ensureCombatEffect(state,p.key).stanceRound=state.round;
+}
+
+function masterAbilityMenus(state:BattleState,p:BattleParticipant,nowUnixSeconds:number,dexNumber?:string){
   const fx=state.combatEffects[p.key];
   const choices=buildAbilityChoices({participant:p,nowUnixSeconds,
     state:{round:state.round,turnSequence:state.turnSequence,fieldHasItemRestriction:fieldBlocksGear(state),
-      combatEffects:{[p.key]:{cudChew:fx?.cudChew,commanderOptions:fx?.commanderOptions}}},
-    pokemon:{dbId:p.pokemonId,hpCurrent:p.hpCurrent,abilities:p.abilities}});
-  return Object.fromEntries(Object.entries(choices).filter(([id])=>['ripen','cud-chew','run-away','commander'].includes(id)));
+      combatEffects:{[p.key]:{stanceRound:fx?.stanceRound,actedRound:state.roundActions[p.key]?state.round:undefined,cudChew:fx?.cudChew,commanderOptions:fx?.commanderOptions}}},
+    pokemon:{dbId:p.pokemonId,dexNumber:p.active&&(p.hpCurrent??0)>0&&!state.sceneEnded&&!gasSuppressed.has(p)?dexNumber:undefined,hpCurrent:p.hpCurrent,abilities:p.abilities}});
+  return Object.fromEntries(Object.entries(choices).filter(([id])=>['ripen','cud-chew','run-away','commander','stance-change'].includes(id)));
 }
 
 async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],member:Member){
@@ -1681,7 +1716,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
           finishedRound:Boolean(state.finishedActions?.[p.key]),
           ...(Object.values(state.effects).some(e=>e.grapple&&e.owner===p.key)?{grappling:true}:{}),
           abilityChoices:{
-            ...(master?masterAbilityMenus(state,p,nowUnixSeconds):{}),
+            ...(master?masterAbilityMenus(state,p,nowUnixSeconds,p.pokemonId?projection.valuesByPokemon.get(p.pokemonId)?.dexNumber:undefined):{}),
             ...(master&&p.active&&p.hpCurrent&&fx?.enteredRound===state.round&&!fx.snowChoice&&hasAbility(p,'snow-warning','scendineve')
               ?{'snow-warning':{label:'Scendineve',options:{snow:'Neve',hail:'Bufera'}}}:{}),
             ...(master&&fx?.dance&&fx.danceRound===state.round?{dancer:{label:'Sincrodanza · '+fx.dance.name,options:fx.dance.options}}:{}),
@@ -1978,14 +2013,16 @@ async function applyRosterVitalDelta(
   if(p.kind==='pokemon'&&p.pokemonId!==null){
     const mon=loaded.state.pokemon.find(m=>m.values.dbId===p.pokemonId);
     if(!mon)return null;
-    before=mon.values.hpCurrent;
-    after=Math.max(0,Math.min(mon.values.hpMax,before+hpDelta));
+    before=mon.values.hpCurrent+(p.stanceHp?.remaining??0);
+    const max=mon.values.hpMax+(p.stanceHp?.extra??0);
+    after=Math.max(0,Math.min(max,before+hpDelta));
     willBefore=mon.values.willCurrent;
     if(requireWill!==undefined&&willBefore<requireWill)fail(409,'WILL_UNAVAILABLE','Volontà insufficiente.');
     willAfter=Math.max(0,Math.min(mon.values.willMax,willBefore+willDelta));
-    mon.values.hpCurrent=after;
+    if(p.stanceHp)p.stanceHp.remaining=Math.min(after,Math.max(0,after-mon.values.hpMax,p.stanceHp.remaining+Math.min(0,hpDelta)));
+    mon.values.hpCurrent=after-(p.stanceHp?.remaining??0);
     mon.values.willCurrent=willAfter;
-    p.hpCurrent=after;p.hpMax=mon.values.hpMax;p.willCurrent=willAfter;p.willMax=mon.values.willMax;
+    p.hpCurrent=after;p.hpMax=max;p.willCurrent=willAfter;p.willMax=mon.values.willMax;
   }else{
     before=loaded.state.trainer.hpCurrent;
     after=Math.max(0,Math.min(loaded.state.trainer.hpMax,before+hpDelta));
@@ -2036,6 +2073,7 @@ async function applyParticipantHpDelta(
   }
   const before=p.hpCurrent??0;
   p.hpCurrent=Math.max(0,Math.min(p.hpMax??0,before+hpDelta));
+  if(p.stanceHp)p.stanceHp.remaining=Math.max(0,p.hpCurrent-p.hpMax!+p.stanceHp.extra,p.stanceHp.remaining+Math.min(0,hpDelta));
   if(willDelta)p.willCurrent=Math.max(0,Math.min(p.willMax??0,(p.willCurrent??0)+willDelta));
   if((before>0)!==(p.hpCurrent>0)&&gasSource(p))syncGas(state);
   return {before,after:p.hpCurrent,delta:p.hpCurrent-before};
@@ -2333,6 +2371,16 @@ function hasTeamAbility(state:BattleState,p:BattleParticipant,...names:string[])
 function liveTraits(state:BattleState,p:BattleParticipant,values:RosterPokemon['values']){
   const fx=state.combatEffects[p.key],traits=equippedTraits(p,fx?.traits);
   const initiative=heldBonus(heldCarrier(p),'initiative');
+  const form=p.pokemonId?state.battleForms[p.pokemonId]:undefined;
+  if(form?.offsets){
+    const stats={...values.stats},derived={...values.derived};
+    for(const key of ['str','dex','vit','spe','ins'])if(typeof stats[key]==='number')stats[key]+=form.offsets[key];
+    for(const [key,attr] of Object.entries({defense:'defense',specialDefense:'specialDefense',evasion:'dex',initiative:'dex',physicalClash:'str',specialClash:'spe'}))
+      if(typeof derived[key]==='number')derived[key]+=form.offsets[attr];
+    derived.maxHp=p.hpMax??values.hpMax;
+    values={...values,stats,derived,hpCurrent:p.hpCurrent??values.hpCurrent,hpMax:derived.maxHp,
+      def:derived.defense??values.def,spd:derived.specialDefense??values.spd};
+  }
   if(p.pokemonId&&state.closeout?.[p.pokemonId]?.statOffsets){
     values=applyCloseoutStats(state,{...values,derived:{defense:values.def??p.defense??1,
       specialDefense:values.spd??p.specialDefense??1,...values.derived}});
@@ -2680,6 +2728,7 @@ async function assertMoveAllowed(db:D1Database,campaign:string,state:BattleState
 }
 
 function sceneDefense(state:BattleState,p:BattleParticipant,category:string,value:number){
+  if(p.pokemonId)value+=state.battleForms[p.pokemonId]?.offsets?.[category==='special'?'specialDefense':'defense']??0;
   const boost=state.combatEffects[p.key]?.abilityStats?.commander;
   if(boost&&!gasSuppressed.has(p))value=liveValue(value,boost[category==='special'?'specialDefense':'defense']);
   const amount=p.pokemonId?state.closeout?.[p.pokemonId]?.statOffsets?.[category==='special'?'specialDefense':'defense']:undefined;
@@ -3802,7 +3851,7 @@ export async function mutateBattle(
     const input=body.roll&&typeof body.roll==='object'&&!Array.isArray(body.roll)?body.roll as Record<string,unknown>:{mode:'digital'};
     if(input.mode==='successes'&&typeof input.successes==='number'&&input.successes>pool)fail(400,'INVALID_RECOVERY_SUCCESSES');
     const roll=rollBattlePool({...input,pool,difficulty:1,automatic:0,formula});
-    p.hpCurrent=pokemon.values.hpCurrent;p.hpMax=pokemon.values.hpMax;
+    p.hpCurrent=pokemon.values.hpCurrent+(p.stanceHp?.remaining??0);p.hpMax=pokemon.values.hpMax+(p.stanceHp?.extra??0);
     if((p.hpCurrent??0)<=0)fail(409,'POKEMON_UNABLE_TO_RECOVER');
     applyBattleActionModifiers(state,p,input,roll,master);
     rosterChanges.set(p.trainerId,loaded);
@@ -3824,7 +3873,10 @@ export async function mutateBattle(
     if(!master)fail(403,'MASTER_ONLY');
     const key=cleanText(body.key,80),p=Object.hasOwn(state.participants,key)?state.participants[key]:undefined;
     if(status!=='active'||!p?.active||!p.isPokemon||Object.keys(state.pending).length)fail(409,'ABILITY_CHOICE_UNAVAILABLE');
-    if(body.ability==='commander'){
+    if(body.ability==='stance-change'){
+      await chooseStance(db,campaign,state,p,body.choice);
+      newEvents.push({kind:'ability_choice',key,public:false,label:p.name+' · Accendilotta · '+(body.choice==='blade'?'Forma Spada':'Forma Scudo')});
+    }else if(body.ability==='commander'){
       if(typeof body.choice!=='string'||!Object.hasOwn(state.combatEffects[key]?.commanderOptions??{},body.choice))
         fail(409,'ABILITY_CHOICE_UNAVAILABLE');
       commanderChoice={key,target:body.choice};
@@ -5026,7 +5078,7 @@ export async function mutateBattle(
           abilities:abilitySlugs(state.sceneAbilities?.[nextMon.values.dbId]??[state.abilitySelections![String(nextMon.values.dbId)].ability]),
           initiative:source.initiative,turnOrder:source.turnOrder,
           types:returning&&state.sceneBaseTypes?.[nextMon.values.dbId]!==undefined?returning.types:[nextMon.values.type1,nextMon.values.type2].filter(Boolean).join('/'),
-          hpCurrent:nextMon.values.hpCurrent,hpMax:nextMon.values.hpMax,
+          stanceHp:returning?.stanceHp,hpCurrent:nextMon.values.hpCurrent+(returning?.stanceHp?.remaining??0),hpMax:nextMon.values.hpMax+(returning?.stanceHp?.extra??0),
           willCurrent:nextMon.values.willCurrent,willMax:nextMon.values.willMax,
           defense:nextMon.values.def??1,specialDefense:nextMon.values.spd??1
         };
@@ -5039,6 +5091,7 @@ export async function mutateBattle(
       newEvents.push({kind:'switch',label:`Cambio: ${source.publicName} → ${monName}`,key:nextKey});
       responsePayload={switchedTo:nextKey};
     }else if(pending.kind==='mega'&&source&&source.pokemonId){
+      if(source.stanceHp)fail(409,'MEGA_UNAVAILABLE');
       if(source.trainerId&&state.megaUsed?.[String(source.trainerId)]!==undefined)fail(409,'MEGA_ALREADY_USED','L’Allenatore ha già usato la Megaevoluzione.');
       await refreshActionVitals(db,campaign,state,source);
       if(!source.active||!source.trainerId||!source.hpCurrent||!source.willCurrent)fail(409,'MEGA_UNAVAILABLE');
@@ -5495,6 +5548,10 @@ export async function mutateBattle(
     for(const member of Object.values(state.participants)){
       const id=member.pokemonId;
       if(!id)continue;
+      if(member.stanceHp){
+        member.hpCurrent!-=member.stanceHp.remaining;member.hpMax!-=member.stanceHp.extra;
+        delete member.stanceHp;
+      }
       const selected=state.abilitySelections?.[id]?.ability;
       if(selected&&state.sceneAbilities?.[id])member.abilities=abilitySlugs([selected]);
       if(state.sceneBaseTypes?.[id]!==undefined)member.types=state.sceneBaseTypes[id];

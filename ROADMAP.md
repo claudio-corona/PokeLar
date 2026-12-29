@@ -26,7 +26,7 @@ TODO da iniziare o parziale · IN_PROGRESS in lavorazione · IMPLEMENTED codice 
 | ID | Task e obiettivo | Dipende da | Agente | Stato | Criterio di completamento |
 |---|---|---|---|---|---|
 | 2.01 | Validare interpretazioni e cataloghi Pokérole | 1.04 | Codex | BLOCKED | Pagine autorizzate o decisioni del proprietario disponibili per i punti dubbi. Scostamenti classificati in GAME_RULES |
-| 2.02 | Collegare Torre di Comando e abilità di forma | 1.03 | Codex | IN_PROGRESS | Torre di Comando collegata al Worker. Chiavi forma e risoluzione per numero Pokédex disponibili (0081). Pancialterna collegata a fine round. Restano le altre forme e collaudo D1. Confrontati i due planner. Abbinamento singolo e multiplo, bonus, danno, vincolo e rilascio atomici senza dati altrui |
+| 2.02 | Collegare Torre di Comando e abilità di forma | 1.03 | Codex | IN_PROGRESS | Torre di Comando collegata al Worker. Chiavi forma e risoluzione per numero Pokédex disponibili (0081). Pancialterna collegata a fine round. Accendilotta con scelta Master, statistiche e PS condivisi verificata localmente. Restano le altre forme e collaudo D1. Confrontati i due planner. Abbinamento singolo e multiplo, bonus, danno, vincolo e rilascio atomici senza dati altrui |
 | 2.03 | Verificare danni, reazioni e automazioni | 1.04 | Codex | IMPLEMENTED | Precisione, quattro danni, difese, area progressiva, Volontà, rinuncia, fine round e registro concordano nei casi approvati |
 | 2.04 | Completare risoluzione e persistenza delle battaglie | 2.01, 2.02, 2.03 | Codex | TODO | Profili richiesti per mosse, abilità, strumenti, condizioni, cattura e Mega risolti dal Worker. Rientro, doppia conferma e fine scena preservano schede e inventari |
 

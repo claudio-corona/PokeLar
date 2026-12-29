@@ -4,7 +4,7 @@ import {wildEntry} from './team.ts';
 
 type Row={pokemon:number;profile:string;card:string;porygon:number;blocked:string|null};
 export type WildCards=Map<number,Row>;
-type Subject={pokemonId:number|null;trainerId:number|null;captured?:boolean;hpCurrent?:number;willCurrent?:number;
+type Subject={stanceHp?:{extra:number;remaining:number};pokemonId:number|null;trainerId:number|null;captured?:boolean;hpCurrent?:number;willCurrent?:number;
   statusCondition?:string|null;hpMax?:number;willMax?:number};
 type Write={sql:string;args:(string|number|null)[]};
 
@@ -45,7 +45,8 @@ export const wildGuard=`AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EX
         AND (t.value->>'$.pokemonId')=w.pokemon)))`;
 
 export function wildVitals(cards:WildCards,campaign:string,participants:Record<string,Subject>,writes?:Write[]){
-  for(const p of Object.values(participants)){
+  for(const raw of Object.values(participants)){
+    const p=raw.stanceHp?{...raw,hpCurrent:raw.hpCurrent!-raw.stanceHp.remaining,hpMax:raw.hpMax!-raw.stanceHp.extra}:raw;
     if(!p.pokemonId||p.trainerId||p.captured)continue;
     const row=cards.get(p.pokemonId);
     if(!row)fail(409,'WILD_POKEMON_UNAVAILABLE');

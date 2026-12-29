@@ -11,6 +11,8 @@
 
 ## Ultimo lavoro completato
 
+Codex · 2.02, base d53846a. Accendilotta per #681 con scelta Master prima del turno, limiti della forma, difese e PS condivisi. I PS temporanei vengono assorbiti per primi, solo il danno eccedente rimane sulla scheda a fine scena. Verificati in SQLite permessi, menu, replay, cambio round, danno e rilascio. Da collaudare selvatici e D1. Restano Banco, Stato Zen, Gelofaccia e Sciamefusione.
+
 Codex · 2.02, base 3be1548. Pancialterna su #877 in fine round, proiezione della forma temporanea e tipo di Ruota d’Aura per le mosse ammesse dal catalogo. Verificati replay, ritorno e chiusura in SQLite. CI catalogo su MariaDB superata (16.511 righe). Restano Banco, Stato Zen, Gelofaccia, Accendilotta e Sciamefusione.
 
 Codex · 2.02, base ee6cf55. Catalogo forme 0081 con gruppo incrementale battleForms e controllo di coerenza. Strumenti tenuti collegati alle chiavi esatte. Risoluzione locale verificata per forma base, variante, assenza e ambiguità. Da collegare ai cambi di forma e ai ripristini.
