@@ -104,6 +104,29 @@ export type TrainingApproval = {
   trainerTest: TrainingTest;
 };
 
+// ── Request / decide contracts ──────────────────────────────────────────────
+
+export type TrainingBatchEntry = {
+  id: string;
+  pokemonId: number;
+  status: TrainingEntryStatus;
+  revision: string;
+  operationId: string | null;
+};
+
+export type TrainingBatchView = {
+  ok: true;
+  id: string;
+  entries: TrainingBatchEntry[];
+};
+
+export type TrainingDecision = {
+  ok: true;
+  id: string;
+  status: 'approved' | 'declined';
+  revision: string;
+};
+
 // ── Roll / session state (persisted in as_session_steps.result_json) ────────
 
 export type TrainingWillRecovery = {

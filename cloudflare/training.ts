@@ -20,8 +20,8 @@ import {countActivitySuccesses} from './battle-craft-rules.ts';
 import {applyActivityFateRoll} from './battle-activity-will.ts';
 import {draw} from './foraging-resolve.ts';
 import {TRAINING_ERRORS,TRAINING_COST_UT,TRAINING_MODIFIER_MAX,TRAINING_NOTE_MAX,TRAINING_POINTS_MAX,TRAINING_POOL_MAX,TRAINING_RANK_BONUS,TRAINING_RANK_BONUS_THRESHOLD,TRAINING_RECOVERY_POINTS,
-  type AsOperationRow,type AsParticipantRow,type AsSessionControlRow,type AsSessionStepRow,type AsTrainingEntryRow,
-  type SessionProjection,type TrainingApproval,type TrainingObedience,type TrainingOperationStatus,type TrainingRollMode,type TrainingRollRecord,type TrainingSessionState,type TrainingTest,type TrainingWillRecovery,type TrainingWillSnapshot} from './training-types.ts';
+  type AsOperationRow,type AsParticipantRow,type AsSessionControlRow,type AsSessionStepRow,type AsTrainingBatchRow,type AsTrainingEntryRow,
+  type SessionProjection,type TrainingApproval,type TrainingBatchView,type TrainingDecision,type TrainingEntryStatus,type TrainingObedience,type TrainingOperationStatus,type TrainingRollMode,type TrainingRollRecord,type TrainingSessionState,type TrainingTest,type TrainingWillRecovery,type TrainingWillSnapshot} from './training-types.ts';
 
 function err(key:keyof typeof TRAINING_ERRORS):never{
   return fail(TRAINING_ERRORS[key][0],key.toUpperCase(),TRAINING_ERRORS[key][1]);
@@ -682,4 +682,149 @@ export async function trainingRoll(db:D1Database,member:Member,actor:string,sess
       writes:writes.length?writes:undefined,
       guards:patches.length?{sql:'EXISTS(SELECT 1 FROM roster r WHERE r.campaign=? AND r.trainer=? AND r.revision=?)',params:[campaign,trainer,roster.revision]}:undefined};
   });
+}
+
+// ── R05.1c request / decide ───────────────────────────────────────────────
+// pokelar_as_training_request / pokelar_as_training_decide. Requests are free
+// (each Pokémon start is a separate AS debit); the legacy pre-cutover request
+// path (progression-service train_request, PHP api lines 79-87) belongs to
+// 3.01 and stays out, like the other unported legacy fallbacks.
+
+// pokelar_as_training_batch_view: the public shape of a batch's entries.
+async function trainingBatchView(db:D1Database,campaign:string,batchId:string):Promise<TrainingBatchView>{
+  const entries=await db.prepare('SELECT id,pokemon,status,revision,operation FROM as_training_entries WHERE campaign=? AND batch=? ORDER BY id')
+    .bind(campaign,batchId)
+    .all<{id:string;pokemon:number;status:TrainingEntryStatus;revision:number;operation:string|null}>();
+  return {ok:true,id:batchId,entries:entries.results.map(entry=>({id:entry.id,pokemonId:entry.pokemon,
+    status:entry.status,revision:String(entry.revision),operationId:entry.operation}))};
+}
+
+// pokelar_as_training_request: a free multi-Pokémon training request. One
+// batch inserts the batch row — the anchor re-evaluates membership, window,
+// budget, PG trainer, battle and busy-operation guards atomically — plus one
+// entry per Pokémon gated on the anchor row. A lost race changes nothing and
+// the replay lookup by (actor, request_key) tells a genuine replay from a
+// stolen key. PHP holds FOR UPDATE row locks and wraps the inserts in a
+// savepoint; the CF anchor plus gated inserts cover both.
+export async function trainingRequest(db:D1Database,member:Member,actor:string,requestKey:unknown,command:unknown):Promise<TrainingBatchView>{
+  if(member.role!=='trainer'||!member.trainerId)err('accessDenied');
+  if(!isValidActivityRequestKey(requestKey))err('invalidRequestKey');
+  const cmd=command&&typeof command==='object'&&!Array.isArray(command)?command as Record<string,unknown>:null;
+  if(!cmd||Object.keys(cmd).some(key=>!['pokemonIds','description','day','windowRevision','budgetRevision'].includes(key))||
+    !Array.isArray(cmd.pokemonIds)||cmd.pokemonIds.length===0||cmd.pokemonIds.length>50||
+    typeof cmd.description!=='string'||!cmd.description.trim()||cmd.description.length>1000||
+    !Number.isInteger(cmd.day)||(cmd.day as number)<0)err('invalidRequest');
+  const ids=cmd.pokemonIds as number[],day=cmd.day as number;
+  for(const pid of ids)if(!Number.isInteger(pid)||(pid as number)<1)err('invalidPokemon');
+  if(new Set(ids).size!==ids.length)err('duplicatePokemon');
+  if(!camUint(cmd.windowRevision)||!camUint(cmd.budgetRevision))err('invalidContext');
+  const canonical=canonicalActivityCommandJson('training-batch',cmd);
+  if(!canonical.ok)err('commandNotNormalized');
+  const payloadHash=await hash(canonical.payload);
+  const trainer=Number(member.trainerId),campaign=member.campaignId;
+  const root=await trainingRoot(db,campaign);
+  if(root.status!=='active')err('campaignUnavailable');
+  const existing=await db.prepare('SELECT * FROM as_training_batches WHERE campaign=? AND actor=? AND request_key=?')
+    .bind(campaign,actor,requestKey).first<AsTrainingBatchRow>();
+  if(existing){
+    if(existing.trainer!==trainer||existing.payload_hash!==payloadHash)err('requestUsed');
+    return trainingBatchView(db,campaign,existing.id);
+  }
+  if(dayFromHour(root.hour)!==day)err('dayChanged');
+  const window=await trainingWindow(db,campaign,day);
+  const budget=await trainingBudget(db,campaign,trainer,day);
+  if(!window.enabled||!budget.enabled)err('activitiesClosed');
+  if(window.revision!==cmd.windowRevision||budget.revision!==cmd.budgetRevision||2*ids.length>budget.remainingUT)err('contextChanged');
+  // assert_idle without the training exclusion: an open training session also
+  // blocks a new request (PHP passes no allowTraining flag on this path).
+  const busy=await db.prepare(`SELECT 1 FROM as_operations WHERE campaign=? AND trainer=? AND status='started' LIMIT 1`)
+    .bind(campaign,trainer).first();
+  if(busy)err('trainerBusy');
+  await assertNoBattle(db,campaign,trainer);
+  for(const pid of ids){await trainingSubject(db,campaign,trainer,pid);await trainingUnused(db,campaign,pid,day);}
+  const batch=crypto.randomUUID();
+  const writes=[
+    // Anchor: request preconditions re-evaluated atomically at batch time.
+    db.prepare(`INSERT INTO as_training_batches(id,campaign,trainer,actor,context_revision,canonical_day,request_key,payload_hash,description)
+      SELECT ?,?,?,?,?,?,?,?,?
+      WHERE EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND trainerId=? AND role='trainer' AND status='active' AND revision=?)
+      AND EXISTS(SELECT 1 FROM activity_windows WHERE campaign=? AND day=? AND enabled=1 AND revision=?)
+      AND EXISTS(SELECT 1 FROM activity_budgets WHERE campaign=? AND trainer=? AND day=? AND enabled=1 AND revision=? AND budget-spent>=?)
+      AND EXISTS(SELECT 1 FROM trainers t WHERE t.campaign=? AND t.id=? AND t.trainerType='PG')
+      AND NOT (${trainerInBattle})
+      AND NOT EXISTS(SELECT 1 FROM scene_battle_subjects sbs WHERE sbs.campaign=? AND sbs.kind='trainer' AND sbs.subject=?)
+      AND NOT EXISTS(SELECT 1 FROM as_operations o WHERE o.campaign=? AND o.trainer=? AND o.status='started')
+      ON CONFLICT(campaign,actor,request_key) DO NOTHING`)
+      .bind(batch,campaign,trainer,actor,member.revision,day,requestKey,payloadHash,(cmd.description as string).trim(),
+        campaign,actor,String(trainer),member.revision,
+        campaign,day,Number(cmd.windowRevision),
+        campaign,trainer,day,Number(cmd.budgetRevision),2*ids.length,
+        campaign,trainer,
+        campaign,trainer,campaign,trainer,
+        campaign,trainer),
+    // Entries: one per Pokémon, gated on the anchor row; charged_day and
+    // operation stay NULL so the requested-state CHECKs hold.
+    ...ids.map(pid=>db.prepare(`INSERT INTO as_training_entries(id,campaign,batch,pokemon,canonical_day)
+      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM as_training_batches WHERE campaign=? AND id=?)`)
+      .bind(crypto.randomUUID(),campaign,batch,pid,day,campaign,batch)),
+  ];
+  const [changed]=await db.batch(writes);
+  if(!changed.meta.changes){
+    const raced=await db.prepare('SELECT * FROM as_training_batches WHERE campaign=? AND actor=? AND request_key=?')
+      .bind(campaign,actor,requestKey).first<AsTrainingBatchRow>();
+    if(raced){
+      if(raced.trainer!==trainer||raced.payload_hash!==payloadHash)err('requestUsed');
+      return trainingBatchView(db,campaign,raced.id);
+    }
+    err('contextChanged');
+  }
+  return trainingBatchView(db,campaign,batch);
+}
+
+// pokelar_as_training_decide: Master approval or rejection of a requested
+// entry. PHP locks the entry FOR UPDATE; the CF UPDATE carries the
+// status/revision guard instead and the audit row lands in the same batch,
+// gated on the write via changes(). Approval re-validates the challenge shape,
+// the subject, the daily-unused rule and both tests before writing.
+export async function trainingDecide(db:D1Database,member:Member,actor:string,entryId:unknown,revision:unknown,approval:unknown):Promise<TrainingDecision>{
+  if(member.role!=='master'||member.status!=='active')err('accessDenied');
+  const campaign=member.campaignId;
+  const root=await trainingRoot(db,campaign);
+  if(root.status!=='active')err('campaignUnavailable');
+  // PHP rejects non-uint ids with 'Richiesta non valida.'; Cloudflare entry
+  // ids are uuid texts, so the guard covers only the empty/non-string case.
+  if(typeof entryId!=='string'||!entryId)err('invalidBody');
+  const entry=await db.prepare(`SELECT e.*,b.trainer,b.actor FROM as_training_entries e
+    JOIN as_training_batches b ON b.campaign=e.campaign AND b.id=e.batch
+    WHERE e.campaign=? AND e.id=?`).bind(campaign,entryId)
+    .first<AsTrainingEntryRow&{trainer:number;actor:string}>();
+  if(!entry)err('entryUnavailable');
+  if(entry.status!=='requested'||String(entry.revision)!==revision)err('entryChanged');
+  let status:'approved'|'declined'='declined';
+  let approvalJson:string|null=null;
+  if(approval!==null){
+    if(dayFromHour(root.hour)!==entry.canonical_day)err('dayChanged');
+    const ap=approval as Record<string,unknown>;
+    if(!approval||typeof approval!=='object'||Array.isArray(approval)||
+      Object.keys(ap).some(key=>!['activity','difficulty','pokemonTest','trainerTest'].includes(key))||
+      typeof ap.activity!=='string'||!ap.activity.trim()||ap.activity.length>1000||
+      typeof ap.difficulty!=='number'||!Number.isInteger(ap.difficulty)||ap.difficulty<1||ap.difficulty>50||
+      !ap.pokemonTest||typeof ap.pokemonTest!=='object'||Array.isArray(ap.pokemonTest)||
+      !ap.trainerTest||typeof ap.trainerTest!=='object'||Array.isArray(ap.trainerTest))err('invalidChallenge');
+    const subject=await trainingSubject(db,campaign,entry.trainer,entry.pokemon);
+    await trainingUnused(db,campaign,entry.pokemon,entry.canonical_day);
+    await trainingTest(db,campaign,subject,ap.pokemonTest,true);
+    await trainingTest(db,campaign,subject,ap.trainerTest,false);
+    status='approved';
+    approvalJson=JSON.stringify(ap);
+  }
+  const [changed]=await db.batch([
+    db.prepare(`UPDATE as_training_entries SET status=?,approval_json=?,revision=revision+1
+      WHERE campaign=? AND id=? AND status='requested' AND revision=?`)
+      .bind(status,approvalJson,campaign,entryId,entry.revision),
+    db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1`)
+      .bind(campaign,actor,'as.training.decide'),
+  ]);
+  if(!changed.meta.changes)err('entryChanged');
+  return {ok:true,id:entryId,status,revision:String(entry.revision+1)};
 }
