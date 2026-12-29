@@ -190,7 +190,7 @@ type PendingAction={
 };
 type CombatEffectsEntry={
   schoolingDue?:number;schoolingCancelled?:boolean;
-  zenChecked?:boolean;
+  constructBase?:string;zenChecked?:boolean;
   iceOriginal?:string;iceFaceHp?:number;iceBrokenRound?:number;iceColdSince?:number;
   stanceRound?:number;
   commanderTarget?:string;commanderBlocked?:boolean;commanderOptions?:Record<string,string>;
@@ -673,6 +673,53 @@ function checkSchoolHealing(state:BattleState,p:BattleParticipant,before:number,
   if(after*2>p.hpMax!)delete fx.schoolingCancelled;
 }
 
+async function syncPowerConstruct(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[],roundEnd=false){
+  for(const p of Object.values(state.participants)){
+    const id=p.pokemonId;
+    if(!id||p.captured||!p.active||!p.hpCurrent||!p.speciesId||state.sceneEnded||
+      gasSuppressed.has(p)||!hasAbility(p,'power-construct','sciamefusione')||state.battleForms[id]?.mega)continue;
+    const fx=ensureCombatEffect(state,p.key);
+    if(fx.constructBase!==undefined&&(!roundEnd||p.hpCurrent*2>p.hpMax!))continue;
+    const tx=mutationStates.get(db)!;
+    const card=p.trainerId?(await battleProfiles(db,campaign,[id])).get(id):JSON.parse(tx.wild.get(id)!.profile);
+    if(!card||card.speciesId!==p.speciesId)fail(409,'BATTLE_PARTICIPANT_STALE');
+    if(fx.constructBase===undefined){
+      const original=await db.prepare("SELECT form_key FROM battle_form_keys f JOIN species s ON s.id=f.species WHERE s.id=? AND s.dex='#718'")
+        .bind(p.speciesId).first<{form_key:string}>();
+      if(!original||!['zygarde-10','','zygarde-100'].includes(original.form_key))continue;
+      fx.constructBase=original.form_key;
+    }
+    const saved=card.battleProfile?.battlePersistentForm;
+    const resume=state.battleForms[id]===undefined&&saved&&['','zygarde-100'].includes(saved.slug);
+    const current=state.battleForms[id]?.slug??fx.constructBase;
+    if(!resume&&!roundEnd)continue;
+    const plan=planFormRound({state:{round:state.round,participants:{[p.key]:p}},
+      cardsByPokemonId:{[id]:{catalogFormKey:current,hpCurrent:p.hpCurrent,hpMax:p.hpMax!,abilities:['power-construct']}}});
+    const action=plan.actions.find(a=>a.kind==='powerConstruct');
+    if(!resume&&!action)continue;
+    const target=await resolveBattleForm(db,p.speciesId,resume?saved.slug:action!.form);
+    const base=await resolveBattleForm(db,p.speciesId,fx.constructBase);
+    if(!target||!base||!card.stats||resume&&target.speciesId!==saved.speciesId)fail(409,'FORM_UNAVAILABLE');
+    const defense=await currentBattleDefense(db,campaign,id);
+    const settings=defense?JSON.parse(defense.snapshot).settings:null;
+    const stats=formOffsets(card.stats,base.template,target.template,Boolean(settings&&JSON.parse(settings).defenseMode==='tabletop'));
+    if(!stats)fail(409,'FORM_UNAVAILABLE');
+    const missing=p.hpMax!-p.hpCurrent!;
+    await setFormMax(db,campaign,state,p,stats.hp);
+    const next={slug:target.slug,speciesId:target.speciesId};
+    state.battleForms[id]={...next,offsets:stats.delta,formName:String(target.template.formName??''),
+      spriteUrl:typeof target.template.spriteUrl==='string'?target.template.spriteUrl:undefined};
+    if(resume)continue;
+    const blocked=await hasCampaignHealBlock(db,campaign,id,p.trainerId);
+    const restore=Math.max(1,p.hpMax!-(blocked?missing:0));
+    await applyParticipantHpDelta(db,campaign,state,p,restore-p.hpCurrent!,p.willMax!-p.willCurrent!,false);
+    state.conditions[p.key]={};
+    if(state.will[p.key])state.will[p.key].spentLast=false;
+    writePersistentForm(tx,campaign,p,next);
+    events.push({kind:'ability',key:p.key,public:false,label:blocked?p.name+' · Sciamefusione · recupero PS bloccato':action!.message});
+  }
+}
+
 async function syncZen(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[],roundEnd=false){
   if(state.sceneEnded)return;
   const now=Math.floor(Date.now()/1000);
@@ -935,6 +982,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   await syncZen(db,campaign,state,newEvents,true);
   await syncIceFaces(db,campaign,state,newEvents,true);
   await finishHungerSwitch(db,state,newEvents);
+  await syncPowerConstruct(db,campaign,state,newEvents,true);
   for(const p of Object.values(state.participants))await updateFury(db,campaign,state,p,newEvents);
   await finishCloseoutRound(db,campaign,state,newEvents);
   await resolveGrudge(db,campaign,state,newEvents);
@@ -3863,7 +3911,10 @@ export async function mutateBattle(
   let name=row.name;
   const newEvents:Record<string,unknown>[]=[];
   let syncScene=false;
-  if(status==='active'||status==='paused')await syncZen(db,campaign,state,newEvents);
+  if(status==='active'||status==='paused'){
+    await syncZen(db,campaign,state,newEvents);
+    await syncPowerConstruct(db,campaign,state,newEvents);
+  }
   let commanderChoice:{key:string;target:string}|undefined;
   let responsePayload:Record<string,unknown>={};
 
@@ -5823,7 +5874,10 @@ export async function mutateBattle(
   if(status==='active'||status==='paused'||action==='end')
     await syncCommander(db,campaign,battleId,state,newEvents,commanderChoice);
   if(status==='active')syncAbilityWeather(state,activeBefore,newEvents);
-  if(status==='active'||status==='paused')await syncZen(db,campaign,state,newEvents);
+  if(status==='active'||status==='paused'){
+    await syncZen(db,campaign,state,newEvents);
+    await syncPowerConstruct(db,campaign,state,newEvents);
+  }
   if(status==='active'||status==='paused')await syncIceFaces(db,campaign,state,newEvents);
   if((status==='active'||status==='paused')&&!state.sceneEnded&&abilitiesReady(state))
     await triggerBattleBerries(db,campaign,state,newEvents);

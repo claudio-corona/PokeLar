@@ -4443,6 +4443,55 @@ for(const wait of [0,1,2]){
   sql.exec('ROLLBACK TO school; RELEASE school');
 }
 
+{
+  sql.exec(`SAVEPOINT construct;
+    INSERT INTO species(id,dex) VALUES(90718,'#718'),(90719,'#718'),(90720,'#718');
+    INSERT INTO battle_form_keys VALUES(90718,'zygarde-10'),(90719,''),(90720,'zygarde-100');
+    INSERT INTO pokemon_templates VALUES
+      (90718,'{"stats":{"str":1,"vit":4,"dex":2,"spe":1,"ins":4},"hpBase":4}'),
+      (90719,'{"stats":{"str":4,"vit":1,"dex":2,"spe":4,"ins":1},"hpBase":7,"attrLimits":{"strMax":4}}');
+    INSERT INTO pokemon_templates SELECT 90720,template FROM pokemon_templates WHERE species=90718;
+    UPDATE profiles SET profile=json_set(profile,'$.speciesId',90718,'$.dexNumber','#718',
+      '$.stats',json('{"str":1,"vit":4,"dex":2,"spe":1,"ins":4}'),
+      '$.abilities',json('[{"id":718,"name":"Sciamefusione","slug":"power-construct"}]'))
+      WHERE campaign='master' AND pokemon=80;`);
+  let id=(await (await call('1','battle','POST',{name:'Construct'})).json()).id;
+  const post=async(body,status=200,actor='1')=>{
+    const res=await call(actor,'battle/'+id,'POST',body);
+    assert.equal(res.status,status,await res.text());
+  };
+  const read=()=>JSON.parse(sql.prepare("SELECT state_json FROM battle_encounters WHERE campaign='master' AND id=?").get(id).state_json);
+  const key='p:80',hp=()=>read().participants[key].hpCurrent;
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Enemy',team:'red',hpMax:10});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'start'});
+  const saved=()=>JSON.parse(sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile).battleProfile?.battlePersistentForm;
+  for(const slug of ['','zygarde-100']){
+    await post({action:'participant',key,hpDelta:1-hp(),willDelta:-1});
+    await post({action:'next',requestId:'construct-'+slug});
+    await post({action:'next',requestId:'construct-'+slug});
+    assert.equal(saved().slug,slug);
+    const p=read().participants[key];
+    assert.equal(hp(),p.hpMax);
+    assert.equal(p.willCurrent,p.willMax);
+  }
+  await post({action:'participant',key,hpDelta:1-hp()});
+  await post({action:'next'});
+  assert.equal(hp(),1);
+  await post({action:'end'});
+  assert.equal(saved().slug,'zygarde-100');
+  id=(await (await call('1','battle','POST',{name:'Return'})).json()).id;
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Enemy',team:'red',hpMax:10});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'start'});
+  assert.equal(read().battleForms[80].slug,'zygarde-100');
+  assert.equal(hp(),1);
+  await post({action:'end'});
+  sql.exec('ROLLBACK TO construct; RELEASE construct');
+}
+
 // Ice Face absorbs damage, persists between battles and needs a full cold round.
 {
   sql.exec(`SAVEPOINT ice_face;
