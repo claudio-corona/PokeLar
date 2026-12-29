@@ -10,6 +10,7 @@
 3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Primo punto incompleto: catalogo read/master_read. Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
 
 ## Ultimo lavoro completato
+Codex · 1.04 su base 7f2138e. Controllo dei vincoli SQLite e ripresa di --append-media con verifica dei riferimenti esistenti prima delle scritture. Prova sintetica locale su resources con due invii, una riga e un solo PUT. MIME discordante respinto. Mancano confronto reale D1 e R2 e recupero CAMERA differito. Nessuna scrittura remota sui dati.
 
 Codex · 1.03 su base 6da5ffb. Logout esplicito Worker con revoca del singolo bearer e controllo revisione al consumo del ticket. TypeScript e smoke Worker superati con Google simulato, due campagne, archivio, media, riuso ticket e scadenza. Resta la prova reale dopo ricarica completa. Il bearer resta solo in memoria e offline la revoca remota non è garantita.
 

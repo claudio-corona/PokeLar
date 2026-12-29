@@ -60,6 +60,7 @@ const bytes=key=>readFileSync(join(dir,'objects',key.slice(-64)));
 for(const key of objects){
   if(!/^pokelar\/v1\/[a-f0-9]{64}$/.test(key)||hash(bytes(key))!==key.slice(-64))throw Error('Oggetto mancante o corrotto');
 }
+if(db.prepare('PRAGMA foreign_key_check').get())throw Error('Riferimenti locali incoerenti');
 console.log(rows.length+' righe verificate, '+objects.size+' oggetti verificati.');
 if(mode==='--check')process.exit(0);
 if(existsSync(join(dir,"incomplete")))throw Error("Esportazione di sola prova");
@@ -80,6 +81,7 @@ async function query(sql,params=[]){
   if(!data.success||!data.result?.[0]?.success)throw Error('Importazione D1 interrotta');
   return data.result[0].results;
 }
+const existingObjects=new Set();
 const appendMedia=mode==='--append-media';
 if(appendMedia&&(audioOnly||existsSync(join(dir,'deferred'))))throw Error('Serve un estratto completo con i file');
 if(appendMedia){
@@ -118,29 +120,37 @@ if(appendMedia){
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_machinery_media '))){
     const [campaign,asset]=file.params;
     const url='/api/media/asset/'+asset;
-    const existing=await query('SELECT object_key,mime FROM scene_machinery_media WHERE campaign=? AND asset=?',[campaign,asset]);
-    if(existing.length){
-      if(existing[0].object_key!==file.params[2]||existing[0].mime!==file.params[3])throw Error('Sfondo macchinario già presente con contenuto diverso');
-      continue;
-    }
     const attached=await query(`SELECT 1 FROM scene_entity_models WHERE campaign=? AND record->>'$.config.machinery.backgroundImageUrl'=?
       UNION ALL SELECT 1 FROM scene_entity_instances WHERE campaign=? AND record->>'$.config.machinery.backgroundImageUrl'=? LIMIT 1`,
     [campaign,url,campaign,url]);
     if(attached.length)grants.push(file);
   }
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_portraits '))){
-    const [campaign,trainer,key,mime]=file.params;
+    const [campaign,trainer]=file.params;
     const source=db.prepare('SELECT name,trainerType,trnrCode FROM trainers WHERE campaign=? AND id=?').get(campaign,trainer);
     if(!(await query('SELECT 1 FROM trainers WHERE campaign=? AND id=? AND name=? AND trainerType=? AND trnrCode IS ?',
       [campaign,trainer,source.name,source.trainerType,source.trnrCode])).length)throw Error('Allenatore del ritratto non corrispondente');
-    const [prior]=await query('SELECT object_key,mime FROM scene_portraits WHERE campaign=? AND trainer=?',[campaign,trainer]);
-    if(prior){
-      if(prior.object_key!==key||prior.mime!==mime)throw Error('Ritratto già presente con contenuto diverso');
-    }else grants.push(file);
+    grants.push(file);
   }
   objects.clear();
   commands.length=0;
-  for(const grant of grants){objects.add(grant.params.at(-2));commands.push(grant);}
+  // Resume a partial upload without overwriting a changed D1 grant.
+  for(const grant of grants){
+    const table=grant.sql.split(' ')[2];
+    const keys=grant.params.slice(0,-2);
+    const columns=table==='resources'?['campaign','account','context','route']:
+      ['campaign',({archive_files:'ref',scene_map_assets:'asset',scene_player_maps:'map',
+        scene_machinery_media:'asset',scene_portraits:'trainer'})[table]];
+    if(!columns.at(-1)||columns.length!==keys.length)throw Error('Formato riferimento media inatteso');
+    const where=columns.map(name=>name+'=?').join(' AND ');
+    const [existing]=await query('SELECT object_key,mime FROM '+table+' WHERE '+where,keys);
+    const key=grant.params.at(-2);
+    if(existing&&(existing.object_key!==key||existing.mime!==grant.params.at(-1)))
+      throw Error('Riferimento media già presente con contenuto diverso in '+table);
+    objects.add(key);
+    if(existing)existingObjects.add(key);
+    else commands.push(grant);
+  }
 }
 const extension=mode==='--stock';
 if(extension){
@@ -189,7 +199,7 @@ if(managed.result?.enabled!==false||!Array.isArray(custom.result?.domains)||cust
   throw Error('Verificare che il bucket R2 sia privato');
 for(const key of objects){
   const path='/r2/buckets/'+bucket+'/objects/'+key;
-  await api(path,'PUT',bytes(key));
+  if(!existingObjects.has(key))await api(path,'PUT',bytes(key));
   if(hash(Buffer.from(await (await api(path)).arrayBuffer()))!==key.slice(-64))throw Error('Verifica R2 fallita');
 }
 // Keep credentials disabled until all rows have been verified.
