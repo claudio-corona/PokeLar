@@ -28,3 +28,14 @@ export function formOffsets(sheet:Stats,base:Template,target:Template,tabletop:b
   const hp=Number(target.hpBase)-Number(base.hpBase)+delta.vit;
   return Number.isInteger(hp)?{delta,hp}:null;
 }
+
+// Rome is ahead of UTC. Read the offset at the destination midnight so
+// crossing a daylight-saving boundary does not assume a 24-hour day.
+export function nextRomeMidnight(now:number){
+  const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',hourCycle:'h23',
+    year:'numeric',month:'numeric',day:'numeric',hour:'numeric'});
+  const parts=(ms:number)=>Object.fromEntries(fmt.formatToParts(ms).map(p=>[p.type,Number(p.value)]));
+  const local=parts(now*1000);
+  const next=Date.UTC(local.year,local.month-1,local.day+1);
+  return next/1000-parts(next).hour*3600;
+}

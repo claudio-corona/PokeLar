@@ -4352,6 +4352,52 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   sql.exec("DELETE FROM held_catalog WHERE campaign='master' AND item=9901");
 }
 
+{
+  const {nextRomeMidnight}=await import('./battle-form-catalog.ts');
+  for(const [from,to] of [['2026-03-29T00:00Z','2026-03-29T22:00Z'],['2026-10-25T00:00Z','2026-10-25T23:00Z']])
+    assert.equal(nextRomeMidnight(Date.parse(from)/1000),Date.parse(to)/1000);
+}
+for(const base of ['','darmanitan-galarian']){
+  const target=(base||'darmanitan')+'-zen';
+  sql.exec(`SAVEPOINT zen;
+    INSERT INTO species(id,dex) VALUES(90555,'#555'),(90556,'#555');
+    INSERT INTO battle_form_keys VALUES(90555,'${base}'),(90556,'${target}');
+    INSERT INTO pokemon_templates VALUES
+      (90555,'{"stats":{"str":1,"vit":4,"dex":2,"spe":1,"ins":4},"hpBase":4}'),
+      (90556,'{"stats":{"str":4,"vit":1,"dex":2,"spe":4,"ins":1},"types":"Fire / Psychic","hpBase":7,"attrLimits":{"strMax":4}}');
+    UPDATE profiles SET profile=json_set(profile,'$.speciesId',90555,'$.dexNumber','#555',
+      '$.stats',json('{"str":1,"vit":4,"dex":2,"spe":1,"ins":4}'),
+      '$.abilities',json('[{"id":555,"name":"Stato Zen","slug":"zen-mode"}]'))
+      WHERE campaign='master' AND pokemon=80;`);
+  const id=(await (await call('1','battle','POST',{name:'Zen'})).json()).id;
+  const post=async(body,status=200,actor='1')=>{
+    const res=await call(actor,'battle/'+id,'POST',body);
+    assert.equal(res.status,status,await res.text());
+  };
+  const read=()=>JSON.parse(sql.prepare("SELECT state_json FROM battle_encounters WHERE campaign='master' AND id=?").get(id).state_json);
+  const key='p:80',hp=()=>read().participants[key].hpCurrent;
+  await post({action:'add',kind:'pokemon',trainerId:2,pokemonId:80,team:'blue'});
+  await post({action:'add',kind:'pokemon',custom:true,name:'Enemy',team:'red',hpMax:10});
+  await selectOwnedBattleAbilities(id);
+  await post({action:'start'});
+  const saved=()=>JSON.parse(sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile).battleProfile?.battlePersistentForm;
+  await post({action:'participant',key,hpDelta:8});
+  assert.ok(hp()*2>read().participants[key].hpMax);
+  await post({action:'next'});
+  assert.equal(saved(),undefined);
+  await post({action:'participant',key,hpDelta:1-hp()});
+  await post({action:'next',requestId:'zen-first'});
+  const form=saved();
+  assert.equal(form.slug,target);
+  assert.equal(read().participants[key].types,'Fire / Psychic');
+  assert.equal(hp(),1);
+  await post({action:'next',requestId:'zen-first'});
+  await post({action:'end'});
+  assert.deepEqual(saved(),form);
+  assert.equal(read().battleForms[80],undefined);
+  sql.exec('ROLLBACK TO zen; RELEASE zen');
+}
+
 // Ice Face absorbs damage, persists between battles and needs a full cold round.
 {
   sql.exec(`SAVEPOINT ice_face;

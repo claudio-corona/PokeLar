@@ -1,5 +1,5 @@
 import {planIceWeather,planFormRound} from './battle-form-abilities.ts';
-import {formOffsets,resolveBattleForm} from './battle-form-catalog.ts';
+import {formOffsets,nextRomeMidnight,resolveBattleForm} from './battle-form-catalog.ts';
 import {planCatalogShieldContact,type CatalogShieldContactSpec} from './battle-catalog-effects.ts';
 import {evaluateProfileShield,type ProfileShieldRecord,type ProfileShieldRule} from './battle-field-profiles.ts';
 import {buildAbilityChoices} from './battle-ability-choices-planner.ts';
@@ -188,6 +188,7 @@ type PendingAction={
   createdAt:string;
 };
 type CombatEffectsEntry={
+  zenChecked?:boolean;
   iceOriginal?:string;iceFaceHp?:number;iceBrokenRound?:number;iceColdSince?:number;
   stanceRound?:number;
   commanderTarget?:string;commanderBlocked?:boolean;commanderOptions?:Record<string,string>;
@@ -245,7 +246,7 @@ type BattleState={
   will:Record<string,{painIgnored:number;spentLast:boolean;roundMode:'reroll'|'fate'|null;round:number}>;
   obedience:Record<string,boolean>;
   combatEffects:Record<string,CombatEffectsEntry>;
-  battleForms:Record<string,{mega?:MegaFormRecord;slug?:string;offsets?:Record<string,number>;speciesId?:number;formName?:string;spriteUrl?:string}>;
+  battleForms:Record<string,{mega?:MegaFormRecord;slug?:string;expiresAt?:number;previousTypes?:string;offsets?:Record<string,number>;speciesId?:number;formName?:string;spriteUrl?:string}>;
   abilitySelections?:Record<string,{ability:BattleAbility;selectedBy:string}>;
   megaUsed?:Record<string,number>;
   environment?:{v6?:string[];v6Night?:boolean;legacyTerrainV6?:string[]};
@@ -629,6 +630,72 @@ async function setFormMax(db:D1Database,campaign:string,state:BattleState,p:Batt
   }
 }
 
+async function syncZen(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[],roundEnd=false){
+  if(state.sceneEnded)return;
+  const now=Math.floor(Date.now()/1000);
+  for(const p of Object.values(state.participants)){
+    const id=p.pokemonId;
+    if(!id||p.captured||!p.speciesId||state.battleForms[id]?.mega)continue;
+    const existing=state.battleForms[id];
+    if(existing?.expiresAt){
+      if(existing.expiresAt>now)continue;
+      if(existing.previousTypes!==undefined)p.types=existing.previousTypes;
+      await setFormMax(db,campaign,state,p,0);
+      delete state.battleForms[id];
+    }
+    if(!p.active||!p.hpCurrent||gasSuppressed.has(p)||!hasAbility(p,'zen-mode','stato-zen'))continue;
+    const fx=ensureCombatEffect(state,p.key);
+    if(fx.zenChecked&&(!roundEnd||p.hpCurrent*2>p.hpMax!))continue;
+    const tx=mutationStates.get(db)!;
+    const card=p.trainerId?(await battleProfiles(db,campaign,[id])).get(id):JSON.parse(tx.wild.get(id)!.profile);
+    if(!card||card.speciesId!==p.speciesId)fail(409,'BATTLE_PARTICIPANT_STALE');
+    const original=await db.prepare("SELECT form_key FROM battle_form_keys f JOIN species s ON s.id=f.species WHERE s.id=? AND s.dex='#555'")
+      .bind(p.speciesId).first<{form_key:string}>();
+    if(!original||!['','darmanitan-galarian'].includes(original.form_key))continue;
+    fx.zenChecked=true;
+    const expected=original.form_key?'darmanitan-galarian-zen':'darmanitan-zen';
+    const stored=card.battleProfile?.battlePersistentForm;
+    const resume=stored?.slug===expected&&Number.isSafeInteger(stored.expiresAt)&&stored.expiresAt>now;
+    if(!resume&&!roundEnd)continue;
+    const result=planFormRound({state:{round:state.round,participants:{[p.key]:p}},
+      cardsByPokemonId:{[id]:{dexNumber:555,species:original.form_key||'darmanitan',
+        hpCurrent:p.hpCurrent,hpMax:p.hpMax!,abilities:['zen-mode']}}});
+    const action=result.actions.find(a=>a.kind==='zenMode');
+    if(!resume&&action?.form!==expected)continue;
+    const target=await resolveBattleForm(db,p.speciesId,expected);
+    const base=await resolveBattleForm(db,p.speciesId,original.form_key);
+    if(!target||!base||!card.stats||resume&&target.speciesId!==stored.speciesId)fail(409,'FORM_UNAVAILABLE');
+    const defense=await currentBattleDefense(db,campaign,id);
+    const settings=defense?JSON.parse(defense.snapshot).settings:null;
+    const stats=formOffsets(card.stats,base.template,target.template,Boolean(settings&&JSON.parse(settings).defenseMode==='tabletop'));
+    if(!stats)fail(409,'FORM_UNAVAILABLE');
+    await setFormMax(db,campaign,state,p,stats.hp);
+    const next={slug:expected,speciesId:target.speciesId,expiresAt:resume?stored.expiresAt:nextRomeMidnight(now)};
+    state.battleForms[id]={...next,offsets:stats.delta,previousTypes:p.types??'',formName:String(target.template.formName??''),
+      spriteUrl:typeof target.template.spriteUrl==='string'?target.template.spriteUrl:undefined};
+    if(typeof target.template.types==='string'){
+      (state.sceneBaseTypes??={})[id]??=p.types??'';
+      p.types=target.template.types;
+    }
+    if(!resume){
+      writePersistentForm(tx,campaign,p,next);
+      events.push({kind:'ability',key:p.key,public:false,label:action!.message});
+    }
+  }
+}
+
+function writePersistentForm(tx:MutationState,campaign:string,p:BattleParticipant,form:{slug:string;speciesId:number;expiresAt?:number}|null){
+  const table=p.trainerId?'profiles':'wild_profiles';
+  if(form){
+    tx.writes.push({sql:`UPDATE ${table} SET profile=json_set(profile,'$.battleProfile',
+      json_set(coalesce(profile->>'$.battleProfile','{}'),'$.battlePersistentForm',json(?)))
+      WHERE campaign=? AND pokemon=?`,args:[JSON.stringify(form),campaign,p.pokemonId]});
+  }else{
+    tx.writes.push({sql:`UPDATE ${table} SET profile=json_remove(profile,'$.battleProfile.battlePersistentForm')
+      WHERE campaign=? AND pokemon=?`,args:[campaign,p.pokemonId]});
+  }
+}
+
 async function syncIceFaces(db:D1Database,campaign:string,state:BattleState,events:Record<string,unknown>[],roundEnd=false){
   if(state.sceneEnded)return;
   for(const p of Object.values(state.participants)){
@@ -666,15 +733,7 @@ async function syncIceFaces(db:D1Database,campaign:string,state:BattleState,even
         spriteUrl:typeof target.template.spriteUrl==='string'?target.template.spriteUrl:undefined};
       fx.iceFaceHp=broken?0:2;
       if(!save)return;
-      const table=p.trainerId?'profiles':'wild_profiles';
-      if(broken||fx.iceOriginal!==''){
-        tx.writes.push({sql:`UPDATE ${table} SET profile=json_set(profile,'$.battleProfile',
-          json_set(coalesce(profile->>'$.battleProfile','{}'),'$.battlePersistentForm',json(?)))
-          WHERE campaign=? AND pokemon=?`,args:[JSON.stringify(next),campaign,id]});
-      }else{
-        tx.writes.push({sql:`UPDATE ${table} SET profile=json_remove(profile,'$.battleProfile.battlePersistentForm')
-          WHERE campaign=? AND pokemon=?`,args:[campaign,id]});
-      }
+      writePersistentForm(tx,campaign,p,broken||fx.iceOriginal!==''?next:null);
       events.push({kind:'ability',key:p.key,public:false,label:p.name+' · Gelofaccia · '+(broken?'ghiaccio infranto':'ghiaccio ripristinato')});
     };
     if(fx.iceOriginal===undefined){
@@ -825,6 +884,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   }
   await tickSeeds(db,campaign,state,newEvents);
   await finishAdvancedRound(db,campaign,state,newEvents);
+  await syncZen(db,campaign,state,newEvents,true);
   await syncIceFaces(db,campaign,state,newEvents,true);
   await finishHungerSwitch(db,state,newEvents);
   for(const p of Object.values(state.participants))await updateFury(db,campaign,state,p,newEvents);
@@ -3748,6 +3808,7 @@ export async function mutateBattle(
   let name=row.name;
   const newEvents:Record<string,unknown>[]=[];
   let syncScene=false;
+  if(status==='active'||status==='paused')await syncZen(db,campaign,state,newEvents);
   let commanderChoice:{key:string;target:string}|undefined;
   let responsePayload:Record<string,unknown>={};
 
@@ -5693,6 +5754,7 @@ export async function mutateBattle(
   if(status==='active'||status==='paused'||action==='end')
     await syncCommander(db,campaign,battleId,state,newEvents,commanderChoice);
   if(status==='active')syncAbilityWeather(state,activeBefore,newEvents);
+  if(status==='active'||status==='paused')await syncZen(db,campaign,state,newEvents);
   if(status==='active'||status==='paused')await syncIceFaces(db,campaign,state,newEvents);
   if((status==='active'||status==='paused')&&!state.sceneEnded&&abilitiesReady(state))
     await triggerBattleBerries(db,campaign,state,newEvents);
