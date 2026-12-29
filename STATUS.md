@@ -6,6 +6,7 @@ Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
+| 1.06 | Qwen locale | CRUD cataloghi Master, scritture inventario, acquisti Borsa/mensa, private workspace, pulizia campagna. Famiglie Luoghi/Entità (scritture luoghi, `/admin/requests`) rimandate per sovrapposizione con 3.04. |
 | 3.04 | Codex | Verifica dei flussi Entità e Luoghi. |
 
 Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualsiasi task libero delle fasi 0.00–3.00. Registrare qui solo prese in carico effettive e preservare quelle altrui. Nessun ordine tra macrofasi. Vedi [AGENTS](AGENTS.md) e [ROADMAP](ROADMAP.md). Tutti gli sviluppi futuri sono DEFERRED fino a sblocco esplicito del proprietario.
