@@ -2,7 +2,7 @@
 
 Porting da PHP/MariaDB a TypeScript / Cloudflare Workers / Hono / D1.
 Backend-only: niente modifiche a PHP, MariaDB o presentazione (AGENTS.md punti 2, 9, 10).
-Ultimo aggiornamento: task 3–4 (validazione subject/unused e training pool) completati.
+Ultimo aggiornamento: task 3–5 (validazione subject/unused, training pool e session engine) completati.
 
 ## 1. File già implementati
 
@@ -12,14 +12,14 @@ Ultimo aggiornamento: task 3–4 (validazione subject/unused e training pool) co
 | `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` | ✅ Questo documento. |
 | `cloudflare/training-types.ts` | ✅ Task 1 completato: tipi righe D1, contratti (TrainingTest/Approval, roll record, session state, request bodies), costanti di limite, stringhe di errore PHP esatte (TRAINING_ERRORS). `tsc --noEmit` → exit 0. |
 | `cloudflare/training-catalog.ts` | ✅ Task 2 completato: catalogo GET (trainer+master) con `dayFromHour`, `trainingWindow`, `trainingBudget`, `devicePowered`, `controlBlocked`, `subjectGuard`, proiezione sessione (incl. `sessionAuthMissing` per started senza control) e `choices` master. Rotta cablata in `activities-router.ts` (`/activities/training`, `/admin/activities/training`). `tsc --noEmit` → exit 0. |
-| `cloudflare/training.ts` | ✅ Task 3–4 completati: `trainingSubject` (validazione single-subject con obedience), `trainingUnused` (guard charged/execution/started) e `trainingTest` (pool trainer/pokemon con trait proiettati, skill canoniche strette, bonus grado, bounds 0..50). Helper condivisi `pokemonAttributes`, `trainerAttributes`, `pokemonSkillKeys`, `trainerSkillKeys` esportati da `training-catalog.ts`. Non ancora cablato nelle rotte (POST = task 8–9). `tsc --noEmit` → exit 0. |
+| `cloudflare/training.ts` | ✅ Task 3–5 completati: `trainingSubject` (validazione single-subject con obedience), `trainingUnused` (guard charged/execution/started), `trainingTest` (pool trainer/pokemon con trait proiettati, skill canoniche strette, bonus grado, bounds 0..50) e session engine R05.1b (`trainingSessionStart`, `trainingSessionAdvance`, `trainingMasterReconcile` con begin_locked, lock lifecycle `pokemon_training_locks`, replay per request_key, batch atomici con anchor guard). Non ancora cablato nelle rotte (POST = task 8–9). `tsc --noEmit` → exit 0. |
 
 Pre-esistenti, non toccati (rilevanti):
 - `migrations/0070_pokemon_cleanup.sql` — `pokemon_training_locks(campaign,pokemon)` (solo CF; usata da pokemon-delete.ts / pokemon-editor.ts per bloccare eliminazione/modifica Pokémon durante allenamento attivo).
 - `migrations/0053_activity_catalogue.sql` — `activity_windows(campaign,day,enabled,revision)`, `activity_budgets(campaign,trainer,day,enabled,budget,spent,revision)`. NON ricreare.
 - `migrations/0067_admin_pokemon.sql`, `0001_core.sql`, `0003_roster.sql`, `0008_team.sql`, `0011_battery.sql`, `0025_location_position.sql`, `0026_master_maps.sql`.
 
-Non ancora implementati: motore sessione (start/advance/control/reconcile), Willpower (pushFate+recovery), TP+history, endpoint request/decide/start in `training.ts`, rotte POST in `activities-router.ts`, test.
+Non ancora implementati: Willpower (pushFate+recovery), TP+history, endpoint request/decide/start in `training.ts`, rotte POST in `activities-router.ts`, test.
 
 ## 2. Schema D1 coinvolto (migrations/0075_training.sql)
 
@@ -95,7 +95,7 @@ Flusso: request → master decide → start (sessione due fasi) → roll → rec
 2. ~~Catalogo (read/master_read)~~ ✅ completato in `training-catalog.ts` (tsc exit 0): read_day verificato contro campaign_activities.php 42-97, choices/per-entry contro training_api.php 48-95; `subjectGuard` (battle/posizione/obbedienza/PG) riusabile per i task seguenti; archivio trainer NON controllato (nessun flusso CF imposta is_archived; precedente: activity-day.ts).
 3. ~~Validazione subject/unused/battle/posizione~~ ✅ completato in `training.ts` (tsc exit 0): `trainingSubject` (PG trainers, roster `$.pokemon` active non-reserve hp>0, posizione scene_positions/scene_master_state follow-stay stesso location, battle via `trainerInBattle`+`scene_battle_subjects`, obedience diff 0→none 1→low altrimenti/undefined → 409 obedienceUndefined; errori esatti: pokemonUnavailable 404, pokemonAbsent 409, trainerInBattle 409) e `trainingUnused` (charged_day/execution_day/started → 409 pokemonBusy, SQL speculare a campaign_activity_training.php 84-85).
 4. ~~trainingPool (trainer/pokemon)~~ ✅ completato in `training.ts` (`trainingTest`, tsc exit 0): forma test chiavi ⊆ {attribute,skill,modifier} + modifier int ±50 → 400 invalidTest; trait proiettati (pokemon: `pokemonAttributes` da profiles+item_progression+clock; trainer: `trainerSkillEntries`/`trainerAttributes` da roll sheet); skill chiavi canoniche strette 12/17 → 409 skillNotAllowed; bonus +2 se rank≥6; pool = attr+skill+bonus+modifier, 0..50 → 409 invalidReserve. Helper condivisi (`pokemonAttributes`, `trainerAttributes`, `pokemonSkillKeys`, `trainerSkillKeys`) esportati da `training-catalog.ts`; `entryChoices` ora riusa `trainerAttributes`.
-5. Session engine (start/advance/control/reconcile + begin_locked + lock lifecycle).
+5. ~~Session engine (start/advance/control/reconcile + begin_locked + lock lifecycle)~~ ✅ completato in `training.ts` (tsc exit 0): `trainingSessionStart` (comando 5 chiavi, replay, require_current, finestra/budget, assert idle+battle, prepare entry/approval/tests, batch atomico: anchor INSERT as_operations con tutte le precondizioni come guard EXISTS, debit budget, refresh control sibling, participant principal open_trainer=NULL, control con revision budget post-debit via subquery, link entry, step 0, INSERT lock), `trainingSessionAdvance` (replay, latest step/control/day/window/participation/battle, callback apply con batch unico + guard slot step per le write di dominio, terminal operation/participant/lock DELETE), `trainingMasterReconcile` (master-only, resume richiede interruption null + control bloccato + PG + finestra/budget + device + no-battle; force_close con regole interruption; audit 'as.reconcile'). Errori nuovi: sessionContextChanged, commandNotNormalized, deviceUnavailable. `pokemon_training_locks` ora ha il suo writer (guard delete già in pokemon-delete.ts/pokemon-editor.ts).
 6. Will (pushFate + recovery combinati).
 7. TP + history.
 8. Request/decide (batches/entries).
@@ -115,3 +115,4 @@ Flusso: request → master decide → start (sessione due fasi) → roll → rec
 - `npm run lint` NON esiste (nessuno script in package.json); usare tsc diretto come sopra (npm.cmd/npx.cmd disponibili se bloccati da PowerShell).
 - Dopo `training-catalog.ts` + wiring rotte: `tsc --noEmit -p cloudflare/tsconfig.json` → exit 0 (fix: `err` dichiarato come function declaration `:never` per il narrowing; `trainerId` ristretto con guard `!==null` nel blocco budget).
 - Dopo `training.ts` (task 3–4): `tsc --noEmit -p cloudflare/tsconfig.json` → exit 0 (nessun fix necessario; contract verificato rileggendo campaign_activity_training.php 69-128, campaign_activity_scene_guard.php 4-27, progression.php 153-189/289-299/720-728).
+- Dopo session engine (task 5): `tsc --noEmit -p cloudflare/tsconfig.json` → exit 0 (nessun fix necessario; contract verificato rileggendo campaign_activity_sessions.php 50-177, campaign_activity_control.php 88-167, battle-activity-operations-helpers.ts 1-75, locations.ts 441-443; ordine bind ancore start/advance/reconcile ricontato statement per statement).

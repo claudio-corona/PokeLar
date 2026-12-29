@@ -307,4 +307,7 @@ export const TRAINING_ERRORS = {
   accessDenied: [403, 'Accesso non disponibile.'],
   campaignMissing: [404, 'Campagna non disponibile.'],
   invalidClock: [409, 'Clock non valido.'],
+  sessionContextChanged: [409, 'Contesto modificato.'],
+  commandNotNormalized: [400, 'Comando attività non normalizzato.'],
+  deviceUnavailable: [403, 'Dispositivo non disponibile.'],
 } as const;
