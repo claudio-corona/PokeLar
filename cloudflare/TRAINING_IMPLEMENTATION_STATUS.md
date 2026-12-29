@@ -2,7 +2,7 @@
 
 Porting da PHP/MariaDB a TypeScript / Cloudflare Workers / Hono / D1.
 Backend-only: niente modifiche a PHP, MariaDB o presentazione (AGENTS.md punti 2, 9, 10).
-Ultimo aggiornamento: task 2 (catalogo) completato.
+Ultimo aggiornamento: task 3–4 (validazione subject/unused e training pool) completati.
 
 ## 1. File già implementati
 
@@ -12,13 +12,14 @@ Ultimo aggiornamento: task 2 (catalogo) completato.
 | `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` | ✅ Questo documento. |
 | `cloudflare/training-types.ts` | ✅ Task 1 completato: tipi righe D1, contratti (TrainingTest/Approval, roll record, session state, request bodies), costanti di limite, stringhe di errore PHP esatte (TRAINING_ERRORS). `tsc --noEmit` → exit 0. |
 | `cloudflare/training-catalog.ts` | ✅ Task 2 completato: catalogo GET (trainer+master) con `dayFromHour`, `trainingWindow`, `trainingBudget`, `devicePowered`, `controlBlocked`, `subjectGuard`, proiezione sessione (incl. `sessionAuthMissing` per started senza control) e `choices` master. Rotta cablata in `activities-router.ts` (`/activities/training`, `/admin/activities/training`). `tsc --noEmit` → exit 0. |
+| `cloudflare/training.ts` | ✅ Task 3–4 completati: `trainingSubject` (validazione single-subject con obedience), `trainingUnused` (guard charged/execution/started) e `trainingTest` (pool trainer/pokemon con trait proiettati, skill canoniche strette, bonus grado, bounds 0..50). Helper condivisi `pokemonAttributes`, `trainerAttributes`, `pokemonSkillKeys`, `trainerSkillKeys` esportati da `training-catalog.ts`. Non ancora cablato nelle rotte (POST = task 8–9). `tsc --noEmit` → exit 0. |
 
 Pre-esistenti, non toccati (rilevanti):
 - `migrations/0070_pokemon_cleanup.sql` — `pokemon_training_locks(campaign,pokemon)` (solo CF; usata da pokemon-delete.ts / pokemon-editor.ts per bloccare eliminazione/modifica Pokémon durante allenamento attivo).
 - `migrations/0053_activity_catalogue.sql` — `activity_windows(campaign,day,enabled,revision)`, `activity_budgets(campaign,trainer,day,enabled,budget,spent,revision)`. NON ricreare.
 - `migrations/0067_admin_pokemon.sql`, `0001_core.sql`, `0003_roster.sql`, `0008_team.sql`, `0011_battery.sql`, `0025_location_position.sql`, `0026_master_maps.sql`.
 
-Non ancora implementati: `cloudflare/training.ts` (pool, sessione, will, TP/history, request/decide), rotte POST in `activities-router.ts`, test.
+Non ancora implementati: motore sessione (start/advance/control/reconcile), Willpower (pushFate+recovery), TP+history, endpoint request/decide/start in `training.ts`, rotte POST in `activities-router.ts`, test.
 
 ## 2. Schema D1 coinvolto (migrations/0075_training.sql)
 
@@ -41,7 +42,7 @@ Tabelle di supporto già esistenti: `roster(campaign,trainer,revision,state)` co
 - `battle-rules.ts`: `effectiveBattleSuccesses(roll):number` — per roll {successes,automatic:1,willFate:true} → successes+1.
 - `entity-rolls.ts`: `trainerRollSheet(profile:RollProfile,trainerId):TrainerSkillProfile|null`; `pokemonTest(host,device,attribute,skill)` (valida pool 1..50 → null fuori range; NON usarla direttamente per i pool training); `entityTestRoll(input,profile,trainerId,test,host?)` — input chiavi ['mode','pushFate',...(dice|successes)]; 'physical' richiede dice[] lunghezza=pool valori 1..6; 'successes' raw 0..pool; modes 'digital'|'physical'|'successes'; outcome success/critical_failure/failure. ⚠️ L'output ha forma diversa da PHP cf_roll → rimappare ({rollMode,difficulty,label,formula,outcome} → {mode:'manual' se physical,dice,successes}).
 - `item-progression.ts`: `trainerAttributeFields={str:'strength',dex:'dexterity',spe:'special',vit:'vitality',ins:'insight'}`; `socialKeys=['tough','cool','beauty','cute','clever']`; `type ItemProgression` (strict).
-- `../src/data/pokeroleSkills.ts`: `trainerSkillEntries(trainer?):SkillEntry[]` (20 skill); `skillValue(values,key):number`; `pokemonSkillGroups` (12 chiavi: FIGHT brawl/channel/clash/evasion + SURVIVE + SOCIAL charm/etiquette/intimidate/perform); `trainerSkillGroups` (20 chiavi); `type TrainerSkillProfile`.
+- `../src/data/pokeroleSkills.ts`: `trainerSkillEntries(trainer?):SkillEntry[]` (17 voci = `trainerSkillGroups`; il catalogo completo è 20 skill); `skillValue(values,key):number`; `pokemonSkillGroups` (12 chiavi: FIGHT brawl/channel/clash/evasion + SURVIVE + SOCIAL charm/etiquette/intimidate/perform); `trainerSkillGroups` (17 chiavi = 20 meno channel/clash/charm); `type TrainerSkillProfile`.
 - `battle-progression-helpers.ts`: `POKELAR_RANKS` (8); `progressionRankIndex(name)`; `disobedienceLevelForRanks(pokemonRank,ownerRank)` (prende NOMI → in training i rank sono indici interi: replicare diff inline).
 - `locations.ts`: `trainerInBattle` (const SQL esportata, battle active/paused); SQL `activePokemon` (roster+json_each+profiles, coalesce isReserve=0); `MovementState.positions` shape. ⚠️ `activePokemon` NON esportata: riscrivere query propria senza filtro porygon.
 - `roster.ts`: `type State={trainer:Vitals&{...};modules;pokemon:Entry[]}`, `Entry={values:Pokemon;mega;transferBlock;healingBlock;porygon}`, `Pokemon` SENZA campo trainingPoints (vive in values come extra non tipizzato). Guard revision: `UPDATE roster SET ... WHERE campaign=? AND trainer=? AND revision=?` → 409 ROSTER_STALE.
@@ -85,13 +86,15 @@ Flusso: request → master decide → start (sessione due fasi) → roll → rec
 - Context revision: PHP batch.context_revision === ctx.revision → CF member.revision (middleware già applica x-pokelar-context-revision).
 - DomainException code 0 ('Scegli l\'attributo e la Skill previsti per la prova.') → HTTP 409.
 - Obedience: replicare diff inline su rank_index interi (non usare disobedienceLevelForRanks che prende nomi).
+- Trait pokemon senza fallback species base_stats: PHP unisce `$stats+$base` (species) e i social hanno fallback `stats[short]`/baseSocial; il profilo card CF (`$.stats`/`$.socialStats`) è la sola fonte (convenzione già nel catalogo), attributi mancanti → 0. Differenza accettabile su dati incompleti: PHP rifiuterebbe la prova (isset fallita → skillNotAllowed), CF la accetta con valore 0.
+- D1 non ha FOR UPDATE: i guard subject/unused/entry girano senza lock di riga (PHP usa FOR UPDATE dentro savepoint); la correttezza la garantiscono le guard UPDATE condizionate già previste sui flussi mutativi.
 
 ## 6. Funzionalità ancora da implementare
 
 1. ~~Tipi e contratti dati (training-types.ts)~~ ✅ completato (tsc exit 0).
 2. ~~Catalogo (read/master_read)~~ ✅ completato in `training-catalog.ts` (tsc exit 0): read_day verificato contro campaign_activities.php 42-97, choices/per-entry contro training_api.php 48-95; `subjectGuard` (battle/posizione/obbedienza/PG) riusabile per i task seguenti; archivio trainer NON controllato (nessun flusso CF imposta is_archived; precedente: activity-day.ts).
-3. Validazione subject/unused/battle/posizione — SQL già in `training-catalog.ts` (`subjectGuard`, unused NOT EXISTS); manca la versione "single subject" con obedience per request/decide/start.
-4. trainingPool (trainer/pokemon).
+3. ~~Validazione subject/unused/battle/posizione~~ ✅ completato in `training.ts` (tsc exit 0): `trainingSubject` (PG trainers, roster `$.pokemon` active non-reserve hp>0, posizione scene_positions/scene_master_state follow-stay stesso location, battle via `trainerInBattle`+`scene_battle_subjects`, obedience diff 0→none 1→low altrimenti/undefined → 409 obedienceUndefined; errori esatti: pokemonUnavailable 404, pokemonAbsent 409, trainerInBattle 409) e `trainingUnused` (charged_day/execution_day/started → 409 pokemonBusy, SQL speculare a campaign_activity_training.php 84-85).
+4. ~~trainingPool (trainer/pokemon)~~ ✅ completato in `training.ts` (`trainingTest`, tsc exit 0): forma test chiavi ⊆ {attribute,skill,modifier} + modifier int ±50 → 400 invalidTest; trait proiettati (pokemon: `pokemonAttributes` da profiles+item_progression+clock; trainer: `trainerSkillEntries`/`trainerAttributes` da roll sheet); skill chiavi canoniche strette 12/17 → 409 skillNotAllowed; bonus +2 se rank≥6; pool = attr+skill+bonus+modifier, 0..50 → 409 invalidReserve. Helper condivisi (`pokemonAttributes`, `trainerAttributes`, `pokemonSkillKeys`, `trainerSkillKeys`) esportati da `training-catalog.ts`; `entryChoices` ora riusa `trainerAttributes`.
 5. Session engine (start/advance/control/reconcile + begin_locked + lock lifecycle).
 6. Will (pushFate + recovery combinati).
 7. TP + history.
@@ -111,3 +114,4 @@ Flusso: request → master decide → start (sessione due fasi) → roll → rec
 - Migration 0075 rilettura completa verificata (149 linee); trigger pulizie corretto.
 - `npm run lint` NON esiste (nessuno script in package.json); usare tsc diretto come sopra (npm.cmd/npx.cmd disponibili se bloccati da PowerShell).
 - Dopo `training-catalog.ts` + wiring rotte: `tsc --noEmit -p cloudflare/tsconfig.json` → exit 0 (fix: `err` dichiarato come function declaration `:never` per il narrowing; `trainerId` ristretto con guard `!==null` nel blocco budget).
+- Dopo `training.ts` (task 3–4): `tsc --noEmit -p cloudflare/tsconfig.json` → exit 0 (nessun fix necessario; contract verificato rileggendo campaign_activity_training.php 69-128, campaign_activity_scene_guard.php 4-27, progression.php 153-189/289-299/720-728).

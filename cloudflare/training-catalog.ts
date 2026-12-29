@@ -10,7 +10,7 @@ import {fail,type Member} from './auth.ts';
 import {trainerInBattle} from './locations.ts';
 import {projectItemTraits,type ItemProgression} from './item-progression.ts';
 import {trainerRollSheet,profileColumns,profileJoins,type RollProfile} from './entity-rolls.ts';
-import {pokemonSkillGroups,trainerSkillGroups} from '../src/data/pokeroleSkills.ts';
+import {pokemonSkillGroups,trainerSkillGroups,type TrainerSkillProfile} from '../src/data/pokeroleSkills.ts';
 import type {State} from './roster.ts';
 import {TRAINING_ERRORS,type AsSessionControlRow} from './training-types.ts';
 
@@ -106,14 +106,14 @@ const entrySelect=`SELECT e.id,e.pokemon,e.canonical_day,e.status,e.revision,e.a
   LEFT JOIN roster pr ON pr.campaign=e.campaign AND pr.trainer=b.trainer
   LEFT JOIN as_operations o ON o.campaign=e.campaign AND o.id=e.operation`;
 
-const pokemonSkillKeys=pokemonSkillGroups.flatMap(group=>group.keys);
-const trainerSkillKeys=trainerSkillGroups.flatMap(group=>group.keys);
+export const pokemonSkillKeys=pokemonSkillGroups.flatMap(group=>group.keys);
+export const trainerSkillKeys=trainerSkillGroups.flatMap(group=>group.keys);
 const pokemonAttributeKeys=['str','dex','vit','spe','ins'] as const;
 const pokemonSocialKeys=['tough','cool','beauty','cute','clever'] as const;
 
 // pokelar_pokemon_traits equivalent: stats+social projected with the active
 // item effects, filtered to the canonical attribute/social keys.
-function pokemonAttributes(row:{profile:string;progression:string|null;effects:string|null;hour:number|null},pokemonId:number){
+export function pokemonAttributes(row:{profile:string;progression:string|null;effects:string|null;hour:number|null},pokemonId:number){
   const profile=JSON.parse(row.profile) as {stats?:Record<string,number>;socialStats?:Record<string,number>};
   const values={...profile.stats,...profile.socialStats};
   let projected=values;
@@ -125,6 +125,19 @@ function pokemonAttributes(row:{profile:string;progression:string|null;effects:s
     projected={...values,...projectItemTraits(base,effects,'attributes',true),...projectItemTraits(base,effects,'social',true)};
   }
   return Object.fromEntries([...pokemonAttributeKeys,...pokemonSocialKeys].map(key=>[key,projected[key]??0]));
+}
+
+// pokelar_trainer_traits equivalent: the four trainer attributes (special
+// excluded) plus the five social traits, already projected with the item
+// effects by the roll sheet; PHP intvals every value, so missing keys are 0.
+export function trainerAttributes(sheet:TrainerSkillProfile){
+  return {
+    str:sheet.stats?.strength??0,dex:sheet.stats?.dexterity??0,
+    vit:sheet.stats?.vitality??0,ins:sheet.stats?.insight??0,
+    tough:sheet.socialStats?.tough??0,cool:sheet.socialStats?.cool??0,
+    beauty:sheet.socialStats?.beauty??0,cute:sheet.socialStats?.cute??0,
+    clever:sheet.socialStats?.clever??0,
+  };
 }
 
 // Master choices for a requested entry (php lines 62-69): subject must hold,
@@ -146,10 +159,7 @@ async function entryChoices(db:D1Database,campaign:string,row:EntryRow){
     if(!pokemonProfile||!sheet)return null;
     return {
       pokemon:{attributes:pokemonAttributes(pokemonProfile,row.pokemon),skills:pokemonSkillKeys},
-      trainer:{attributes:{
-        str:sheet.stats?.strength??0,dex:sheet.stats?.dexterity??0,
-        vit:sheet.stats?.vitality??0,ins:sheet.stats?.insight??0,...sheet.socialStats,
-      },skills:trainerSkillKeys},
+      trainer:{attributes:trainerAttributes(sheet),skills:trainerSkillKeys},
     };
   }catch{return null;}
 }
