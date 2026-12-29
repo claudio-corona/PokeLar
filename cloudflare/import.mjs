@@ -3,11 +3,12 @@ import {createHash} from 'node:crypto';
 import {readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 
+import {checkSource,auditStaging} from './reconcile.mjs';
 import {groups,migrate} from './schema.mjs';
 const stock=Object.values(groups).flat();
 let pending=Object.keys(groups);
 const [, ,dir,mode='--check']=process.argv;
-if(!dir||!['--check','--apply-staging','--append-media','--stock'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
+if(!dir||!['--check','--audit-staging','--apply-staging','--append-media','--stock'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
@@ -64,6 +65,10 @@ for(const key of objects){
 }
 if(db.prepare('PRAGMA foreign_key_check').get())throw Error('Riferimenti locali incoerenti');
 console.log(rows.length+' righe verificate, '+objects.size+' oggetti verificati.');
+const source=join(dir,'source-counts.json');
+if(!audioOnly&&existsSync(source))checkSource(db,JSON.parse(readFileSync(source,'utf8')));
+if(mode==='--audit-staging'&&(audioOnly||!existsSync(source)||existsSync(join(dir,'deferred'))||pending.length!==Object.keys(groups).length))
+  throw Error('Il confronto richiede un estratto completo con file, conteggi e marcatori.');
 if(mode==='--check')process.exit(0);
 if(existsSync(join(dir,"incomplete")))throw Error("Esportazione di sola prova");
 const {CLOUDFLARE_API_TOKEN:token}=process.env;
@@ -82,6 +87,18 @@ async function query(sql,params=[]){
   const data=await (await api(dest+'/query','POST',JSON.stringify({sql,params}))).json();
   if(!data.success||!data.result?.[0]?.success)throw Error('Importazione D1 interrotta');
   return data.result[0].results;
+}
+async function checkPrivateBucket(){
+  const managed=await (await api('/r2/buckets/'+bucket+'/domains/managed')).json();
+  const custom=await (await api('/r2/buckets/'+bucket+'/domains/custom')).json();
+  if(managed.result?.enabled!==false||!Array.isArray(custom.result?.domains)||custom.result.domains.some(d=>d.enabled!==false))
+    throw Error('Verificare che il bucket R2 sia privato');
+}
+if(mode==='--audit-staging'){
+  await checkPrivateBucket();
+  await auditStaging(db,query,tables,pending,objects,async key=>
+    Buffer.from(await (await api('/r2/buckets/'+bucket+'/objects/'+key)).arrayBuffer()),hash);
+  process.exit(0);
 }
 const existingObjects=new Set();
 const appendMedia=mode==='--append-media';
@@ -228,10 +245,7 @@ if(audioOnly)for(const {params:[campaign,track]} of commands){
     throw Error('Traccia non presente nella configurazione di destinazione');
 }
 for(const table of importing)if(!extension&&(await query('SELECT 1 FROM '+table+' LIMIT 1')).length)throw Error('Usa un database di staging vuoto');
-const managed=await (await api('/r2/buckets/'+bucket+'/domains/managed')).json();
-const custom=await (await api('/r2/buckets/'+bucket+'/domains/custom')).json();
-if(managed.result?.enabled!==false||!Array.isArray(custom.result?.domains)||custom.result.domains.some(d=>d.enabled!==false))
-  throw Error('Verificare che il bucket R2 sia privato');
+await checkPrivateBucket();
 for(const key of objects){
   const path='/r2/buckets/'+bucket+'/objects/'+key;
   if(!existingObjects.has(key))await api(path,'PUT',bytes(key));

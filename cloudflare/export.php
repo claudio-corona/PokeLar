@@ -209,6 +209,29 @@ if(!$audioOnly){
     require __DIR__.'/activities-history.php';
     require __DIR__.'/crafting.php';
     require __DIR__.'/camera-synergies.php';
+    // Source-side totals within the same read-only snapshot. Keep this file
+    // private: it contains identifiers, never names, email addresses or tokens.
+    $manifest=[];
+    foreach($db->query("SELECT id FROM campaign_config WHERE status IN ('active','archived') ORDER BY id") as $campaign){
+        $scope=(string)$campaign['id'];
+        $counts=[];
+        foreach(['trainers','trainer_pokemon','locations','archive_documents','campaign_memberships',
+                 'battle_encounters','media_assets','warehouse_items','mensa_items','campaign_item_effects',
+                 'com_messages','operation_logs'] as $table){
+            if(!pokelar_col_exists($db,$table,'campaign_id'))continue;
+            $count=$db->prepare("SELECT COUNT(*) FROM $table WHERE campaign_id=?");
+            $count->execute([$scope]);
+            $counts[$table]=(int)$count->fetchColumn();
+        }
+        $active=$db->prepare("SELECT COUNT(*) FROM trainers WHERE campaign_id=? AND is_archived=0");
+        $active->execute([$scope]);
+        $owners=$db->prepare("SELECT id,trainer_id FROM trainer_pokemon WHERE campaign_id=? ORDER BY id");
+        $owners->execute([$scope]);
+        $manifest[]=['campaign'=>$scope,'activeTrainers'=>(int)$active->fetchColumn(),
+            'owners'=>$owners->fetchAll(PDO::FETCH_NUM),'historical'=>$counts];
+    }
+    $json=json_encode($manifest,JSON_THROW_ON_ERROR);
+    if(file_put_contents("$dir/source-counts.json",$json)!==strlen($json))throw new RuntimeException('Conteggi incompleti.');
 }
 $db->rollBack();
 if($defer)touch("$dir/deferred");
