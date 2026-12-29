@@ -90,15 +90,25 @@ foreach($db->query("SELECT DISTINCT b.campaign_id,b.id,m.trainer_id FROM battle_
     ON m.battle_id=b.id JOIN trainers t ON t.id=m.trainer_id AND b.campaign_id=t.campaign_id") as $person)row('audio_participants',$person);
 }
 if($audioOnly&&(!$hasAudio||!pokelar_table_exists($db,'campaign_audio')))throw new RuntimeException('Sorgente audio incompleta.');
+$audioManifest=[];
 if(pokelar_table_exists($db,'campaign_audio')){
-    foreach($db->query('SELECT campaign_id,revision,config FROM campaign_audio') as $audio){
+    foreach($db->query('SELECT campaign_id,revision,config FROM campaign_audio ORDER BY campaign_id') as $audio){
         if(!$audioOnly)row('soundboards',$audio);
         if(!$hasAudio){
             fwrite(STDERR,"Tracce escluse. Conservata la configurazione audio.\n");
             continue;
         }
-        $tracks=json_decode($audio['config'],true,32,JSON_THROW_ON_ERROR)['tracks']??[];
+        $decoded=json_decode($audio['config'],true,32,JSON_THROW_ON_ERROR);
+        if(!is_array($decoded))throw new RuntimeException('Configurazione audio non valida.');
+        $tracks=$decoded['tracks']??[];
+        if(!is_array($tracks))throw new RuntimeException('Elenco tracce audio non valido.');
+        $manifestTracks=[];
+        $seenTracks=[];
         foreach($tracks as $id=>$track){
+            $id=(string)$id;
+            $expectedParts=$track['parts']??null;
+            if(!preg_match('/^[a-f0-9]{32}$/D',$id)||!is_int($expectedParts)||$expectedParts<1||$expectedParts>128)
+                throw new RuntimeException('Metadati traccia audio non validi.');
             $q=$db->prepare('SELECT part,mime,payload FROM campaign_audio_parts WHERE campaign_id=? AND track=? ORDER BY part');
             $q->execute([$audio['campaign_id'],$id]);
             $bytes='';$count=0;$mime=null;
@@ -106,9 +116,50 @@ if(pokelar_table_exists($db,'campaign_audio')){
                 if((int)$part['part']!==$count++||($mime!==null&&$mime!==$part['mime']))throw new RuntimeException('Sequenza audio non valida');
                 $mime=$part['mime'];$bytes.=$part['payload'];
             }
-            if(!$bytes||$count!==(int)$track['parts']||!in_array($mime,['audio/wav','audio/mpeg','audio/ogg'],true))
+            if(!$bytes||$count!==$expectedParts||!in_array($mime,['audio/wav','audio/mpeg','audio/ogg'],true))
                 throw new RuntimeException('Audio incompleto');
-            row('audio_files',[$audio['campaign_id'],$id,blob($bytes),$mime]);
+            $head=substr($bytes,0,128);
+            $detected=match(true){
+                str_starts_with($head,'RIFF')&&substr($head,8,4)==='WAVE'=>'audio/wav',
+                str_starts_with($head,'OggS')&&(str_contains($head,'vorbis')||str_contains($head,'OpusHead'))=>'audio/ogg',
+                str_starts_with($head,'ID3')||(bool)preg_match('/^\xff[\xe0-\xff]/',$head)=>'audio/mpeg',
+                default=>null,
+            };
+            if($detected!==$mime)throw new RuntimeException('Firma file audio non valida');
+            $key=blob($bytes);
+            row('audio_files',[$audio['campaign_id'],$id,$key,$mime]);
+            $seenTracks[$id]=true;
+            $manifestTracks[]=['id'=>$id,'parts'=>$count,'bytes'=>strlen($bytes),'mime'=>$mime,'objectKey'=>$key,'sha256'=>substr($key,-64)];
+        }
+        $orphanQ=$db->prepare('SELECT DISTINCT track FROM campaign_audio_parts WHERE campaign_id=? ORDER BY track');
+        $orphanQ->execute([$audio['campaign_id']]);
+        $orphans=[];
+        while(($partTrack=$orphanQ->fetchColumn())!==false){
+            $partTrack=(string)$partTrack;
+            if(!isset($seenTracks[$partTrack]))$orphans[]=$partTrack;
+        }
+        if($audioOnly){
+            $countSql=[
+                'audio_places'=>'SELECT COUNT(*) FROM locations WHERE campaign_id=?',
+                'audio_positions'=>"SELECT COUNT(*) FROM trainers WHERE campaign_id=? AND trainer_type='PG' AND is_archived=0",
+                'audio_encounters'=>'SELECT COUNT(*) FROM battle_encounters WHERE campaign_id=?',
+                'audio_participants'=>'SELECT COUNT(*) FROM (SELECT DISTINCT b.id,m.trainer_id FROM battle_encounters b JOIN battle_memberships m ON m.battle_id=b.id JOIN trainers t ON t.id=m.trainer_id AND b.campaign_id=t.campaign_id WHERE b.campaign_id=?) x',
+            ];
+            $contextCounts=[];
+            foreach($countSql as $table=>$sql){
+                $cq=$db->prepare($sql);
+                $cq->execute([$audio['campaign_id']]);
+                $contextCounts[$table]=(int)$cq->fetchColumn();
+            }
+            $audioManifest[]=[
+                'campaign'=>$audio['campaign_id'],
+                'revision'=>(int)$audio['revision'],
+                'configSha256'=>hash('sha256',$audio['config']),
+                'declaredTracks'=>count($tracks),
+                'tracks'=>$manifestTracks,
+                'orphanTracks'=>$orphans,
+                'contextCounts'=>$contextCounts,
+            ];
         }
     }
 }
@@ -268,6 +319,10 @@ if(!$audioOnly){
 }
 $db->rollBack();
 if($defer)touch("$dir/deferred");
-if($audioOnly)touch("$dir/audio-only");
+if($audioOnly){
+    $audioJson=json_encode(['version'=>1,'campaigns'=>$audioManifest],JSON_THROW_ON_ERROR);
+    if(file_put_contents("$dir/audio-manifest.json",$audioJson)!==strlen($audioJson))throw new RuntimeException('Manifest audio incompleto.');
+    touch("$dir/audio-only");
+}
 if($noFiles&&!$defer)touch("$dir/incomplete");
 if(!fclose($out)||!rename("$dir/rows.partial","$dir/rows.jsonl"))throw new RuntimeException('Esportazione incompleta.');

@@ -25,3 +25,17 @@ Conservare la directory esportata fuori dal repository. Il file privato `source-
 Su una copia di staging isolata, senza scritture concorrenti, eseguire `node cloudflare/import.mjs /percorso/privato --audit-staging` con un token di lettura per D1 e R2. Usare lo stesso estratto completo del caricamento, inclusi file e marcatori. Un estratto con media differiti non è sufficiente.
 
 Il confronto verifica migrazioni, marcatori, vincoli, conteggi, chiavi, proprietari, riferimenti e contenuti R2 in ingresso. Differenze nei dati di gioco modificati dopo il caricamento possono produrre scostamenti. Il controllo non certifica ogni campo dei documenti JSON, né individua file orfani o dati assenti dalla sorgente, inclusa la musica esclusa dal dump.
+
+## Recupero e verifica libreria audio (1.05)
+
+Lo snapshot SQL rivisto in CI esclude `campaign_audio_parts`. Quando è disponibile una fonte autorizzata completa (con `campaign_audio` e `campaign_audio_parts`), esportare un pacchetto dedicato fuori dal repository:
+
+`php -d memory_limit=512M cloudflare/export.php /percorso/audio-privato --audio-only`
+
+L’esportazione verifica identificativi a 32 caratteri esadecimali, limiti parti (`1..128`), firme MIME reali (`MP3`/`WAV`/`OGG`), rileva eventuali parti orfane e genera `audio-manifest.json` (revisione, impronta configurazione mixer, tracce, parti e conteggi contesto audio).
+
+Sequenza su staging:
+
+1. Controllo locale: `node cloudflare/import.mjs /percorso/audio-privato --check`
+2. Caricamento riprendibile e idempotente (richiede `soundboards` allineata): `node cloudflare/import.mjs /percorso/audio-privato --apply-staging`
+3. Verifica in sola lettura di mixer, tracce, R2 e conteggi audio: `node cloudflare/import.mjs /percorso/audio-privato --audit-audio`

@@ -13,6 +13,8 @@ Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qua
 
 ## Riscontri sul codice pubblicato e lavoro residuo
 
+- **1.05, 2.02–2.04, 3.02** · Integrate le quattro patch su base `fdabe77`. I 14 smoke sono inclusi nella suite Worker. A04 e A05 aggiungono 12 moduli puri, senza sostituire i gestori delle forme già attivi. Riparazioni con schema `0082_repair.sql` e vincolo di campagna, ancora senza rotte operative. Recupero audio documentato in `cloudflare/README.md`, da verificare sulla sorgente completa.
+
 - **0.00** · Priorità e coordinamento aggiornati. Collaudo, sicurezza, migrazione finale, ripristino e rilascio rientrano nelle fasi attive.
 - **1.00** · Ingresso Hono presente. In `cloudflare/worker.ts` le rotte non gestite terminano in 501. Per 1.07 confrontare le richieste effettive delle viste con gli handler. Google simulato e revoche verificati localmente, restano OAuth reale dopo refresh, amministrazione su D1 e prove multiplayer in staging.
 - **1.04–1.05** · CI su `dbd0820` con 16.511 righe e 30 oggetti verificati. Due effetti senza allenatore conservati senza riattivazione. I 106 media differiti restano da confrontare su copia completa con `--audit-staging`. La musica manca nel dump. Serve una fonte autorizzata completa.

@@ -4,14 +4,17 @@ import {readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 
 import {checkSource,auditStaging} from './reconcile.mjs';
+import {validateAudioPackage,planAudioResume,auditAudioStaging} from './audio-reconcile.mjs';
 import {groups,migrate} from './schema.mjs';
 const stock=Object.values(groups).flat();
 let pending=Object.keys(groups);
 const [, ,dir,mode='--check']=process.argv;
-if(!dir||!['--check','--audit-staging','--apply-staging','--append-media','--stock'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
+if(!dir||!['--check','--audit-staging','--audit-audio','--apply-staging','--append-media','--stock'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
+const rawRows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim();
+const rows=rawRows?rawRows.split('\n').filter(Boolean).map(line=>JSON.parse(line)):[];
 const audioOnly=existsSync(join(dir,'audio-only'));
+if(!rows.length&&!audioOnly)throw Error('Pacchetto dati vuoto');
 // Older snapshots must leave newly added incremental groups pending.
 for(const [group,marker] of Object.entries({battleForms:'battle-forms',excludedEffects:'excluded-effects',campaignHistory:'campaign-history',catalogMetadata:'catalog-metadata',battleCapture:'battle-capture',pokemonCreation:'pokemon-creation',battleSpecies:'battle-species',trainerSheets:'trainer-sheets',trainingLocks:'training-locks',wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
   if(existsSync(join(dir,marker)))continue;
@@ -67,6 +70,13 @@ for(const key of objects){
   if(!/^pokelar\/v1\/[a-f0-9]{64}$/.test(key)||hash(bytes(key))!==key.slice(-64))throw Error('Oggetto mancante o corrotto');
 }
 if(db.prepare('PRAGMA foreign_key_check').get())throw Error('Riferimenti locali incoerenti');
+const audioManifestPath=join(dir,'audio-manifest.json');
+const audioManifest=audioOnly&&existsSync(audioManifestPath)?JSON.parse(readFileSync(audioManifestPath,'utf8')):null;
+if(audioOnly){
+  const summary=validateAudioPackage(rows,bytes,hash,audioManifest);
+  if(summary.orphanCount)console.warn('Parti audio orfane escluse dal manifest: '+summary.orphanCount);
+}
+if(mode==='--audit-audio'&&(!audioOnly||!audioManifest))throw Error('Il confronto audio richiede --audio-only e audio-manifest.json.');
 console.log(rows.length+' righe verificate, '+objects.size+' oggetti verificati.');
 const source=join(dir,'source-counts.json');
 const matched=!audioOnly&&existsSync(source)&&checkSource(db,JSON.parse(readFileSync(source,'utf8')));
@@ -102,6 +112,13 @@ if(mode==='--audit-staging'){
   await auditStaging(db,query,tables,pending,objects,async key=>
     Buffer.from(await (await api('/r2/buckets/'+bucket+'/objects/'+key)).arrayBuffer()),hash);
   if(!matched)throw Error('Confronto remoto terminato con differenze storiche da riconciliare.');
+  process.exit(0);
+}
+if(mode==='--audit-audio'){
+  await checkPrivateBucket();
+  const report=await auditAudioStaging(audioManifest,rows,query,async key=>
+    Buffer.from(await (await api('/r2/buckets/'+bucket+'/objects/'+key)).arrayBuffer()),hash);
+  console.log('Confronto audio completato in sola lettura: '+report.verifiedTracks+' tracce verificate, '+report.extraRemoteTracks+' extra remote, '+report.orphanSourceTracks+' parti orfane sorgente.');
   process.exit(0);
 }
 const existingObjects=new Set();
@@ -243,10 +260,26 @@ if(extension){
     if(command.sql.startsWith('INSERT INTO scene_map_assets ')||command.sql.startsWith('INSERT INTO scene_player_maps ')||command.sql.startsWith('INSERT INTO scene_machinery_media ')||command.sql.startsWith('INSERT INTO scene_portraits '))objects.add(command.params.at(-2));
   }
 }
-const importing=appendMedia?[]:extension?pending.flatMap(name=>groups[name]):audioOnly?['audio_files']:tables;
-if(audioOnly)for(const {params:[campaign,track]} of commands){
-  if(!(await query("SELECT 1 FROM soundboards s,json_each(s.config,'$.tracks') t WHERE s.campaign=? AND t.key=?",[campaign,track])).length)
-    throw Error('Traccia non presente nella configurazione di destinazione');
+const importing=appendMedia||audioOnly?[]:extension?pending.flatMap(name=>groups[name]):tables;
+if(audioOnly){
+  if(audioManifest){
+    for(const item of audioManifest.campaigns){
+      const [board]=await query('SELECT revision,config FROM soundboards WHERE campaign=?',[item.campaign]);
+      if(!board||Number(board.revision)!==item.revision||hash(Buffer.from(String(board.config??''),'utf8'))!==item.configSha256)
+        throw Error('Configurazione regia audio di destinazione diversa dal manifest: '+item.campaign);
+    }
+  }
+  for(const {params:[campaign,track]} of commands){
+    if(!(await query("SELECT 1 FROM soundboards s,json_each(s.config,'$.tracks') t WHERE s.campaign=? AND t.key=?",[campaign,track])).length)
+      throw Error('Traccia non presente nella configurazione di destinazione');
+  }
+  const resumed=await planAudioResume(commands,async (campaign,track)=>{
+    const [existing]=await query('SELECT object_key,mime FROM audio_files WHERE campaign=? AND track=?',[campaign,track]);
+    return existing??null;
+  });
+  for(const key of resumed.existingObjects)existingObjects.add(key);
+  commands.length=0;
+  commands.push(...resumed.pendingCommands);
 }
 for(const table of importing)if(!extension&&(await query('SELECT 1 FROM '+table+' LIMIT 1')).length)throw Error('Usa un database di staging vuoto');
 await checkPrivateBucket();
@@ -280,6 +313,13 @@ for(let i=0;i<commands.length;){
 for(const table of importing){
   const sql='SELECT count(*) n FROM '+table;
   if((await query(sql))[0].n!==db.prepare(sql).get().n)throw Error('Conteggio D1 errato');
+}
+if(audioOnly){
+  for(const [,params] of rows){
+    const [campaign,track,objectKey,mime]=params;
+    const [saved]=await query('SELECT object_key,mime FROM audio_files WHERE campaign=? AND track=?',[campaign,track]);
+    if(!saved||saved.object_key!==objectKey||saved.mime!==mime)throw Error('Verifica D1 traccia audio fallita: '+track);
+  }
 }
 if(!audioOnly&&!appendMedia)for(const name of pending)await query("INSERT INTO imports(name) VALUES(?)",[name]);
 if(!audioOnly&&!appendMedia&&!extension)await query('UPDATE accounts SET active=1 WHERE active=0');

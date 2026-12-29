@@ -1,3 +1,17 @@
+import './audio-reconcile.smoke.mjs';
+import './battle-charges-and-cover.smoke.mjs';
+import './battle-form-transition-planner.smoke.mjs';
+import './battle-hp-planner.smoke.mjs';
+import './battle-identity-transitions.smoke.mjs';
+import './battle-lineup-and-deploy.smoke.mjs';
+import './battle-move-profile-helpers.smoke.mjs';
+import './battle-move-usage-planner.smoke.mjs';
+import './battle-scene-closeout-planner.smoke.mjs';
+import './battle-setup-planner.smoke.mjs';
+import './battle-stat-moves-planner.smoke.mjs';
+import './battle-status-lifecycle.smoke.mjs';
+import './battle-targeting-planner.smoke.mjs';
+import './repair-planner.smoke.mjs';
 import './battle-ability-choices-planner.smoke.mjs';
 import './battle-closeout-apply.smoke.mjs';
 import './battle-commander-and-shields.smoke.mjs';
