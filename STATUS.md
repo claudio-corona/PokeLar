@@ -6,7 +6,6 @@ Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
-| 1.07 | Qwen | Copertura API e indipendenza dal backend precedente |
 | 3.04 | Codex | Verifica dei flussi Entità e Luoghi. |
 
 Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualsiasi task libero delle fasi 0.00–3.00. Registrare qui solo prese in carico effettive e preservare quelle altrui. Nessun ordine tra macrofasi. Vedi [AGENTS](AGENTS.md) e [ROADMAP](ROADMAP.md). Tutti gli sviluppi futuri sono DEFERRED fino a sblocco esplicito del proprietario.
@@ -19,6 +18,24 @@ Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qua
 - **2.00** · Torre di Comando, Pancialterna e Accendilotta provate localmente. Gelofaccia verificata localmente per assorbimento, replay, cambio dei PS massimi, persistenza nel profilo e recupero con neve. Stato Zen verificato in SQLite per entrambe le forme, soglia PS, replay e persistenza. Scadenza a mezzanotte di Roma verificata ai cambi di ora. Banco verificato localmente con scelta Master, replay, cura durante attesa e rango temporaneo. Sciamefusione verificata per progressione su due round e rientro senza ripetere la cura. Restano selvatici e D1. In `cloudflare/battle.ts` rimangono risposte 501 per combinazioni di effetti con bersagli multipli, contrasti e immunità. Verificare i casi approvati e le decisioni aperte in [GAME_RULES](docs/GAME_RULES.md).
 - **3.01–3.03** · Verificare progressione, evoluzioni e inventari. Training su schema 0075 con catalogo, sessioni, tiri, storico e cinque POST in `cloudflare/activities-router.ts`. Qwen ha completato il confronto dei contratti e TypeScript su `b29db11`. Restano prova nel Worker con D1, riparazione e integrazione raccolta e crafting.
 - **3.04–3.07** · Cambio e rimozione copertine verificati su upload validati, con controllo campagna e revisione. Per assegnare media importati serve una mappa con proiezione generata. `cloudflare/distribution-admin.ts` rifiuta `bind` e `associate`. Confrontati i nove accessi e i dodici tipi di puzzle. I documenti escludono tre minigiochi come in PHP. Verificare visibilità LIVE, moduli, dispositivi e riconnessione audio. Un ramo 501 va confrontato con i flussi supportati prima di estendere il codice.
+
+## 1.07 · Verifica copertura API (esito Qwen locale)
+
+Verifica eseguita sulla base `ff7f105`, ri-confermata su `67d908d` (i commit successivi toccano solo l'interno di battle, non router o chiamate frontend). Metodo: estrazione delle ~190 chiamate frontend (`apiRequest`, `campaignSession.scoped`, `client.scoped`, `client.platform`) e confronto con le ~186 rotte realmente registrate dai 15 router montati in `cloudflare/worker.ts` più le rotte di `createApi` (`http.ts`). Semantica di match di Hono 5 verificata con test locale. Il fallback `GET *` di `resourcesRouter` è escluso dal conteggio: serve solo letture GET con riga presente in `resources` (snapshot R2); il resto del traffico è coperto solo da rotte reali. Nessun riferimento PHP/MariaDB diretto nel frontend; unico fetch esterno `pokeapi.co` (`pokeApiItemService.ts:935`), fuori perimetro.
+
+Coperti da rotte reali o per progetto: piattaforma (inclusi `PUT/DELETE /platform/campaigns/:id/masters/:id` via `platform.on` e il POST catalogo limitato a `items` dalla UI), media (asset/archive/camera/portrait/cover/terminal, `/admin/upload`, `/player/avatar-upload`, `/player/avatar`), `/master/bootstrap` (fallback per progetto), battle, attività (history/invites/cf/training, `cf/receipt/:key`), `entities/:id/terminal`, trainer (modules transfer, pokemon vitals/transfer/gift, peers slots), `progression/rules`, locations (GET, me, actions, map-history, silph-live, avatar), campagna (config, `rest/:id` via `ALL`, feed, time, effects), `modules/operations`, dex, roster, inventory equip.
+
+Gap veri (viste montate raggiungibili → 501), per task proprietario:
+
+- **1.06** parità amministrativa: CRUD Master `/api/admin/{abilities,items,moves,move-properties,natures,species}` (+`/:id`); `PATCH/DELETE /api/admin/inventory/:id`; `POST /api/admin/locations`, `PUT/DELETE /api/admin/locations/:id`, `DELETE /api/admin/location-loot/:id`; `POST /api/warehouse/withdraw` e `POST /api/mensa/purchase` (Borsa/Silph via `acquireCatalogItem`); `GET /api/admin/requests`; `POST /api/admin/private-workspace/roll` + `PUT .../notes`; `POST /api/admin/campaign/cleanup`.
+- **3.01** progressione: `GET/POST /api/progression/{me,pokemon/:id,trainer/:id}` (registrato solo `/rules`).
+- **3.02** riparazione e attività: `GET/POST /api/activities/repair` (+`/preview`, `/start`) e `GET /api/admin/activities/repair` (+`/finish`, `/reconcile`); `POST /api/activities/skill/roll` (DiceSimulatorModal, attribuzione da confermare).
+- **3.04** luoghi e terminali: `PATCH /api/admin/location-live/requests/:id` — la rotta è registrata solo come `PUT` (mismatch di metodo); `GET /api/admin/location-preview/:viewer`; `GET/POST /api/rocket/terminal` (RocketTouchScreen).
+- **Da assegnare**: `POST /api/player/screensaver-upload` (screensaver personalizzato, `PokelarChassis`).
+
+Codice morto nel client (funzioni senza uso nei componenti montati → non percorsi necessari): import-csv, CRUD admin warehouse/mensa (+movimenti/transazioni), diagnostics e migrazioni additive, transfer inventario, update/save loot, `fetchRocketTerminal`.
+
+1.07 non si chiude DONE finché i gap sopra restano aperti: dopo i fix di 1.06/3.01/3.02/3.04 ri-eseguire la verifica e chiudere. Stato task: IMPLEMENTED (verifica eseguita e mappata).
 
 ## Decisioni e rilascio
 
