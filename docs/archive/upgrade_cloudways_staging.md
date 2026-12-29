@@ -1,5 +1,7 @@
 # Migrazione 3.0 su staging Cloudways (non produzione)
 
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
 La nuova modalità mantiene il controllo socket-only della copia isolata originale. Su hosting condiviso verifica nomi distinti e privilegi del solo schema staging. Non usare credenziali master del server, né account con ruoli, grant wildcard o permessi globali. Non rende automaticamente il sito privato e non garantisce quiescenza: tenere la nuova applicazione in manutenzione, senza accessi o writer concorrenti, e verificare backup e restore prima dell'apply. Non scrivere file privati nella webroot, né committare credenziali/manifesti.
 
 Aggiungere al solo config privato della nuova applicazione:

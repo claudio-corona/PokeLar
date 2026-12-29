@@ -1,5 +1,7 @@
 # Riferimenti locali per Pokelar
 
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
 Questi documenti derivano dal Corebook Pokérole 3.0 fornito dall'utente. Sono riferimenti di lavoro, non un database validato. Non utilizzare valori dei videogiochi, PokéAPI o altre edizioni per colmare dati mancanti.
 
 ## Priorità delle fonti

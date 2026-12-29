@@ -1,24 +1,43 @@
-# Interfaccia Silph del PokéLar
+# PokeLar 5.0 · Regole obbligatorie per gli agenti
 
-Per ogni modifica all’interfaccia, leggi e applica [SILPH_UI_GUIDELINES.md](SILPH_UI_GUIDELINES.md). Il DEX è il riferimento principale per la presentazione strutturata e le autorizzazioni, lo Status Allenatore per densità, attributi, Skill e vitali, la Borsa per pulsanti operativi e trasferimenti. Gli screenshot approvati dall’utente sono riferimenti visivi di accettazione.
+Completare prima di espandere. Semplificare prima di aggiungere. Riutilizzare prima di riscrivere.
+Il proprietario decide priorità, funzionalità e cambiamenti strutturali.
 
-Prima di introdurre un componente, verificane l’equivalente nelle schermate approvate e nel tema condiviso. Riutilizzalo o estrailo mantenendo l’aspetto originale. Conserva l’identità e i colori specifici di ciascun modulo e categoria. Proteggi le viste approvate durante l’integrazione delle nuove funzionalità.
+## Prima di lavorare
 
-Console Master, PokéLar dei giocatori e Battle Organizer sono ambienti distinti. Una modifica richiesta per uno di essi si applica agli altri soltanto se l’utente lo ha autorizzato. Chiedi approvazione prima di estendere una modifica grafica a più ambienti.
+1. Controlla `git status -sb`, esegui `git fetch origin cloudflare` e verifica il ramo con `git branch --show-current`. Lavora esclusivamente su `cloudflare`.
+2. Preserva le modifiche locali. Con albero pulito usa `git merge --ff-only origin/cloudflare`. Se le storie divergono, segnala il problema. Registra il commit di partenza.
+3. Leggi nell’ordine questo file, [ROADMAP](ROADMAP.md) e [STATUS](STATUS.md), poi solo i riferimenti tecnici pertinenti.
+4. Identifica ID assegnato, dipendenze e criterio di completamento. Verifica il turno con il proprietario e lo stato dell’altro agente, incluse patch non pubblicate.
+5. Gli agenti lavorano a turno. Se occupato, attendi il passaggio. Indica il task attivo in STATUS e IN_PROGRESS in ROADMAP. Analizza prima il percorso reale dalla UI ai dati.
 
-Mantieni i layout già approvati quando aggiungi funzionalità. Prima di cambiare uno stile o un componente condiviso, individua tutte le viste che lo usano e verificane l’aspetto. Mantieni distinti azioni principali, secondarie e compatte, chiusure, navigazione, celle statistiche interattive, selettori e schede. Evita riclassificazioni automatiche dei pulsanti e modifiche di font, spaziature, bordi o colori estranee alla richiesta.
+## Durante il turno
 
-Privilegia informazioni utili e dettagli accessibili al bisogno. Evita righe ridondanti, intestazioni superflue e spazi vuoti. Prima di pubblicare una modifica grafica, apri le viste interessate in un browser su desktop e mobile e confrontale con i riferimenti approvati. Conserva screenshot prima e dopo quando richiesti.
+- KISS, YAGNI, DRY. Scegli la soluzione minima, circoscritta e riutilizzabile. Niente riscritture immotivate, astrazioni o dipendenze superflue.
+- Rispetta il task. Segnala subito blocchi e parti incomplete. Chiedi approvazione prima di ampliamenti, nuove funzionalità, cambi architetturali importanti o operazioni distruttive sui dati.
+- Preserva autorizzazioni, isolamento, integrità, ricevute e revisioni. Escludi segreti, estratti privati e materiale del manuale da Git e dai servizi esterni.
+- Usa [GAME_RULES](docs/GAME_RULES.md). Nessuna regola inventata. Mantieni ID e chiavi tecniche, traduci i testi destinati agli utenti.
+- Usa il router Hono e gli helper già disponibili. Confronta il contratto con main senza modificarlo. Conserva la UI quando basta intervenire sul backend.
+- Evita documenti duplicati, registri per agente o modulo e test sproporzionati. Le note d’archivio documentano il passato.
 
-Usa `silph-container` per i contenitori informativi standard e `silph-titolo-container` per le loro intestazioni. Usa `silph-tasto-menu` per i pulsanti dei menu e delle barre di navigazione interne e aggiungi `silph-tasto-menu-attivo` alla scheda selezionata. Usa `silph-tasto-pokelar` per i pulsanti della barra superiore del dispositivo. Ogni classe ha un ruolo specifico. Sceglila in base alla funzione del controllo e conserva la grafica specifica già approvata. Scegli la griglia Tailwind in base al contenuto e alla disposizione responsive richiesta.
+## Responsabilità preferenziali
 
-1. Usa come riferimento grafico obbligatorio il frontend originale di AI Studio nel commit `3d64c595685c7395dfc43054f5cea2b2e6c8044a`. Se una schermata differisce dal riferimento visivo disponibile, verifica lo storico Git prima di intervenire.
-2. Quando basta adattare il backend, conserva il componente originale e collegalo alle API PHP e a MariaDB.
-3. Mantieni JSX, classi CSS e Tailwind, icone, spaziature, proporzioni, layout, animazioni, navigazione e interazioni originali quando possibile.
-4. Riutilizza i componenti grafici Silph esistenti. Ricava le varianti condivise dal codice originale.
-5. Mantieni la struttura delle interfacce immersive, inclusi i controlli grafici caratteristici di ogni modulo.
-6. Preserva le funzionalità visive, interattive e applicative esistenti durante ogni ripristino.
-7. Usa controlli specifici per le schermate dei giocatori. Gli editor JSON generici sono esclusi da queste schermate.
-8. Integra le nuove funzionalità, Battle Organizer compreso, nell’interfaccia originale. Per la Console Master usa la stessa identità Silph, schede compatte, controlli rapidi e selettori con ricerca.
-9. Tratta le modifiche a PHP e MariaDB indipendentemente dalla presentazione. Mantieni le API e il database attuali.
-10. Ottieni l’approvazione dell’utente prima di avviare qualsiasi riprogettazione sostanziale. Verifica visivamente ogni recupero alla stessa risoluzione del riferimento, incluse le interazioni.
+- **Codex** segue backend, database, sicurezza, architettura, regole, integrazioni, migrazioni e revisione.
+- **Google AI Studio** segue UI, UX, frontend, editor, MapStudio 2D/3D, Living World e interazioni visive.
+- **Qwen Coder locale** segue verifiche, traduzioni, piccoli componenti, pulizie e correzioni circoscritte.
+- Sono preferenze. Vale l’assegnazione del proprietario anche quando cambia il turno.
+
+## Interfaccia e verifiche
+
+- Applica [SILPH_UI_GUIDELINES](SILPH_UI_GUIDELINES.md). Riferimento AI Studio `3d64c595685c7395dfc43054f5cea2b2e6c8044a` e screenshot approvati. Conserva DEX, Status, Borsa, grafica immersiva, tema, JSX, Tailwind, icone, animazioni e controlli dedicati. Niente editor JSON generici per i giocatori.
+- Mantieni distinti Console Master, PokéLar giocatore e Battle Organizer. Chiedi approvazione per ridisegni o estensioni ad altre viste. Verifica gli usi condivisi, desktop e mobile alla risoluzione di riferimento, screenshot solo se richiesti.
+- Riusa i controlli [esistenti](README.md). Nessun nuovo framework di test, obiettivo artificiale di copertura, mock complesso o test banale. Mantieni test utili e controlli CI. Per grafica preferisci verifica visiva e funzionale.
+- Esercita l’ingresso reale. Per regole e calcoli confronta prima e dopo, inclusi casi senza effetto. Per permessi controlla anonimo, revoca, ruoli, proprietà e altra campagna. Per mutazioni verifica concorrenza, ripetizione ed errori senza scritture parziali.
+- Usa dati sintetici isolati. Se cambia il router verifica health, media, bootstrap ed errori. Se cambia PHP legacy esegui `php -l` sui file modificati. I test devono fallire con codice non nullo.
+
+## Consegna
+
+1. Esegui le verifiche pertinenti, dichiara quelle non eseguibili. Aggiorna ROADMAP e sostituisci in STATUS le informazioni superate. Aggiorna solo i riferimenti tecnici necessari.
+2. DONE richiede obiettivo raggiunto, perimetro rispettato, controlli superati, nessuna regressione nota, documenti coerenti e lavoro pronto alla consegna. Usa IMPLEMENTED se manca verifica sufficiente.
+3. Controlla diff, file nuovi e ignorati e workflow attivati. Prepara un commit circoscritto. Commit e push solo quando autorizzati. Verifica SHA remoto ed esito CI. Rispetta i controlli obbligatori e l’approvazione prima del deploy.
+4. Distingui implementato, verificato e pubblicato. Indica il prossimo ID consigliato e libera il turno. Lo storico resta in Git.

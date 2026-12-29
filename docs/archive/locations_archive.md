@@ -1,5 +1,7 @@
 # R03 L2/L3 integration status
 
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
 User 8 Dec: retire standalone Magazzino/Mensa and let Master recreate physical places independently. Removed Master menus/resources and player catalog entry points; legacy player purchase/withdraw returns 409 after auth (scoped preview remains closed). No destructive migration: keep tables, inventory, balances, stock and historical transactions. Old admin API/data and reusable inventory return logic retained pending R04-D. No places created automatically. Retained meal-time control is unrelated to standalone canteen purchases. Distribution implementation remains gated; no activation in R03.
 
 L1: MariaDB prohibits ON DELETE SET NULL on the resolver field used in the status CHECK; use RESTRICT to preserve historical resolver references. Corrected fresh/restored fixture passed in workflow 48175364351.

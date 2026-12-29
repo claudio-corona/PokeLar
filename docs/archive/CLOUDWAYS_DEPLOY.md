@@ -1,5 +1,7 @@
 # Aggiornamento PokéLar su Cloudways
 
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
 PokéLar usa PHP e MariaDB per i dati di gioco. Google OAuth usa gli scope `openid`, `email` e `profile` per l’accesso.
 
 ## Database esistente in HeidiSQL

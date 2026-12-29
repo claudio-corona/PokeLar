@@ -1,5 +1,7 @@
 # Aggiornamento del ramo sviluppo-ai con le modifiche dal main
 
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
 ## Passaggi per sincronizzare sviluppo-ai con main:
 
 1. **Assicurati di essere sul ramo sviluppo-ai:**

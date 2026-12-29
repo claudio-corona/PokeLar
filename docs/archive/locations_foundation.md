@@ -1,5 +1,7 @@
 # R03 — L0/L1 handoff (runtime branch)
 
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
 Basis: docs/implementation-plans, docs/luoghi/ROADMAP.md, DATABASE.md, DECISIONI_G.md and prototypes/sql/01–03. Adapted from the candidates, not a second location or inventory engine.
 
 ## L0 audit at be860a4

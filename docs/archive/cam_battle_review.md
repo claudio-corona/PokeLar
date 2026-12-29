@@ -1,4 +1,6 @@
 # CAM battle review — RES-01 (candidate, no deployment)
+
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
 Separate review branch while R04 progresses; preserve the existing engine and rule semantics.
 - Entry hooks: Commander, inheritance, Symbiosis, fusion option reads scoped with canonical roster checks.
 - Automatic Wimp Out / Emergency Exit: scoped card/party lookup, validated replacement before mutation, existing official lineup validator, scoped fury closeout.

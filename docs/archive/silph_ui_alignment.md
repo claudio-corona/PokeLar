@@ -1,5 +1,7 @@
 # Verifica implementazione grafica SILPH UI-01–19
 
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
 Data: 10 dicembre 2026. Fonte: ramo docs/implementation-plans, registro 22, schede approvate UI-01–19, matrice 38, gate 08 e SILPH_UI_GUIDELINES.md. Baseline runtime: 975d1b97352a9c205b87df425c222cc3510399c2. Le approvazioni dei mockup non equivalgono a collaudo visivo. Nessuna modifica a PHP, SQL, meccaniche, autorizzazioni, flag di accesso o produzione.
 
 ## Riscontro per decisione

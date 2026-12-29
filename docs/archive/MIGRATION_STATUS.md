@@ -1,6 +1,8 @@
 # Migrazione di PokéLar su Cloudflare
 
-Stato incrementale del codice sul branch `cloudflare`. Le note dei blocchi precedenti conservano la storia dell’integrazione: le lacune indicate lì possono essere state affrontate nei blocchi successivi. I passaggi per configurare e pubblicare lo staging sono nel [README](README.md).
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
+Stato incrementale del codice sul branch `cloudflare`. Le note dei blocchi precedenti conservano la storia dell’integrazione: le lacune indicate lì possono essere state affrontate nei blocchi successivi. I passaggi per configurare e pubblicare lo staging sono nel [procedura di staging](../../cloudflare/README.md).
 
 ## Obiettivo
 
@@ -593,4 +595,4 @@ Verificati TypeScript e Worker con SQLite locale, incluse risposte incompatibili
 
 Controllati TypeScript, bundle del Worker e smoke test Worker con SQLite. Verifiche mirate su rotte amministrative, ruoli, metodi, revisione obsoleta, trasferimenti e letture private. Nessuna nuova migrazione o modifica grafica. Verificato `main` fino a `413fffd`, già coperto per le modifiche applicative indicate sopra.
 
-**Coordinamento** · [Incarico predisposto per AI Studio](AI_STUDIO_HELD.md) per due soli file nuovi relativi ai calcoli passivi degli strumenti tenuti. In attesa della patch. L’integrazione con D1, motore e registro resta a Codex.
+[Incarico concluso sugli strumenti tenuti](AI_STUDIO_HELD.md).

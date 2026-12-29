@@ -1,6 +1,8 @@
 # Incarico per AI Studio · Effetti passivi degli strumenti tenuti
 
-> Incarico concluso. Le quattro consegne sono integrate sul branch `cloudflare`. Per il dettaglio delle funzioni attive e di quelle ancora da collegare consulta [lo stato di migrazione](MIGRATION_STATUS.md).
+> Archivio storico. Per il lavoro corrente consultare [STATUS](../../STATUS.md). Le procedure qui riportate non sono istruzioni operative.
+
+> Incarico concluso. Le quattro consegne sono integrate sul branch `cloudflare`. Per il dettaglio delle funzioni attive e di quelle ancora da collegare consulta [lo storico della migrazione](MIGRATION_STATUS.md).
 
 Parti dall’ultima versione del branch `cloudflare` di PokeLar. La base minima è `a037e9a`. Lavora su un ramo separato `ai-studio/held-passives` o su una copia locale e restituisci una patch con il commit di partenza. L’integrazione sul branch condiviso è affidata a Codex.
 
