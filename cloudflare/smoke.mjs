@@ -131,6 +131,19 @@ const DB={
     catch(e){sql.exec('ROLLBACK TO d1_batch; RELEASE d1_batch');throw e;}
   }
 };
+{
+  const {resolveBattleForm}=await import('./battle-form-catalog.ts');
+  sql.exec(`SAVEPOINT forms;
+    INSERT INTO species(id,dex) VALUES(1,'#718'),(2,'#718'),(3,'#999'),(4,'#718');
+    INSERT INTO battle_form_keys VALUES(1,''),(2,'zygarde-100'),(3,'zygarde-100');
+    INSERT INTO pokemon_templates VALUES(1,'{}'),(2,'{"hpBase":10}'),(3,'{}');`);
+  assert.equal((await resolveBattleForm(DB,1,'zygarde-100')).template.hpBase,10);
+  assert.equal((await resolveBattleForm(DB,2,'')).speciesId,1);
+  assert.equal(await resolveBattleForm(DB,1,'zygarde-10'),null);
+  sql.exec("INSERT INTO battle_form_keys VALUES(4,'zygarde-100')");
+  assert.equal(await resolveBattleForm(DB,1,'zygarde-100'),null);
+  sql.exec('ROLLBACK TO forms; RELEASE forms');
+}
 const events=[];
 const env={DB,MEDIA:{get:key=>({body:key,size:key.length})},ROOMS:{idFromName:v=>v,get:id=>({fetch:async(url,init)=>events.push([id,JSON.parse(init.body)])})}};
 sql.exec("INSERT INTO campaigns VALUES ('master','Demo','active','1')");

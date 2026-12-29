@@ -11,6 +11,8 @@
 
 ## Ultimo lavoro completato
 
+Codex · 2.02, base ee6cf55. Catalogo forme 0081 con gruppo incrementale battleForms e controllo di coerenza. Strumenti tenuti collegati alle chiavi esatte. Risoluzione locale verificata per forma base, variante, assenza e ambiguità. Da collegare ai cambi di forma e ai ripristini.
+
 Codex · 2.02, base d62a11e. Torre di Comando usa il planner commander-and-shields per scansione, scelta e rilascio, con le scritture protette dello scontro. Verificati singolo, multiplo, permessi, replay, danni e chiusura in SQLite. Restano forme, selvatici da collaudare e staging D1. CI 1.06 su copia MariaDB: 15.115 righe, due effetti senza allenatore conservati separatamente. Restano 106 media senza verifica nella conversione differita.
 
 Codex · 1.06, base 5f51db9. Migrazione 0080 per conservare gli effetti privi di collegamenti validi senza riattivarli. Confronto degli ID per campagna e diagnostica aggregata. Restano da verificare media e staging.

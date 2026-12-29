@@ -8,7 +8,7 @@ type Member={key:string;pokemonId:number|null;trainerId:number|null;heldItem?:st
 type State={participants:Record<string,Member>;heldChoices?:Record<string,HeldChoice>;effects:Record<string,{kind:string;presetId?:string}>};
 type Context={carrier:HeldCarrier;identity:string;choices:Record<string,{label:string;options:Record<string,string>}>;missing?:string};
 type Read={trainer:number;revision:number;pokemon:number;profile:string;item:number;inventory:number|null;
-  metadata:string;species:number|null;name:string;dex:string;form:string|null;base:number;custom:number|null;stage:number|null};
+  metadata:string;species:number|null;name:string;dex:string;form:string|null;formKey:string|null;base:number;custom:number|null;stage:number|null};
 // Request-local only. Never serialize the catalogue or a hidden carrier into the encounter.
 const contexts=new WeakMap<Member,Context>();
 export function equipment(p:Member|undefined):HeldCarrier{
@@ -38,9 +38,9 @@ export async function readEquipment(db:D1Database,campaign:string,state:State,tx
     JOIN profiles p ON p.campaign=r.campaign AND p.pokemon=j.value->>1
     JOIN json_each(r.state,'$.pokemon') m ON m.value->>'$.values.dbId'=p.pokemon
   ) SELECT c.trainer,c.revision,c.pokemon,c.profile,h.item,h.metadata,c.gear->>'$.heldInventoryId' inventory,
-      s.id species,s.name,s.dex,s.form,s.base,b.custom,b.stage FROM cards c
+      s.id species,s.name,s.dex,s.form,s.base,f.form_key formKey,b.custom,b.stage FROM cards c
     JOIN held_catalog h ON h.campaign=? AND h.item=c.gear->>'$.heldItemId'
-    LEFT JOIN species s ON s.id=c.profile->>'$.speciesId' LEFT JOIN battle_species b ON b.species=s.id`)
+    LEFT JOIN species s ON s.id=c.profile->>'$.speciesId' LEFT JOIN battle_species b ON b.species=s.id LEFT JOIN battle_form_keys f ON f.species=s.id`)
     .bind(JSON.stringify(ids),campaign,campaign).all<Read>();
   const magicRoom=Object.values(state.effects).some(e=>e.kind==='magic-room'||e.presetId==='magic-room');
   for(const row of results){
@@ -52,7 +52,7 @@ export async function readEquipment(db:D1Database,campaign:string,state:State,tx
     const carrier:HeldCarrier={dbId:row.pokemon,heldItemId:row.item,heldInventoryId:row.inventory,heldItemName:item.name,
       species:card.species,abilities:p.abilities,magicRoom,moves:card.moves??[],
       speciesData:row.species&&row.custom!==null?{id:row.species,name:row.name,isCustom:row.custom,dexNumber:row.dex,
-        formName:row.form,catalogFormKey:row.base===1?'':'variant',evolutionStage:row.stage}:null};
+        formName:row.form,catalogFormKey:row.formKey??(row.base===1?'':'variant'),evolutionStage:row.stage}:null};
     const identity=heldItemIdentity(carrier);
     carrier.heldChoice=state.heldChoices?.[identity];
     const resolved=resolveHeldProfile(JSON.stringify({version:1,trigger:'held',effects:item.heldEffects}),carrier);

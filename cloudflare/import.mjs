@@ -13,7 +13,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const rows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
 const audioOnly=existsSync(join(dir,'audio-only'));
 // Older snapshots must leave newly added incremental groups pending.
-for(const [group,marker] of Object.entries({excludedEffects:'excluded-effects',campaignHistory:'campaign-history',catalogMetadata:'catalog-metadata',battleCapture:'battle-capture',pokemonCreation:'pokemon-creation',battleSpecies:'battle-species',trainerSheets:'trainer-sheets',trainingLocks:'training-locks',wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
+for(const [group,marker] of Object.entries({battleForms:'battle-forms',excludedEffects:'excluded-effects',campaignHistory:'campaign-history',catalogMetadata:'catalog-metadata',battleCapture:'battle-capture',pokemonCreation:'pokemon-creation',battleSpecies:'battle-species',trainerSheets:'trainer-sheets',trainingLocks:'training-locks',wildProfiles:'wild-profiles',speciesMoves:'species-moves',adminPokemon:'admin-pokemon',battleCatalogue:'battle-catalogue',battleConditionState:'battle-condition-state'})){
   if(existsSync(join(dir,marker)))continue;
   if(rows.some(([table])=>groups[group].includes(table)))throw Error('Pacchetto '+group+' incompleto');
   pending=pending.filter(name=>name!==group);
@@ -54,6 +54,9 @@ if(!audioOnly&&pending.includes('speciesMoves')&&db.prepare(`SELECT 1 FROM speci
     LEFT JOIN battle_move_catalog c ON c.id=e.value->>0
     WHERE sm.species IS NULL OR (e.key IS NOT NULL AND c.id IS NULL) LIMIT 1`).get())
   throw Error('Catalogo mosse per specie incompleto');
+if(!audioOnly&&pending.includes('battleForms')&&db.prepare(`SELECT 1 FROM species s LEFT JOIN battle_form_keys f ON f.species=s.id
+    WHERE f.species IS NULL OR (f.form_key='') IS NOT s.base LIMIT 1`).get())
+  throw Error('Forme di battaglia mancanti o incoerenti');
 if(!audioOnly&&pending.includes('battleSpecies')&&db.prepare('SELECT 1 FROM species s LEFT JOIN battle_species b ON b.species=s.id WHERE b.species IS NULL LIMIT 1').get())
   throw Error('Catalogo stadi evolutivi incompleto');
 if(!audioOnly&&pending.includes('pokemonCreation')&&(!db.prepare('SELECT 1 FROM pokemon_natures LIMIT 1').get()||

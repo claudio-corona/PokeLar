@@ -5,6 +5,7 @@ export const groups={
   catalogMetadata:['catalog_metadata'],
   pokemonCreation:['pokemon_templates','pokemon_natures','pokeball_catalog'],
   speciesMoves:['species_moves'],
+  battleForms:['battle_form_keys'],
   battleSpecies:['battle_species'],
   adminPokemon:['admin_pokemon'],
   wildProfiles:['wild_profiles'],
