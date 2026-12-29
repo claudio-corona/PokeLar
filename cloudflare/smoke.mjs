@@ -135,8 +135,8 @@ const events=[];
 const env={DB,MEDIA:{get:key=>({body:key,size:key.length})},ROOMS:{idFromName:v=>v,get:id=>({fetch:async(url,init)=>events.push([id,JSON.parse(init.body)])})}};
 sql.exec("INSERT INTO campaigns VALUES ('master','Demo','active','1')");
 for(const id of ['1','2','3']){
-  sql.prepare("INSERT INTO accounts VALUES (?,?,?,?,'standard','1',1)").run(id,id,id,id);
-  sql.prepare("INSERT INTO members VALUES ('master',?,?,?,'1')").run(id,id==='1'?'master':'trainer',id==='1'?null:id);
+  sql.prepare("INSERT INTO accounts(id,email,google_sub,display_name,platform_role,revision,active) VALUES (?,?,?,?,'standard','1',1)").run(id,id,id,id);
+  sql.prepare("INSERT INTO members(campaign,account,role,trainer,revision) VALUES ('master',?,?,?,'1')").run(id,id==='1'?'master':'trainer',id==='1'?null:id);
   sql.prepare("INSERT INTO sessions VALUES (?,?,'1',unixepoch()+500)").run(await hash(id.repeat(64)),id);
   if(id!=='1')sql.prepare("INSERT INTO trainers VALUES ('master',?,?,'PG',NULL,NULL,1)").run(id,'PG'+id);
 }
@@ -172,6 +172,49 @@ assert.equal((await call('4','auth/me')).status,401);
     assert.equal((await change('active','2')).status,200);
     assert.equal((await call('2','sync/ticket')).status,409);
     assert.equal((await (await admin('status')).json()).audit.length,2);
+    const write=(path,method,body)=>worker.fetch(new Request('https://example.test/api/platform/'+path,{
+      headers:{Authorization:'Bearer '+'3'.repeat(64)},method,body:JSON.stringify(body)
+    }),env,{waitUntil(){}});
+    const master=(id,method,expectedMembershipRevision,options={})=>write('campaigns/master/masters/'+id,method,{expectedMembershipRevision,...options});
+    assert.equal((await (await master('1','DELETE','1')).json()).code,'LAST_MASTER');
+    assert.equal((await (await master('2','PUT','1')).json()).code,'ROLE_REPLACEMENT_REQUIRED');
+    assert.equal((await master('2','PUT','1',{replaceTrainer:true})).status,200);
+    assert.equal((await master('2','PUT','1',{replaceTrainer:true})).status,409);
+    assert.equal((await call('2','admin/archive','GET',undefined,'1:2:3')).status,200);
+    assert.equal((await master('2','DELETE','2')).status,200);
+    assert.equal((await call('2','sync/ticket','GET',undefined,'1:3:3')).status,403);
+    assert.equal((await master('2','PUT','3')).status,200);
+    const disable={expectedAuthRevision:'1',platformRole:'standard',status:'revoked'};
+    assert.equal((await (await admin('users/3',disable)).json()).code,'LAST_ADMIN');
+    assert.equal((await admin('users/2',disable)).status,200);
+    assert.equal((await admin('users/2',disable)).status,409);
+    assert.equal((await call('2','auth/me')).status,401);
+    assert.equal((await (await admin('users/2')).json()).user.status,'revoked');
+    const email='invite@example.test';
+    const creation={name:'Nuova',masterUserId:'1',requestKey:crypto.randomUUID()};
+    const create=async body=>(await write('campaigns','POST',body)).json();
+    const created=await create(creation);
+    assert.equal(created.replayed,false);
+    assert.deepEqual(await create(creation),{...created,replayed:true});
+    assert.equal((await create({...creation,name:'Altra'})).code,'CREATE_REQUEST_CONFLICT');
+    assert.equal((await (await admin('campaigns/'+created.campaignId+'/masters')).json()).members.length,1);
+    assert.equal(sql.prepare("SELECT data->>'$.mode' mode FROM scene_master_state WHERE campaign=?").get(created.campaignId).mode,'locked');
+    assert.equal((await create({...creation,masterUserId:'2',requestKey:crypto.randomUUID()})).code,'ACCOUNT_NOT_VERIFIED');
+    const {userId}=await (await write('users','POST',{email})).json();
+    assert.ok(userId);
+    assert.equal((await write('users','POST',{email})).status,409);
+    assert.equal((await master(userId,'PUT',null)).status,422);
+    const provider=mock.method(globalThis,'fetch',async url=>Response.json(String(url).includes('tokeninfo')
+      ?{aud:'test',sub:'new-user',expires_in:100}:{sub:'new-user',email,email_verified:true}));
+    try{
+      const session=await (await worker.fetch(new Request('https://example.test/api/auth/google',{
+        method:'POST',body:JSON.stringify({accessToken:'invite'})
+      }),{...env,GOOGLE_CLIENT_ID:'test'},{waitUntil(){}})).json();
+      assert.equal(session.account.id,userId);
+      assert.equal(session.platformRole,'standard');
+      assert.deepEqual(session.campaigns,[]);
+      assert.equal((await master(userId,'PUT',null)).status,200);
+    }finally{provider.mock.restore();}
   }finally{sql.exec('ROLLBACK TO platform_check; RELEASE platform_check');}
 }
 assert.equal((await call('2','archive/notes','GET',undefined,'1:1:2')).status,409);
@@ -220,7 +263,7 @@ assert.notEqual((await call('3','media/asset/2')).status,200);
     const me=await (await api('auth/me',auth)).json();
     assert.equal(me.account.id,'2');assert.equal(me.sessionToken,undefined);
     const context={...auth,'X-Pokelar-Campaign':'master','X-Pokelar-Context-Revision':'1:1:1'};
-    sql.exec("INSERT INTO campaigns VALUES ('other','Other','active','1'); INSERT INTO members VALUES ('other','2','master',NULL,'1')");
+    sql.exec("INSERT INTO campaigns VALUES ('other','Other','active','1'); INSERT INTO members(campaign,account,role,trainer,revision) VALUES ('other','2','master',NULL,'1')");
     const other={...context,'X-Pokelar-Campaign':'other'};
     assert.equal((await api('auth/me',auth)).status,200);
     assert.notEqual((await api('media/asset/2',other)).status,200);

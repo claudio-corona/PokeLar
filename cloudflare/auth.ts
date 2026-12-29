@@ -28,17 +28,27 @@ export async function login(env:Env,request:Request) {
   const email=profile.email.trim().toLowerCase();
   if(info.email!==undefined && String(info.email).toLowerCase()!==email)fail(401,'UNVERIFIED_IDENTITY');
   const token=secret();
-  const result=await env.DB.prepare(`INSERT INTO sessions SELECT ?,id,revision,unixepoch()+3600
-    FROM accounts WHERE google_sub=? AND email=? AND active=1`).bind(await hash(token),info.sub,email).run();
+  const [, ,result]=await env.DB.batch([
+    env.DB.prepare(`UPDATE accounts SET google_sub=?,active=1,inactive_status='disabled',revision=revision+1
+      WHERE email=? AND inactive_status='pending' AND active=0 AND platform_role='standard'
+      AND google_sub LIKE 'invite:%' AND NOT EXISTS(SELECT 1 FROM accounts WHERE google_sub=?)
+      AND EXISTS(SELECT 1 FROM platform_audit WHERE action='cam.account.invite' AND entity_id=accounts.id)`)
+      .bind(info.sub,email,info.sub),
+    env.DB.prepare(`INSERT INTO platform_audit(actor,action,entity_type,entity_id)
+      SELECT id,'cam.account.verify','account',id FROM accounts WHERE email=? AND changes()=1`).bind(email),
+    env.DB.prepare(`INSERT INTO sessions SELECT ?,id,revision,unixepoch()+3600
+      FROM accounts WHERE google_sub=? AND email=? AND active=1 AND google_sub NOT LIKE 'invite:%'`)
+      .bind(await hash(token),info.sub,email)
+  ]);
   if(!result.meta.changes)fail(403,'ACCOUNT_NOT_AVAILABLE');
   return token;
 }
 
 export const membershipSQL = `SELECT m.account,c.id campaignId,c.name,c.status,m.role,m.trainer trainerId,
- a.revision||':'||m.revision||':'||c.revision revision FROM members m
+ a.revision||':'||m.revision||':'||c.revision revision FROM active_members m
  JOIN campaigns c ON c.id=m.campaign JOIN accounts a ON a.id=m.account
  WHERE a.active=1 AND (m.role='master' OR (c.status='active' AND EXISTS(
- SELECT 1 FROM members gm JOIN accounts u ON u.id=gm.account
+ SELECT 1 FROM active_members gm JOIN accounts u ON u.id=gm.account
  WHERE gm.campaign=m.campaign AND gm.role='master' AND u.active=1)))`;
 
 export async function identity(db:D1Database,token:string) {

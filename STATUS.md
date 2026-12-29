@@ -10,6 +10,7 @@
 3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo, validazione subject/unused e trainingPool completati; prossimo punto incompleto: motore sessioni (start/advance/control/reconcile). Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
 
 ## Ultimo lavoro completato
+Codex · 1.06 su 78e598e. Migrazione D1 0076_platform_access.sql necessaria prima del nuovo Worker. Inviti e verifica Google, stato account e ruolo, nomina e revoca Master, audit e creazione idempotente di campagne vuote con movimento bloccato. Verificati TypeScript, smoke SQLite con Google simulato, revoche, conflitti, ultimo Admin e ultimo Master, import sintetico nel vecchio formato. Nessuna modifica remota D1. Restano riconciliazione storica e verifica Google reale.
 
 Qwen · 3.02 (subject/unused/pool) su base `75aa8db`. `cloudflare/training.ts`: `trainingSubject` (PG, roster attivo non-riserva con HP>0, posizione follow/stay alla stessa location, guard battle via `trainerInBattle`+`scene_battle_subjects`, obbedienza da rank_index con diff 0→none / 1→low / altrimenti → 409), `trainingUnused` (caricata/eseguita/impegnata oggi → 409) e `trainingTest` (forma test, trait proiettati da profilo card o roll sheet, skill canoniche strette 12/17, bonus grado ≥6, pool 0..50). Helper catalogo (`pokemonAttributes`, `trainerAttributes`, chiavi skill) ora condivisi; `entryChoices` riusa `trainerAttributes`. Errori e messaggi allineati al PHP (campaign_activity_training.php 69-128, progression.php 153-189/720-728). `tsc --noEmit` exit 0; rebase su `75aa8db` (Codex 1.06) senza conflitti sul codice; push `6f410aa..c0e4ec1` verificato.
 
@@ -44,4 +45,4 @@ Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Ve
 
 ## Prossimo task consigliato
 
-Completare 3.02 (motore sessioni del Training: start/advance/control/reconcile, poi Willpower, TP+storico, request/decide e rotte POST). Codex prosegue con 1.06, gestione account e Master; per 1.04 resta la verifica su copia completa.
+Completare 3.02 (motore sessioni del Training: start/advance/control/reconcile, poi Willpower, TP+storico, request/decide e rotte POST). Codex prosegue con 1.06, impatto e cataloghi; per 1.04 resta la verifica su copia completa.

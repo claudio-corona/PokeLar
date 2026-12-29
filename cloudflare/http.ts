@@ -33,7 +33,7 @@ export function createApi(){
 
   api.all('/health',async(c,next)=>{
     if(c.req.raw.method!=='GET')return next();
-    const ready=!!await c.env.DB.prepare('SELECT 1 FROM members LIMIT 1').first();
+    const ready=!!await c.env.DB.prepare('SELECT 1 FROM active_members LIMIT 1').first();
     return ok({dbConnected:true,schemaReady:ready,dataMode:'db_only',runtime:'cloudflare'});
   });
   api.all('/sync/connect',(c,next)=>c.req.raw.method==='GET'?connect(c.env,c.req.raw):next());

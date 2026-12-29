@@ -28,7 +28,9 @@ for(const [table,params] of rows){
     if(table!=='audio_files')throw Error('Pacchetto audio non valido');
     db.prepare("INSERT OR IGNORE INTO campaigns VALUES (?,'Audio','active','1')").run(params[0]);
   }
-  const sql='INSERT INTO '+table+' VALUES ('+params.map(()=>'?').join(',')+')';
+  const columns=table==='members'?' (campaign,account,role,trainer,revision)':
+    table==='accounts'?' (id,email,google_sub,display_name,platform_role,revision,active)':'';
+  const sql='INSERT INTO '+table+columns+' VALUES ('+params.map(()=>'?').join(',')+')';
   db.prepare(sql).run(...params);
   if(['resources','audio_files','archive_files','scene_map_assets','scene_player_maps','scene_machinery_media','scene_portraits'].includes(table))objects.add(params.at(-2));
   if(table==='camera_location_assets')objects.add(params[3]);
@@ -93,7 +95,7 @@ if(appendMedia){
     if(verified.has(key))continue;
     const user=db.prepare('SELECT google_sub FROM accounts WHERE id=?').get(account);
     const member=db.prepare('SELECT role,trainer FROM members WHERE campaign=? AND account=?').get(campaign,account);
-    const match=await query(`SELECT 1 FROM accounts a JOIN members m ON m.account=a.id JOIN campaigns c ON c.id=m.campaign
+    const match=await query(`SELECT 1 FROM accounts a JOIN active_members m ON m.account=a.id JOIN campaigns c ON c.id=m.campaign
       WHERE c.id=? AND a.id=? AND a.google_sub=? AND m.role=? AND m.trainer IS ?
       AND a.revision||':'||m.revision||':'||c.revision=?`,[campaign,account,user.google_sub,member.role,member.trainer,revision]);
     if(!match.length)throw Error('Permessi variati. Ripetere la verifica.');
@@ -254,7 +256,7 @@ for(let i=0;i<commands.length;){
   if(group.length===1)await query(sql.replace('INSERT INTO ',verb),params);
   else{
     const fields=params.map((_,j)=>"json_extract(value,'$["+j+"]')");
-    await query(verb+table+' SELECT '+fields.join(',')+' FROM json_each(?)',[JSON.stringify(group)]);
+    await query(sql.split(' VALUES')[0].replace('INSERT INTO ',verb)+' SELECT '+fields.join(',')+' FROM json_each(?)',[JSON.stringify(group)]);
   }
 }
 for(const table of importing){
