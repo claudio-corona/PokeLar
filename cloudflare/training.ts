@@ -479,7 +479,9 @@ export async function trainingMasterReconcile(db:D1Database,member:Member,actor:
     if(!window.enabled||!budget.enabled)err('windowUnavailable');
     if(control.requires_device){
       const powered=await db.prepare('SELECT charge FROM batteries WHERE campaign=? AND trainer=?').bind(campaign,trainer).first<{charge:number|null}>();
-      if(!powered||powered.charge===null||powered.charge<=0||powered.charge>100)err('deviceUnavailable');
+      // PHP control.php:129 -> device.php:46 require_power message (the
+      // control.php:128 !device_ready branch is a schema gate, always true on D1).
+      if(!powered||powered.charge===null||powered.charge<=0||powered.charge>100)err('deviceOff');
     }
     await assertNoBattle(db,campaign,trainer);
   }else if(control.interruption!==null&&reason!==control.interruption){

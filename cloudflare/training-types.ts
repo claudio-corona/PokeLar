@@ -333,4 +333,5 @@ export const TRAINING_ERRORS = {
   sessionContextChanged: [409, 'Contesto modificato.'],
   commandNotNormalized: [400, 'Comando attività non normalizzato.'],
   deviceUnavailable: [403, 'Dispositivo non disponibile.'],
+  deviceOff: [403, 'PokéLar spento o non disponibile.'],
 } as const;
