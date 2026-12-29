@@ -3,13 +3,16 @@
 - Ultimo aggiornamento: 29 dicembre 2026
 - Branch: `cloudflare`
 - Agente: Qwen Coder locale (assegnazione del proprietario)
-- Commit di riferimento: `f071a2c` (base documentaire `e65a5fc` di Codex integrada via rebase)
+- Commit di riferimento: `0f5b66d` (base documentaire `e65a5fc` di Codex integrada via rebase)
 
 ## Task attivo
 
-3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Primo punto incompleto: catalogo read/master_read. Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
+3.02 · Completare allenamento e attività — porting backend del modulo Training (S01) da PHP/MariaDB a Workers/D1, secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md`. Catalogo letto/master_read completato; prossimo punto incompleto: validazione subject/unused singola con obbedienza e trainingPool. Nessuna modifica a PHP, MariaDB o presentazione. Nessun deploy. Le dipendenze di 3.02 (3.01, 1.04) restano con Codex; il proprietario ha assegnato comunque il porting del Training a questo agente.
 
 ## Ultimo lavoro completato
+
+Qwen · 3.02 (catalogo) su base `3670160`. `cloudflare/training-catalog.ts`: GET `/activities/training` e `/admin/activities/training` con dayFromHour, window/budget default PHP, guard subject/unused/battle/posizione, proiezione sessione per-entry (incl. `sessionAuthMissing` per operazione avviata senza control) e choices master. Archivi trainer non controllato (nessun flusso CF imposta is_archived; precedente activity-day.ts). Cutover omesso per decisione (solo ready path). Rebase su 5 commit di Codex senza conflitti (fix PK 0075 non incidente sul codice). `tsc --noEmit` exit 0; push `3670160..0f5b66d` verificato. Dubbi §7 del documento di stato chiusi.
+
 Codex · 1.04 su base 7f2138e. Controllo dei vincoli SQLite e ripresa di --append-media con verifica dei riferimenti esistenti prima delle scritture. Prova sintetica locale su resources con due invii, una riga e un solo PUT. MIME discordante respinto. Su base bd8e0bf recuperati anche immagini e ricevute CAMERA differite. Verificato localmente il doppio invio senza duplicati e il rifiuto di un proprietario discordante. Manca confronto reale D1 e R2. Nessuna scrittura remota sui dati.
 
 Codex · 1.03 su base 6da5ffb. Logout esplicito Worker con revoca del singolo bearer e controllo revisione al consumo del ticket. TypeScript e smoke Worker superati con Google simulato, due campagne, archivio, media, riuso ticket e scadenza. Resta la prova reale dopo ricarica completa. Il bearer resta solo in memoria e offline la revoca remota non è garantita.
@@ -20,9 +23,11 @@ Fondazione Training pubblicata: migrazione D1 `0075_training.sql` (motori sessio
 
 ## Lavoro ancora da completare
 
-Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: catalogo (read/master_read), validazioni subject/unused/battle/posizione, trainingPool, motore sessioni (start/advance/control/reconcile), Volontà (pushFate+recovery), TP+storico, request/decide, rotte in `activities-router.ts`, verifica di parità.
+Secondo `cloudflare/TRAINING_IMPLEMENTATION_STATUS.md` §6: validazione subject/unused/battle/posizione per singolo soggetto con obbedienza, trainingPool, motore sessioni (start/advance/control/reconcile), Volontà (pushFate+recovery), TP+storico, request/decide, rotte POST in `activities-router.ts`, verifica di parità.
 
 ## Verifiche eseguite
+
+Qwen · `tsc --noEmit -p cloudflare/tsconfig.json` exit 0 (post-catalogo e post-rebase); contratto catalogo confrontato con campaign_activity_training_api.php, campaign_activities.php e campaign_activity_sessions.php (read_day, window/budget default, projection, suspended, sessionAuthMissing); push `3670160..0f5b66d`, SHA remoto verificato. Nessuna esecuzione applicativa, migrazione remota o deploy.
 
 Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Verificate 75 migrazioni SQLite in memoria e foreign_key_check. Nessuna applicazione remota.
 
@@ -31,8 +36,7 @@ Codex · Corretto il doppio PRIMARY KEY di 0075 rilevato dalla CI su 3195896. Ve
 ## Blocchi e problemi aperti
 
 - Dipendenze formali di 3.02 (3.01 schede/progressione, 1.04 riconciliazione dati) ancora TODO presso Codex; il porting procede su autorizzazione diretta del proprietario e non tocca i loro file.
-- Dubbi tecnici residui sul catalogo (shape `read_day`/`budget` e `choices` master) da chiudere rileggendo i sorgenti PHP nella fase in corso.
 
 ## Prossimo task consigliato
 
-Completare 3.02 (catalogo e poi motore sessioni del Training). Codex prosegue con 1.04 · riconciliazione locale D1 e R2.
+Completare 3.02 (validazione soggetto singola e trainingPool, poi motore sessioni del Training). Codex prosegue con 1.04 · riconciliazione locale D1 e R2.
