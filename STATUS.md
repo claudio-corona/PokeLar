@@ -7,7 +7,7 @@ Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`
 | ID | Agente | Ambito occupato |
 |---|---|---|
 | 1.07 | Qwen | Copertura API e indipendenza dal backend precedente |
-| 3.04 | Codex | Cambio copertina Luoghi, autorizzazioni e aggiornamento della vista. |
+| 3.04 | Codex | Verifica dei terminali e dei puzzle su Luoghi. |
 
 Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualsiasi task libero delle fasi 0.00–3.00. Registrare qui solo prese in carico effettive e preservare quelle altrui. Nessun ordine tra macrofasi. Vedi [AGENTS](AGENTS.md) e [ROADMAP](ROADMAP.md). Tutti gli sviluppi futuri sono DEFERRED fino a sblocco esplicito del proprietario.
 
@@ -18,7 +18,7 @@ Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qua
 - **1.04–1.05** · CI su `dbd0820` con 16.511 righe e 30 oggetti verificati. Due effetti senza allenatore conservati senza riattivazione. I 106 media differiti restano da confrontare su copia completa con `--audit-staging`. La musica manca nel dump. Serve una fonte autorizzata completa.
 - **2.00** · Torre di Comando, Pancialterna e Accendilotta provate localmente. Gelofaccia verificata localmente per assorbimento, replay, cambio dei PS massimi, persistenza nel profilo e recupero con neve. Stato Zen verificato in SQLite per entrambe le forme, soglia PS, replay e persistenza. Scadenza a mezzanotte di Roma verificata ai cambi di ora. Banco verificato localmente con scelta Master, replay, cura durante attesa e rango temporaneo. Sciamefusione verificata per progressione su due round e rientro senza ripetere la cura. Restano selvatici e D1. In `cloudflare/battle.ts` rimangono risposte 501 per combinazioni di effetti con bersagli multipli, contrasti e immunità. Verificare i casi approvati e le decisioni aperte in [GAME_RULES](docs/GAME_RULES.md).
 - **3.01–3.03** · Verificare progressione, evoluzioni e inventari. Training su schema 0075 con catalogo, sessioni, tiri, storico e cinque POST in `cloudflare/activities-router.ts`. Qwen ha completato il confronto dei contratti e TypeScript su `b29db11`. Restano prova nel Worker con D1, riparazione e integrazione raccolta e crafting.
-- **3.04–3.07** · `cloudflare/location-directory-editor.ts` rifiuta il cambio di copertina e `cloudflare/distribution-admin.ts` rifiuta `bind` e `associate`. Verificare anche modalità e puzzle ammessi in `cloudflare/terminals.ts`, visibilità LIVE, moduli, dispositivi e riconnessione audio. Un ramo 501 va confrontato con i flussi supportati prima di estendere il codice.
+- **3.04–3.07** · Cambio e rimozione copertine verificati su upload validati, con controllo campagna e revisione. Per assegnare media importati serve una mappa con proiezione generata. `cloudflare/distribution-admin.ts` rifiuta `bind` e `associate`. Verificare anche modalità e puzzle ammessi in `cloudflare/terminals.ts`, visibilità LIVE, moduli, dispositivi e riconnessione audio. Un ramo 501 va confrontato con i flussi supportati prima di estendere il codice.
 
 ## Decisioni e rilascio
 

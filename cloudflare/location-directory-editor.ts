@@ -69,7 +69,19 @@ export async function saveDirectoryLocation(db:D1Database,m:Member,account:strin
   if(parent!==null&&!entityId(parent))fail(400,'INVALID_PARENT');
   const reparent=current&&parent!==(row.parent_id==null?null:Number(row.parent_id));
   const cover=row.cover_asset_id==null?null:Number(row.cover_asset_id);
-  if(Object.hasOwn(input,'coverAssetId')&&input.coverAssetId!==cover)fail(501,'LOCATION_COVER_NOT_MIGRATED');
+  const nextCover=Object.hasOwn(input,'coverAssetId')?input.coverAssetId:cover;
+  if(nextCover!==null&&!entityId(nextCover))fail(400,'INVALID_PRIVATE_ASSET');
+  // Uploaded PNGs have validated dimensions. Imported maps must also have
+  // a successfully generated player image, never just an arbitrary R2 key.
+  const checkCover=nextCover!==null&&nextCover!==cover;
+  const privateAsset=`SELECT 1 FROM scene_map_assets a WHERE a.campaign=? AND a.asset=?
+    AND a.mime IN ('image/png','image/jpeg','image/webp') AND (
+      EXISTS(SELECT 1 FROM scene_map_uploads u WHERE u.campaign=a.campaign AND u.asset=a.asset
+        AND u.width BETWEEN 1 AND 8192 AND u.height BETWEEN 1 AND 8192 AND u.width*u.height<=12000000)
+      OR EXISTS(SELECT 1 FROM scene_maps m JOIN scene_player_maps v USING(campaign,map)
+        WHERE m.campaign=a.campaign AND m.asset=a.asset))`;
+  if(checkCover&&!await db.prepare(privateAsset).bind(c,nextCover).first())fail(409,'INVALID_PRIVATE_ASSET');
+  if(nextCover!==cover)row.cover_asset_id=nextCover;
   for(const [key,column] of Object.entries(fields)){
     const value=Object.hasOwn(input,key)?input[key]:row[column]??'';
     const max=key==='category'?80:key==='name'||key==='publicName'?160:16000;
@@ -95,8 +107,9 @@ export async function saveDirectoryLocation(db:D1Database,m:Member,account:strin
     ?JSON.stringify({...JSON.parse(current.player_view),name:row.public_name||row.name,description:row.description}):null;
   const guard=`EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
     AND EXISTS(SELECT 1 FROM scene_master_state WHERE campaign=? AND data=?)
-    AND (? IS NULL OR EXISTS(SELECT 1 FROM location_directory WHERE campaign=? AND location=?))`;
-  const args=[c,account,m.revision,c,scene,parent,c,parent];
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM location_directory WHERE campaign=? AND location=?))
+    ${checkCover?'AND EXISTS('+privateAsset+')':''}`;
+  const args=[c,account,m.revision,c,scene,parent,c,parent,...(checkCover?[c,nextCover]:[])];
   const write=current?db.prepare(`UPDATE location_directory SET sort_order=?,master_view=?,player_view=?
     WHERE campaign=? AND location=? AND master_view=? AND ${guard} ${reparent?'AND '+validHierarchy:''}`)
     .bind(sort,JSON.stringify(row),player,c,target,current.master_view,...args,
