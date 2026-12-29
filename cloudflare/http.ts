@@ -1,3 +1,4 @@
+import {platform} from './platform.ts';
 import {Hono,type Context} from 'hono';
 import {fail,hash,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
 import {connect,room,ticket} from './sync.ts';
@@ -53,6 +54,7 @@ export function createApi(){
     return ok({});
   });
   api.all('/auth/me',async(c,next)=>c.req.raw.method==='GET'?sessionView(c.env,c.get('session'),false):next());
+  api.route('/platform',platform);
 
   api.use('*',async(c,next)=>{
     const {account}=c.get('session');

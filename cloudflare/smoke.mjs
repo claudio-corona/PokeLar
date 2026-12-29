@@ -146,6 +146,34 @@ function call(id,path,method='GET',body,revision='1:1:1'){
   },body:JSON.stringify(body)}),env,{waitUntil(){}});
 }
 assert.equal((await call('4','auth/me')).status,401);
+{
+  sql.exec("SAVEPOINT platform_check");
+  try{
+    assert.equal((await call('1','platform/users')).status,403);
+    assert.equal((await call('2','platform/campaigns')).status,403);
+    sql.exec("UPDATE accounts SET platform_role='admin' WHERE id='3'");
+    const admin=(path,body)=>worker.fetch(new Request('https://example.test/api/platform/'+path,{
+      headers:{Authorization:'Bearer '+'3'.repeat(64)},method:body?'PATCH':'GET',body:JSON.stringify(body)
+    }),env,{waitUntil(){}});
+    const result=await (await admin('users?q=2&after=0')).json();
+    assert.deepEqual(result.users.map(u=>u.userId),['2']);
+    assert.equal(result.users[0].verified,true);
+    assert.equal((await (await admin('campaigns')).json()).campaigns[0].activeMasters,1);
+    const members=(await (await admin('campaigns/master/masters')).json()).members;
+    assert.equal(members.length,3);
+    assert(!members.some(m=>'trainer' in m||'trainerId' in m));
+    const change=(status,expectedLifecycleRevision)=>admin('campaigns/master/status',{status,expectedLifecycleRevision});
+    sql.exec("INSERT INTO battle_encounters(campaign,name,status,state_json) VALUES('master','test','paused','{}')");
+    assert.equal((await (await change('archived','1')).json()).code,'BATTLE_IN_PROGRESS');
+    sql.exec("UPDATE battle_encounters SET status='ended'");
+    assert.equal((await change('archived','1')).status,200);
+    assert.equal((await change('archived','1')).status,409);
+    assert.equal((await call('2','sync/ticket')).status,403);
+    assert.equal((await change('active','2')).status,200);
+    assert.equal((await call('2','sync/ticket')).status,409);
+    assert.equal((await (await admin('status')).json()).audit.length,2);
+  }finally{sql.exec('ROLLBACK TO platform_check; RELEASE platform_check');}
+}
 assert.equal((await call('2','archive/notes','GET',undefined,'1:1:2')).status,409);
 // Mounted Hono routers share the same session and campaign checks. A failed
 // write must never fall back to a read-only resource or publish a change.
