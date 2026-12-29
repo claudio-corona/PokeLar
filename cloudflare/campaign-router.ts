@@ -140,3 +140,98 @@ campaignRouter.get('/admin/dashboard',async c=>{
   ]);
   return ok({campaign,counts,pendingUsers:pendingUsers.results,recentLogs});
 });
+
+// POST /admin/campaign/cleanup — port of public/api/campaign_cleanup.php.
+// Campaign-scoped maintenance that never touches configurations, stock, resource
+// ledgers or daily limits. PHP builds its retention guards from information_schema;
+// here they are static NOT EXISTS per D1 foreign key. The PHP steps for tables that
+// do not exist in D1 are skipped: location_action_requests, cf_invite_proposals
+// (PHP continue), as_collaboration_invites, trainer_pokemon progression (3.01 not
+// ported, no progression column yet) and location_runtime. PHP joins as_operations
+// by id only; D1 keys operations by (campaign,id,canonical_day), so every operation
+// join here carries the full key.
+campaignRouter.post('/admin/campaign/cleanup',async c=>{
+  const member=c.get('member'),db=c.env.DB,campaign=member.campaignId;
+  // PHP: DomainException('Accesso riservato al Master.',403).
+  if(member.role!=='master')fail(403,'MASTER_REQUIRED');
+  // pokelar_read_json_body: an empty body reads as [], invalid JSON or a scalar
+  // answers 400 before any campaign logic runs; a JSON array passes through and is
+  // rejected by the keys check below, exactly like PHP's array_keys diff.
+  const text=await c.req.text().catch(()=>null);
+  let body:unknown=[];
+  if(text!==null&&text.trim()!==''){
+    try{body=JSON.parse(text);}catch{fail(400,'INVALID_JSON','Payload JSON non valido.');}
+    if(typeof body!=='object'||body===null)fail(400,'INVALID_JSON','Payload JSON non valido.');
+  }
+  const fields=body as Record<string,unknown>;
+  // PHP line 7: unexpected keys, mode and confirmation share a single 400.
+  if(Object.keys(fields).some(key=>!['domain','mode','confirmation'].includes(key))||
+    (fields.mode!=='history'&&fields.mode!=='reset')||fields.confirmation!=='PULISCI '+campaign)
+    fail(400,'CLEANUP_CONFIRMATION_INVALID','Conferma di pulizia non valida.');
+  const domain=fields.domain;
+  // PHP groups, with entity_operations kept as scene_entity_operations (0033).
+  const groups:string[]|null=domain==='locations'?[]
+    :domain==='entities'?['scene_entity_operations']
+    :domain==='activities'?['as_training_entries','as_training_batches','as_repair_links','as_session_control','as_session_steps','as_participants','as_operations']
+    :domain==='battles'?['battle_encounters']
+    :null;
+  if(!groups)fail(400,'CLEANUP_DOMAIN_INVALID','Ambito non valido.');
+  const reset=fields.mode==='reset';
+  const statements:D1PreparedStatement[]=[];
+  const counted:[number,string][]=[];
+  const run=(sql:string,table?:string)=>{
+    if(table!==undefined)counted.push([statements.length,table]);
+    statements.push(db.prepare(sql).bind(campaign));
+  };
+  if(reset){
+    if(domain==='entities'){
+      // PHP also clears open_key; D1's scene_entity_operations has no such column.
+      run("UPDATE scene_entity_operations SET status='cancelled' WHERE campaign=? AND status='pending'");
+    }
+    if(domain==='battles')run("UPDATE battle_encounters SET status='ended',revision=revision+1 WHERE campaign=? AND status<>'ended'");
+    if(domain==='activities'){
+      // as_collaboration_invites does not exist in D1, PHP table_exists skips it.
+      run("UPDATE scene_entity_operations SET status='cancelled' WHERE campaign=? AND status='pending' AND EXISTS(SELECT 1 FROM as_repair_links r WHERE r.campaign=scene_entity_operations.campaign AND r.entity_operation_id=scene_entity_operations.id)");
+      run(`UPDATE as_operations SET status='failed',result_json='{"maintenanceReset":true}' WHERE campaign=? AND status='started'`);
+      run('UPDATE as_participants SET open_trainer=NULL WHERE campaign=?');
+      run("UPDATE as_training_entries SET status='declined',approval_json=NULL WHERE campaign=? AND status IN ('requested','approved')");
+    }
+    if(domain==='entities'){
+      // Operations linked by a repair link to an entity operation cancelled above.
+      run(`UPDATE as_operations SET status='failed',result_json='{"maintenanceReset":true}' WHERE campaign=? AND status='started' AND EXISTS(SELECT 1 FROM as_repair_links l JOIN scene_entity_operations e ON e.id=l.entity_operation_id WHERE l.campaign=as_operations.campaign AND l.operation_id=as_operations.id AND e.status='cancelled')`);
+      run("UPDATE as_participants SET open_trainer=NULL WHERE campaign=? AND EXISTS(SELECT 1 FROM as_operations o WHERE o.campaign=as_participants.campaign AND o.id=as_participants.operation AND o.canonical_day=as_participants.canonical_day AND o.status<>'started')");
+    }
+  }
+  if(domain==='activities'){
+    // PHP clears trainer_pokemon.progression_json (trainingRequest/training); D1 has
+    // no progression column yet, so there is nothing to clear. History rows follow
+    // the campaign directly and, like PHP, are not reported in the deleted map.
+    run('DELETE FROM pokemon_training_history WHERE campaign=?');
+  }
+  for(const table of groups){
+    if(table==='scene_entity_operations'){
+      run(`DELETE FROM scene_entity_operations WHERE campaign=? AND status<>'pending' AND NOT EXISTS(SELECT 1 FROM as_repair_links r WHERE r.campaign=scene_entity_operations.campaign AND r.entity_operation_id=scene_entity_operations.id)`,table);
+    }else if(table==='battle_encounters'){
+      // PHP retains every referenced ledger row; the D1 battle children would
+      // otherwise cascade, so the guard mirrors the PHP retention behaviour.
+      run(`DELETE FROM battle_encounters WHERE campaign=? AND status='ended' AND NOT EXISTS(SELECT 1 FROM battle_memberships r WHERE r.battle=battle_encounters.id) AND NOT EXISTS(SELECT 1 FROM battle_events r WHERE r.battle=battle_encounters.id) AND NOT EXISTS(SELECT 1 FROM battle_request_receipts r WHERE r.battle=battle_encounters.id)`,table);
+    }else if(table==='as_training_entries'){
+      run(`DELETE FROM as_training_entries WHERE campaign=? AND (status='declined' OR EXISTS(SELECT 1 FROM as_operations o WHERE o.campaign=as_training_entries.campaign AND o.id=as_training_entries.operation AND o.canonical_day=as_training_entries.canonical_day AND o.status<>'started'))`,table);
+    }else if(table==='as_training_batches'){
+      run(`DELETE FROM as_training_batches WHERE campaign=? AND NOT EXISTS(SELECT 1 FROM as_training_entries r WHERE r.campaign=as_training_batches.campaign AND r.batch=as_training_batches.id AND r.canonical_day=as_training_batches.canonical_day)`,table);
+    }else if(table==='as_operations'){
+      // PHP filter: status<>'started'. The information_schema guards become the
+      // five child NOT EXISTS (participants, control, steps, entries, repair links).
+      run(`DELETE FROM as_operations WHERE campaign=? AND status<>'started' AND NOT EXISTS(SELECT 1 FROM as_participants r WHERE r.campaign=as_operations.campaign AND r.operation=as_operations.id AND r.canonical_day=as_operations.canonical_day) AND NOT EXISTS(SELECT 1 FROM as_session_control r WHERE r.campaign=as_operations.campaign AND r.operation=as_operations.id AND r.canonical_day=as_operations.canonical_day) AND NOT EXISTS(SELECT 1 FROM as_session_steps r WHERE r.campaign=as_operations.campaign AND r.operation=as_operations.id AND r.canonical_day=as_operations.canonical_day) AND NOT EXISTS(SELECT 1 FROM as_training_entries r WHERE r.campaign=as_operations.campaign AND r.operation=as_operations.id AND r.canonical_day=as_operations.canonical_day) AND NOT EXISTS(SELECT 1 FROM as_repair_links r WHERE r.campaign=as_operations.campaign AND r.operation_id=as_operations.id AND r.canonical_day=as_operations.canonical_day)`,table);
+    }else{
+      // Default PHP filter: the linked operation is no longer started. Only
+      // as_repair_links names its column operation_id.
+      const column=table==='as_repair_links'?'operation_id':'operation';
+      run(`DELETE FROM ${table} WHERE campaign=? AND EXISTS(SELECT 1 FROM as_operations o WHERE o.campaign=${table}.campaign AND o.id=${table}.${column} AND o.canonical_day=${table}.canonical_day AND o.status<>'started')`,table);
+    }
+  }
+  const results=statements.length?await db.batch(statements):[];
+  const deleted:Record<string,number>={};
+  for(const [index,table] of counted)deleted[table]=results[index].meta.changes??0;
+  return ok({deleted,message:'Pulizia completata. Conservati configurazioni, risorse, limiti giornalieri e record ancora referenziati.'});
+});

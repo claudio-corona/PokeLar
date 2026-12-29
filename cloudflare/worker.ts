@@ -15,6 +15,7 @@ import {audioRouter} from './audio-router.ts';
 import {entitiesRouter} from './entities-router.ts';
 import {legacyDistributionRouter} from './legacy-distribution.ts';
 import {adminCatalogRouter} from './admin-catalog-router.ts';
+import {adminWorkspaceRouter} from './admin-workspace-router.ts';
 export {CampaignRoom} from './sync.ts';
 import {createApi,headers} from './http.ts';
 import {fail,type Env} from './auth.ts';
@@ -36,6 +37,7 @@ api.route('/',devicesRouter);
 api.route('/',archiveRouter);
 api.route('/',comRouter);
 api.route('/',adminCatalogRouter);
+api.route('/',adminWorkspaceRouter);
 api.route('/',resourcesRouter);
 api.all('*',()=>fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.'));
 

@@ -8,6 +8,7 @@ type Unit={unitIndex:number;usedCount:number;maxUses:number};
 type Item={
   dbId:number;id:string;itemId:number|null;quantity:number;section:string;slotIndex:number;cellLocation:string;
   availableQuantity:number;equippedTo:{pokemonId:number;name:string}[];isStackable:boolean;name:string;
+  category?:string;description?:string;
   units:Unit[];usedCount:number;maxUses:number|null;
   consumable?:boolean;useRevision?:string|null;medicine?:{kind:string;capacity?:number;target:string;note?:string};
   useProfile?:{target:string;rule?:string;effects?:ItemEffect[]};
@@ -362,4 +363,104 @@ export async function useItem(db:D1Database,m:Member,actor:string,req:Request,no
   }
   notify(['master',t]);
   return {changes,items:(await bag(db,c,t)).items};
+}
+
+// Admin inventory PATCH/DELETE (/admin/inventory/:id), parity with the campaign
+// scope of public/api/admin_routes.php. D1 keeps rows in bags.items addressed by
+// dbId (the PHP inventory id) and reservations mirror pending entity operations,
+// so `assigned` below equals pokelar_inventory_reserved(). PHP's second assigned
+// guard and the mega-stone locks only run for the master scope or are shadowed by
+// the ledger-field guard, so they are not ported. Only the bag mutation happens
+// here; the router rebuilds the trainer bundle exactly like the equip route.
+const adminLedgerFields=['quantity','maxUses','usedCount','units','name','category'];
+function adminLedger(quantity:unknown,maxUses:unknown,usedCount:unknown,units:unknown){
+  const bad=():never=>fail(409,'INVALID_LEDGER','Registro dosi non valido.');
+  const int=(value:unknown,min:number)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=min;
+  const q=int(quantity,0)&&(quantity as number)<=2147483647;
+  const used=int(usedCount,0);
+  const max=maxUses===null?null:int(maxUses,1)?maxUses as number:null;
+  if(!Array.isArray(units))bad();
+  const list=units as unknown[];
+  if(!q||!used||maxUses!==null&&max===null)bad();
+  const doses=(usedCount as number)>0||list.length>0;
+  if((quantity as number)===0&&doses||max===null&&doses)bad();
+  if(!list.length){
+    if(max!==null&&(usedCount as number)>=(max as number))bad();
+    return;
+  }
+  if(list.length!==(quantity as number))fail(409,'LEDGER_COUNT','Numero esemplari e dosi incoerente.');
+  let sum=0;
+  for(const [index,unit] of list.entries()){
+    const entry=unit as Record<string,unknown>|null;
+    if(entry===null||typeof entry!=='object'||entry.unitIndex!==index+1||entry.maxUses!==max||
+      !int(entry.usedCount,0)||(entry.usedCount as number)>=(max as number))bad();
+    sum+=entry.usedCount as number;
+  }
+  if(sum!==(usedCount as number))fail(409,'LEDGER_TOTAL','Totale dosi incoerente.');
+}
+export async function adminInventory(db:D1Database,m:Member,account:string,id:string,req:Request){
+  if(req.method!=='PATCH'&&req.method!=='DELETE')fail(405,'METHOD');
+  if(m.role!=='master')fail(403,'MASTER_REQUIRED');
+  let body:Record<string,unknown>={};
+  const text=await req.text().catch(()=>'');
+  if(text.trim()){
+    let parsed:unknown=null;
+    try{parsed=JSON.parse(text);}catch{fail(400,'INVALID_JSON','Payload JSON non valido.');}
+    if(parsed===null||typeof parsed!=='object')fail(400,'INVALID_JSON','Payload JSON non valido.');
+    body=parsed as Record<string,unknown>;
+  }
+  const dbId=Number(id);
+  const found=await db.prepare(`SELECT trainer,items,token FROM bags WHERE campaign=?
+    AND EXISTS(SELECT 1 FROM json_each(items) j WHERE CAST(j.value->>'$.dbId' AS INTEGER)=?)`)
+    .bind(m.campaignId,dbId).first<{trainer:number;items:string;token:string}>();
+  if(!found)fail(404,'INVENTORY_NOT_FOUND','Oggetto inventario non trovato.');
+  const items=JSON.parse(found.items) as Item[];
+  const item=items.find(i=>i.dbId===dbId);
+  if(!item)fail(404,'INVENTORY_NOT_FOUND','Oggetto inventario non trovato.');
+  const reserved=await db.prepare('SELECT inventory,quantity FROM reservations WHERE campaign=? AND trainer=?')
+    .bind(m.campaignId,found.trainer).all<{inventory:number;quantity:number}>();
+  const held=reserved.results.find(r=>r.inventory===dbId)?.quantity??0;
+  const assigned=item.equippedTo.length+held;
+  if(req.method==='DELETE'){
+    if(assigned)fail(409,'ASSIGNED_DELETE','Rimuovi l’assegnazione prima di eliminare lo strumento.');
+    items.splice(items.indexOf(item),1);
+  }else if('quantityDelta' in body){
+    const delta=body.quantityDelta;
+    if(typeof delta!=='number'||!Number.isSafeInteger(delta)||Math.abs(delta)!==1)
+      fail(400,'INVALID_DELTA','Variazione di quantità non valida.');
+    if(delta<0&&item.quantity-assigned<1)
+      fail(409,'INSUFFICIENT_FREE_QUANTITY','Quantità libera insufficiente: gli esemplari assegnati ai Pokémon restano equipaggiati.');
+    if(item.quantity+delta<1||item.quantity+delta>2147483647||item.isStackable===false&&delta>0||
+      item.maxUses!==null||item.usedCount!==0||item.units.length>0)
+      fail(409,'QUANTITY_LOCKED','Quantità non modificabile per questo strumento.');
+    item.quantity+=delta;
+  }else{
+    if(assigned&&adminLedgerFields.some(field=>field in body))
+      fail(409,'ASSIGNED_ITEMS','Rimuovi prima gli strumenti assegnati.');
+    adminLedger(body.quantity??item.quantity,'maxUses' in body?body.maxUses:item.maxUses,
+      body.usedCount??item.usedCount,body.units??item.units);
+    if('quantity' in body&&body.quantity!=null&&(body.quantity as number)>1&&item.itemId!==null&&!item.isStackable)
+      fail(409,'NOT_STACKABLE','Strumento non impilabile.');
+    if(typeof body.section==='string'&&['BORSA','HEALING','TASCA'].includes(body.section.toUpperCase()))
+      item.section=body.section.toUpperCase();
+    if('name' in body)item.name=String(body.name??'').trim();
+    if('category' in body)item.category=String(body.category??'');
+    if('description' in body)item.description=String(body.description??'');
+    if('quantity' in body)item.quantity=Math.max(0,Math.trunc(Number(body.quantity)));
+    if('maxUses' in body)item.maxUses=body.maxUses===null?null:body.maxUses as number;
+    if('usedCount' in body)item.usedCount=Math.max(0,Math.trunc(Number(body.usedCount)));
+    if('units' in body)item.units=(body.units??[]) as Unit[];
+  }
+  // availableQuantity is derived on every read (bag()); refresh it on both
+  // PATCH paths so the stored item never contradicts quantity and assignments.
+  if(req.method!=='DELETE')item.availableQuantity=Math.max(0,item.quantity-item.equippedTo.length-held);
+  const next=await snapshot({trainer:found.trainer,token:found.token,items});
+  const result=await db.batch([
+    db.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND token=?')
+      .bind(next.items,next.token,m.campaignId,found.trainer,found.token),
+    db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0')
+      .bind(m.campaignId,account,req.method==='DELETE'?'delete_inventory':'update_inventory')
+  ]);
+  if(!result[0].meta.changes)stale();
+  return {trainer:String(found.trainer)};
 }
