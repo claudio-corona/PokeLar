@@ -800,6 +800,21 @@ assert.equal(observed.map.id,1);
 assert.equal(observed.current,null);
 assert.deepEqual(observed.presences.map(p=>[p.publicKey,p.label]),[[observedToken,'Persona sconosciuta']]);
 assert.deepEqual(observed.loot,[]);
+{
+  sql.exec('SAVEPOINT live_pois');
+  const poi={location_id:1,map_id:1,x:0.5,y:0.5,default_visible:1};
+  sql.prepare(`UPDATE scene_master_state SET data=json_set(data,'$.pois',json(?),'$.entities',json(?),
+    '$.visibility',json(?)) WHERE campaign='master'`).run(
+    JSON.stringify([{...poi,id:1,name:'Cassa'},{...poi,id:2,name:'Privato'},{...poi,id:3,name:'Altrove',map_id:2}]),
+    JSON.stringify([{id:4,poi_id:1,category:'container',state:{access:'free'},config:{secret:'Riservato'}}]),
+    JSON.stringify([{viewer_trainer_id:3,poi_id:2,visibility:'hidden'}]));
+  const remote=(await (await call('3',live)).json()).scene;
+  assert.deepEqual(remote.pois.map(p=>p.name),['Cassa']);
+  assert.deepEqual(remote.pois[0].actions,[]);
+  assert.deepEqual(Object.keys(remote.pois[0].entity).sort(),['category','id','stateLabel']);
+  assert.deepEqual((await (await call('2',live)).json()).scene.pois.map(p=>p.name),['Cassa','Privato']);
+  sql.exec('ROLLBACK TO live_pois; RELEASE live_pois');
+}
 assert.equal((await call('3',observed.map.imageUrl.replace('/api/',''))).status,200);
 assert.equal((await call('2',observed.map.imageUrl.replace('/api/',''))).status,404);
 sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.positions[0].default_visibility','identified') WHERE campaign='master'").run();
