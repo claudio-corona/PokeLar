@@ -10,6 +10,12 @@ Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`
 
 Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualsiasi task libero delle fasi 0.00–3.00. Registrare qui solo prese in carico effettive e preservare quelle altrui. Nessun ordine tra macrofasi. Vedi [AGENTS](AGENTS.md) e [ROADMAP](ROADMAP.md). Tutti gli sviluppi futuri sono DEFERRED fino a sblocco esplicito del proprietario.
 
+## Direttive operative correnti
+
+Seguire [AGENTS](AGENTS.md): migrazione fedele a `main` salvo modifiche e regole approvate, implementazione diretta e nessun nuovo test o documento operativo ordinario. Le descrizioni di smoke, fixture e planner qui sotto sono riscontri storici, non incarichi di ampliamento. Verificare con strumenti esistenti, TypeScript, build e collaudo funzionale in staging.
+
+Procedere autonomamente tra task liberi e indipendenti, registrando presa in carico e consegna senza chiedere conferme ordinarie; se bloccati, annotare il motivo e passare oltre. Prima di introdurre migrazioni D1, riservare qui numero e ambito dopo verifica su GitHub. Restano valide le autorizzazioni separate per pubblicazione e operazioni sensibili.
+
 ## Riscontri sul codice pubblicato e lavoro residuo
 
 - **1.04 e 3.05** · Regia Luoghi usa i ritratti privati di campagna, rispettando sostituzioni e rimozioni. NOTE vincolate all’allenatore della sessione. Controlli Worker e client superati.
@@ -49,4 +55,4 @@ Codice morto nel client (funzioni senza uso nei componenti montati → non perco
 
 ## Decisioni e rilascio
 
-Servono conferme sui casi di regole dubbi e sulle eventuali esclusioni di associazioni storiche. Restano da verificare staging, collaudo 3.08 e procedura di migrazione e ripristino 1.09. Produzione 1.10 non autorizzata. Conservare il precedente ambiente fino a verifica e approvazione separata della dismissione. Il completamento della migrazione non sblocca le espansioni.
+Chiedere una decisione solo per regole non risolvibili dal codice originale e dalle decisioni approvate o per eventuali esclusioni di associazioni storiche; proseguire intanto sulle attività indipendenti. Restano da verificare staging, collaudo 3.08 e procedura di migrazione e ripristino 1.09. Produzione 1.10 non autorizzata. Conservare il precedente ambiente fino a verifica e approvazione separata della dismissione. Il completamento della migrazione non sblocca le espansioni.

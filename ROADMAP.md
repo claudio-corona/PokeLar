@@ -2,6 +2,8 @@
 
 Obiettivo unico: tutte le funzioni esistenti e approvate devono funzionare stabilmente su Cloudflare senza dipendenze operative da PHP, MariaDB o Cloudways. Nessuna espansione.
 
+Le direttive vincolanti di [AGENTS](AGENTS.md) si applicano a tutte le attività: nessun nuovo file di test automatici, caso automatico durante la normale implementazione, mock, fixture o infrastruttura di testing; nessun documento operativo aggiuntivo come attività ordinaria. Usare verifiche esistenti pertinenti, TypeScript, build e collaudo funzionale in staging; i riferimenti storici a smoke, fixture e planner descrivono lavoro già svolto, non prescrivono di crearne altri.
+
 Le quattro macrofasi attive procedono in parallelo. Codex, Google AI Studio e Qwen locale possono scegliere qualsiasi task libero seguendo [AGENTS](AGENTS.md). Le dipendenze riguardano solo le operazioni che richiedono davvero il risultato indicato. Controllare le prese in carico in [STATUS](STATUS.md).
 
 TODO disponibile anche se parziale · IN_PROGRESS preso in carico · IMPLEMENTED implementato da verificare · DONE criterio verificato · BLOCKED prerequisito mancante · DEFERRED congelato e non assegnabile.
@@ -51,7 +53,7 @@ TODO disponibile anche se parziale · IN_PROGRESS preso in carico · IMPLEMENTED
 
 ## Criteri di rilascio
 
-Prima di 1.10 servono tutte le funzioni attive utilizzabili, regole approvate rispettate e blocchi risolti. Verificare build, TypeScript, test essenziali, staging, API Worker, sicurezza, multiplayer, migrazione e recupero dei dati D1 e degli asset R2. L’applicazione deve funzionare senza il backend precedente. L’approvazione esplicita del proprietario è obbligatoria. Mantenere il vecchio ambiente per il ripristino. Valutarne la dismissione insieme agli strumenti di conversione solo dopo verifica, finestra di ripristino e autorizzazione esplicita separata.
+Prima di 1.10 servono tutte le funzioni attive utilizzabili, regole approvate rispettate e blocchi risolti. Verificare build, TypeScript, controlli esistenti pertinenti, collaudo funzionale in staging, API Worker, sicurezza, multiplayer, migrazione e recupero dei dati D1 e degli asset R2. L’assenza di test dedicati non blocca il rilascio e non richiede autorizzazioni per crearli: non crearli. L’applicazione deve funzionare senza il backend precedente. L’approvazione esplicita del proprietario è obbligatoria. Mantenere il vecchio ambiente per il ripristino. Valutarne la dismissione insieme agli strumenti di conversione solo dopo verifica, finestra di ripristino e autorizzazione esplicita separata.
 
 ## SVILUPPI FUTURI — CONGELATI
 
