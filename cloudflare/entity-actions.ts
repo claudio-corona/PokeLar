@@ -48,12 +48,13 @@ export function trainerActions(category:string,config:{interactions?:unknown[];m
       typeof a.level!=='number'||![1,2,3].includes(a.level))return [];
     if(category==='terminal'&&(!terminal||!['ACCESS','NERO','PORYGON'].includes(type)||type==='ACCESS'&&a.mode==='test')||
       type==='NERO'&&category!=='door'&&category!=='terminal'||type==='SCAN'&&category!=='other'||type==='REPAIR'&&category!=='machine')return [];
-    const itemId=a.itemId==null?null:a.itemId;
+    // Terminal ACCESS takes its component exclusively from the access profile.
+    const profileAccess=category==='terminal'&&type==='ACCESS';
+    const itemId=profileAccess||a.itemId==null?null:a.itemId;
     if(itemId!==null&&(typeof itemId!=='number'||!Number.isSafeInteger(itemId)||itemId<1))return [];
-    const quantity=a.quantity;
+    const quantity=profileAccess?0:a.quantity;
     if(typeof quantity!=='number'||!Number.isInteger(quantity)||quantity<0||quantity>100||
-      (itemId===null?quantity!==0:quantity===0)||
-      category==='terminal'&&type==='ACCESS'&&itemId!==null)return [];
+      (itemId===null?quantity!==0:quantity===0))return [];
     const limit=a.limit==null?null:a.limit;
     if(limit!==null&&(typeof limit!=='number'||!Number.isInteger(limit)||limit<1||limit>1000))return [];
     if(type==='NERO'&&!device.rocketEnabled)return [];

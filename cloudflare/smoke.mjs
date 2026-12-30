@@ -1202,7 +1202,7 @@ const terminalPoi={id:17,location_id:2,map_id:null,x:null,y:null,name:'Terminale
 sql.prepare("UPDATE scene_master_state SET data=json_insert(data,'$.pois[#]',json(?)) WHERE campaign='master'")
   .run(JSON.stringify(terminalPoi));
 sql.prepare(`UPDATE scene_entity_instances SET record=json_set(record,'$.poi_id',17,'$.config.interactions',json(?))
-  WHERE campaign='master' AND entity=21`).run(JSON.stringify([{...basic,limit:null}]));
+  WHERE campaign='master' AND entity=21`).run(JSON.stringify([{...basic,limit:null,itemId:99,quantity:1}]));
 sql.prepare("INSERT INTO archive_files VALUES ('master','terminal-test','test','text/plain')").run();
 sql.prepare("UPDATE documents SET metadata=json_set(metadata,'$.contentText','Nota di test'),file_ref='terminal-test',permissions='[]' WHERE id=?")
   .run(docId);
@@ -1213,6 +1213,12 @@ assert.equal(lockedTerminal.granted,false);
 assert.deepEqual(lockedTerminal.documents,[]);
 assert.equal((await call('2',mediaPlayer)).status,403);
 const unlockRequest={action:'start',entityId:21,type:'ACCESS',terminalPurpose:'unlock',answer:'8275',requestKey:crypto.randomUUID()};
+// The profile, not the generic interaction, determines the required component.
+sql.exec("SAVEPOINT virtual_terminal");
+sql.exec(`UPDATE scene_terminal_profiles SET config=json_set(config,'$.mode','virtual_item','$.itemId',99)
+  WHERE campaign='master' AND entity=21`);
+assert.equal((await call('2','entities/operations','POST',{...unlockRequest,answer:null})).status,400);
+sql.exec("ROLLBACK TO virtual_terminal; RELEASE virtual_terminal");
 const unlock=(await (await call('2','entities/operations','POST',unlockRequest)).json()).operation;
 assert.equal(unlock.result.credentialAccepted,true);
 assert.equal((await (await call('1','admin/entities/operations','POST',{action:'resolve',decision:'approve',id:unlock.id})).json()).operation.status,'applied');
