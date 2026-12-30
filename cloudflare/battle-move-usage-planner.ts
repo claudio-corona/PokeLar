@@ -67,6 +67,8 @@ export type MoveUsageState = ChargesAndCoverState & {
     gorillaMove?: number | string | null;
     charge?: { moveId?: number | string | null } | null;
   }>>;
+  finishedActions?: Readonly<Record<string, unknown>>;
+  combatRules?: { actionLimit?: number };
 };
 
 export type MoveUsageError = {

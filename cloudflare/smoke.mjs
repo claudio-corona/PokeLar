@@ -3683,7 +3683,13 @@ assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:
 assert.equal((await (await call('2',`battle/${m7iBattle}`)).json()).battle.state.participants.find(p=>p.key==='p:80').finishedRound,true);
 assert.equal((await (await call('2',`battle/${m7iBattle}`)).json()).battle.state.activeKey,m7iNpcKey);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'evade',key:'p:80'})).status,409);
-assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'react',key:'p:80'})).status,501);
+// PHP rejects react after finish_actions through the check_move_usage budget
+// (battle_routes.php:288-290): action_limit 0 < accuracy_minimum >= 1.
+const finishedReact=await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'react',key:'p:80'});
+assert.equal(finishedReact.status,409);
+const finishedReactBody=await finishedReact.json();
+assert.equal(finishedReactBody.code,'MOVE_USAGE_BLOCKED');
+assert.equal(finishedReactBody.error,'Il combattente ha esaurito le azioni del round.');
 const freePass=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'pass',key:'p:80'})).json()).pendingId;
 assert.ok(freePass);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'resolve',pendingId:freePass,decision:'cancel'})).status,200);

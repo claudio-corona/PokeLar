@@ -4567,7 +4567,8 @@ export async function mutateBattle(
     const berryRule=kind==='held'?canonicalBerryRule(p.heldItem):null;
     if(!master&&(hooks.length>0||kind==='mega'||(kind==='held'&&(hasManualHeldFields||!berryRule))))
       fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Questo effetto richiede ancora la definizione autorevole del Master.');
-    if(state.finishedActions?.[key]&&kind==='react')fail(501,'BATTLE_REACTION_COST_NOT_MIGRATED');
+    // No explicit react gate here: PHP rejects react after finish_actions through the
+    // check_move_usage budget (battle_routes.php:288-290), ported by the planner below.
     const rawModule=cleanText(body.module,32).toUpperCase();
     const requestedModule=canonicalBattleModule(rawModule);
     const isFree=kind==='ambush'||!!state.ambush&&kind==='move'||['pass','react','help','cover','mega','held','noDefense'].includes(kind)||
@@ -4963,7 +4964,8 @@ export async function mutateBattle(
           // Worker combat effects don't track gorillaMove/charge yet; the planner treats
           // missing fields as unset, matching PHP when those effects are absent.
           combatEffects:state.combatEffects as unknown as MoveUsageState['combatEffects'],
-          participants:state.participants,pending:state.pending,moduleRules:state.moduleRules,turnSequence:state.turnSequence},
+          participants:state.participants,pending:state.pending,moduleRules:state.moduleRules,turnSequence:state.turnSequence,
+          finishedActions:state.finishedActions,combatRules:state.combatRules},
         roundEvents,key,kind:ledgerKind(kind),move,rules:usageRules??null,
         pokemon:{dbId:p.pokemonId,abilities:p.abilities},
         reactionTo:chargePayer?null:typeof body.reactionTo==='string'?body.reactionTo:null,
