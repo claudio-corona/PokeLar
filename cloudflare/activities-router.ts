@@ -1,3 +1,4 @@
+import {masterRequests} from './master-requests.ts';
 import {craftingReceipt,resolveCrafting} from './crafting-resolve.ts';
 import {saveCraftingRecipe,saveCraftingStation} from './crafting-editor.ts';
 import {masterCraftingRecipes,playerCraftingCatalogue} from './crafting-catalogue.ts';
@@ -49,6 +50,8 @@ const mergedReviews=async(db:D1Database,member:Parameters<typeof listForagingRev
   }).slice(0,100);
   return {ready:true,writable:foraging.writable,reviews};
 };
+activitiesRouter.get('/admin/requests',async c=>ok(await masterRequests(c.env.DB,c.get('member'),
+  ()=>mergedReviews(c.env.DB,c.get('member'),c.get('session').account.id,true))));
 activitiesRouter.get('/activities/cf/reviews',async c=>ok(await mergedReviews(
   c.env.DB,c.get('member'),c.get('session').account.id,false)));
 activitiesRouter.get('/admin/activities/cf/reviews',async c=>ok(await mergedReviews(

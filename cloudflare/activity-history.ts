@@ -10,6 +10,21 @@ type RecordRow={
   wpSpent:number;wpRecovered:number;recoveryDay:number|null;canViewWill:number;participants:string;
 };
 
+
+// The activity ledger and Master inbox must agree on suspended sessions.
+export const missingStepSql=`(c.operation IS NULL OR s.step_no IS NULL OR s.status<>'started')`;
+export const blockedSessionSql=`(c.interruption IS NOT NULL OR k.hour IS NULL OR CAST(k.hour/24 AS INTEGER)<>c.execution_day
+        OR w.enabled IS NOT 1 OR w.revision IS NOT c.window_revision
+        OR b.enabled IS NOT 1 OR b.revision IS NOT c.budget_revision
+        OR (c.requires_device AND NOT (coalesce(d.charge,0)>0 AND d.charge<=100)))`;
+export const sessionJoinsSql=`LEFT JOIN as_session_control c ON c.campaign=o.campaign AND c.operation=o.id
+    LEFT JOIN as_session_steps s ON s.campaign=o.campaign AND s.operation=o.id AND s.step_no=(
+      SELECT max(step_no) FROM as_session_steps WHERE campaign=o.campaign AND operation=o.id)
+    LEFT JOIN campaign_clock k ON k.campaign=o.campaign
+    LEFT JOIN activity_windows w ON w.campaign=o.campaign AND w.day=c.execution_day
+    LEFT JOIN activity_budgets b ON b.campaign=o.campaign AND b.day=c.execution_day AND b.trainer=o.trainer
+    LEFT JOIN batteries d ON d.campaign=o.campaign AND d.trainer=o.trainer`;
+
 export async function activityHistory(db:D1Database,member:Member,master:boolean,before?:string,sessions=false){
   if(master?member.role!=='master':member.role!=='trainer'||!member.trainerId||member.status!=='active')
     fail(403,'ACTIVITY_HISTORY_FORBIDDEN','Registro non disponibile.');
@@ -23,19 +38,10 @@ export async function activityHistory(db:D1Database,member:Member,master:boolean
     SELECT i.id seq,o.campaign,o.id operation,o.kind,o.trainer,o.canonical_day day,o.status,
       coalesce(o.result_json,s.result_json,'{}') result,s.step_no revision,
       coalesce(c.execution_day,o.canonical_day) executionDay,c.interruption,
-      (c.operation IS NULL OR s.step_no IS NULL OR s.status<>'started') missing,
-      (c.interruption IS NOT NULL OR k.hour IS NULL OR CAST(k.hour/24 AS INTEGER)<>c.execution_day
-        OR w.enabled IS NOT 1 OR w.revision IS NOT c.window_revision
-        OR b.enabled IS NOT 1 OR b.revision IS NOT c.budget_revision
-        OR (c.requires_device AND NOT (coalesce(d.charge,0)>0 AND d.charge<=100))) blocked
+      ${missingStepSql} missing,
+      ${blockedSessionSql} blocked
     FROM activity_session_index i JOIN as_operations o ON o.campaign=i.campaign AND o.id=i.operation
-    LEFT JOIN as_session_control c ON c.campaign=o.campaign AND c.operation=o.id
-    LEFT JOIN as_session_steps s ON s.campaign=o.campaign AND s.operation=o.id AND s.step_no=(
-      SELECT max(step_no) FROM as_session_steps WHERE campaign=o.campaign AND operation=o.id)
-    LEFT JOIN campaign_clock k ON k.campaign=o.campaign
-    LEFT JOIN activity_windows w ON w.campaign=o.campaign AND w.day=c.execution_day
-    LEFT JOIN activity_budgets b ON b.campaign=o.campaign AND b.day=c.execution_day AND b.trainer=o.trainer
-    LEFT JOIN batteries d ON d.campaign=o.campaign AND d.trainer=o.trainer
+    ${sessionJoinsSql}
     WHERE i.campaign=? AND i.id<CAST(? AS INTEGER)-${sessionOffset}
       AND (o.status='started')=? AND (?=1 OR EXISTS(
         SELECT 1 FROM as_participants p WHERE p.campaign=o.campaign AND p.operation=o.id AND p.trainer=?))
