@@ -1,6 +1,7 @@
 import {platform} from './platform.ts';
 import {Hono,type Context} from 'hono';
-import {fail,hash,identity,login,membershipSQL,type Env,type Member} from './auth.ts';
+import {getCookie,generateCookie} from 'hono/cookie';
+import {fail,hash,identity,login,sessionBearer,membershipSQL,type Env,type Member} from './auth.ts';
 import {connect,room,ticket} from './sync.ts';
 
 export const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
@@ -24,6 +25,12 @@ export function notifyCampaign(c:Context<ApiEnv>,channel:'inventory'|'archive'|'
   };
 }
 
+// The tab holds only a public selector. The proof never enters JavaScript.
+const restorePath='/auth/restore';
+const cookieOptions={secure:true,httpOnly:true,sameSite:'Strict',path:'/api'+restorePath} as const;
+const selector=async(token:string)=>(await hash('pokelar/tab/'+token)).slice(0,32);
+const cookieName=(id:string)=>'__Secure-pokelar-'+id;
+
 export function createApi(){
   const api=new Hono<ApiEnv>({getPath:req=>new URL(req.url).pathname.slice('/api'.length)||'/'});
   api.onError(error=>{
@@ -38,20 +45,44 @@ export function createApi(){
   });
   api.all('/sync/connect',(c,next)=>c.req.raw.method==='GET'?connect(c.env,c.req.raw):next());
 
-  api.use('*',async(c,next)=>{
+  api.post('/auth/google',async c=>{
     const req=c.req.raw;
-    const exchange=req.method==='POST'&&c.req.path==='/auth/google';
-    const token=exchange?await login(c.env,req):req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1]??'';
+    const origin=req.headers.get('origin');
+    if(origin&&origin!==new URL(req.url).origin)fail(403,'INVALID_ORIGIN');
+    const {token,proof}=await login(c.env,req);
+    const {platformRole,...account}=await identity(c.env.DB,token);
+    const id=await selector(token);
+    const response=await sessionView(c.env,{account,platformRole,token},true,id);
+    response.headers.set('Set-Cookie',generateCookie(cookieName(id),proof,{...cookieOptions,maxAge:3600}));
+    return response;
+  });
+
+  // Cookie authentication is confined to this same-origin exchange. Never renew expiry.
+  api.post(restorePath,async c=>{
+    if(c.req.header('origin')!==new URL(c.req.url).origin)fail(403,'INVALID_ORIGIN');
+    const id=c.req.header('x-pokelar-tab')??'';
+    if(!/^[a-f0-9]{32}$/.test(id))fail(401,'SESSION_INVALID');
+    const proof=getCookie(c,cookieName(id));
+    if(!proof||!/^[a-f0-9]{64}$/.test(proof))fail(401,'SESSION_INVALID');
+    const token=await sessionBearer(proof);
+    if(await selector(token)!==id)fail(401,'SESSION_INVALID');
+    const {platformRole,...account}=await identity(c.env.DB,token);
+    return sessionView(c.env,{account,platformRole,token},true,id);
+  });
+
+  api.use('*',async(c,next)=>{
+    const token=c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1]??'';
     const {platformRole,...account}=await identity(c.env.DB,token);
     c.set('session',{account,platformRole,token});
     await next();
   });
 
-  api.all('/auth/google',async(c,next)=>c.req.raw.method==='POST'?sessionView(c.env,c.get('session'),true):next());
   api.post('/auth/logout',async c=>{
     const {token,account}=c.get('session');
     await c.env.DB.prepare('DELETE FROM sessions WHERE digest=? AND account=?').bind(await hash(token),account.id).run();
-    return ok({});
+    const response=ok({});
+    response.headers.set('Set-Cookie',generateCookie(cookieName(await selector(token)),'',{...cookieOptions,maxAge:0}));
+    return response;
   });
   api.all('/auth/me',async(c,next)=>c.req.raw.method==='GET'?sessionView(c.env,c.get('session'),false):next());
   api.route('/platform',platform);
@@ -73,9 +104,9 @@ export function createApi(){
   return api;
 }
 
-async function sessionView(env:Env,{account,platformRole,token}:Session,exchange:boolean){
+async function sessionView(env:Env,{account,platformRole,token}:Session,exchange:boolean,tabId?:string){
   const {results:campaigns}=await env.DB.prepare(`SELECT campaignId,name,status,role,trainerId,revision FROM (${membershipSQL})
     WHERE account=? ORDER BY name,campaignId`).bind(account.id).all<Member>();
   return ok({sessionKind:'campaign',account,platformRole,campaigns,selectedCampaignId:campaigns.length===1?campaigns[0].campaignId:null,
-    sessionToken:exchange?token:undefined});
+    tabId,sessionToken:exchange?token:undefined});
 }

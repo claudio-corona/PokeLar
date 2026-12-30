@@ -17,6 +17,8 @@ async function google(url:string,token?:string) {
   if(!response.ok) fail(401,'INVALID_GOOGLE_TOKEN');
   return response.json<Record<string,unknown>>();
 }
+export const sessionBearer=(proof:string)=>hash('pokelar/session/'+proof);
+
 export async function login(env:Env,request:Request) {
   const {accessToken} = await request.json<{accessToken:string}>();
   if(typeof accessToken!=='string'||!accessToken||accessToken.length>8192)fail(400,'MISSING_TOKEN');
@@ -28,7 +30,8 @@ export async function login(env:Env,request:Request) {
   if(profile.sub!==info.sub || profile.email_verified!==true || typeof profile.email!=='string')fail(401,'UNVERIFIED_IDENTITY');
   const email=profile.email.trim().toLowerCase();
   if(info.email!==undefined && String(info.email).toLowerCase()!==email)fail(401,'UNVERIFIED_IDENTITY');
-  const token=secret();
+  const proof=secret();
+  const token=await sessionBearer(proof);
   const [, ,result]=await env.DB.batch([
     env.DB.prepare(`UPDATE accounts SET google_sub=?,active=1,inactive_status='disabled',revision=revision+1
       WHERE email=? AND inactive_status='pending' AND active=0 AND platform_role='standard'
@@ -42,7 +45,7 @@ export async function login(env:Env,request:Request) {
       .bind(await hash(token),info.sub,email)
   ]);
   if(!result.meta.changes)fail(403,'ACCOUNT_NOT_AVAILABLE');
-  return token;
+  return {token,proof};
 }
 
 export const membershipSQL = `SELECT m.account,c.id campaignId,c.name,c.status,m.role,m.trainer trainerId,

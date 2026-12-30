@@ -16,6 +16,7 @@ export default function CampaignEntry(){
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [gate,setGate]=useState<AuthGateState|null>(null);
   const [adminOpen,setAdminOpen]=useState(false);
+  const [restoring,setRestoring]=useState(true);
   const [contextLost,setContextLost]=useState(false);
   useEffect(()=>{
     let mountedEpoch:number|null=null;
@@ -30,7 +31,11 @@ export default function CampaignEntry(){
       if(s.session?.platformRole!=='admin')setAdminOpen(false);
     };
     const unsub=campaignSession.subscribe(update);update(campaignSession.snapshot());
-    return unsub;
+    let active=true;
+    void campaignSession.restore().catch(e=>{
+      if(active)setError(e instanceof Error?e.message:String(e));
+    }).finally(()=>{if(active)setRestoring(false);});
+    return ()=>{active=false;unsub();};
   },[]);
   useEffect(()=>{
     if(!state.session||contextLost)return;
@@ -42,6 +47,7 @@ export default function CampaignEntry(){
     const r=await googleSignIn(force);setGate(r.gate);
   }catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}};
   const changeCampaign=()=>{if(window.confirm('Cambiare campagna? Le modifiche non salvate andranno perse.'))void logout();};
+  if(restoring)return loading;
   if(contextLost)return <AccessGateScreen user={null} authGate={null} authError="Contesto modificato. Ricarica PokéLar per effettuare un nuovo accesso." isLoading={false}
     onSignIn={async()=>window.location.reload()} onRecheckPending={async()=>window.location.reload()} onSignOut={logout}
     campaignContent={<button className={silphSecondary} onClick={()=>window.location.reload()}>Ricarica PokéLar</button>}/>;

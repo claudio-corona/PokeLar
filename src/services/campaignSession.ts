@@ -34,6 +34,15 @@ function parseSession(value:any):CampaignSession{
 const projectionPath = /^\/api\/(?:locations\/(?:me|silph-live|map-history)|admin\/(?:location-live|requests|entities\/operations)|entities\/operations|com\/(?:messages|unread)|battle\/[1-9]\d*)$/;
 type Projection = {hash:string; value:unknown};
 
+const tabKey='pokelar.session.tab';
+function rememberTab(id?:string){
+  if(import.meta.env?.VITE_CF_SYNC!=='1')return;
+  try{
+    if(id&&/^[a-f0-9]{32}$/.test(id))sessionStorage.setItem(tabKey,id);
+    else sessionStorage.removeItem(tabKey);
+  }catch{/* Storage disabled: the session still works in memory. */}
+}
+
 export class CampaignSessionClient {
   private projections = new Map<string,Projection>();
   private pending = new Map<string,Promise<unknown>>();
@@ -99,7 +108,7 @@ export class CampaignSessionClient {
         keepalive:true,redirect:'error',cache:'no-store'}).catch(()=>undefined);
     }
   }
-  logout(){this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
+  logout(){rememberTab();this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
   private async json(path:string,headers:Record<string,string>,method='GET',body?:unknown,signal?:AbortSignal):Promise<any>{
     const audio=path==='/api/audio/upload' && method==='POST' && body instanceof Blob;
     if(audio){delete headers['Content-Type'];headers['X-Pokelar-Length']=String(body.size);}
@@ -114,8 +123,29 @@ export class CampaignSessionClient {
     if(epoch!==this.authEpoch)throw new StaleCampaignResponse(false);
     const v=await this.json('/api/auth/google',{'Content-Type':'application/json',Accept:'application/json'},'POST',{accessToken});
     if(epoch!==this.authEpoch)throw new StaleCampaignResponse(false);
+    this.acceptSession(v);
+  }
+  async restore():Promise<void>{
+    if(import.meta.env?.VITE_CF_SYNC!=='1'||this.session)return;
+    let id:string|null;
+    try{id=sessionStorage.getItem(tabKey);}catch{return;}
+    if(!id||!/^[a-f0-9]{32}$/.test(id))return;
+    const epoch=++this.authEpoch;
+    try{
+      const v=await this.json('/api/auth/restore',{'X-Pokelar-Tab':id,Accept:'application/json'},'POST');
+      if(epoch!==this.authEpoch)return;
+      if(v.tabId!==id)throw new Error('Sessione non valida.');
+      this.acceptSession(v);
+    }catch(error){
+      if(epoch!==this.authEpoch)return;
+      if(error instanceof CampaignSessionError&&[401,403].includes(error.status)){rememberTab();return;}
+      throw error;
+    }
+  }
+  private acceptSession(v:any){
     const session=parseSession(v);
     if(typeof v.sessionToken!=='string'||!v.sessionToken)throw new Error('Token sessione non valido.');
+    rememberTab(v.tabId);
     this.token=v.sessionToken;this.session=session;
     this.setSelected(session.campaigns.length===1?session.campaigns[0]:null);
   }
