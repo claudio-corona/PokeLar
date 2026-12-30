@@ -161,12 +161,14 @@ if(appendMedia){
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_map_assets '))){
     const [campaign,asset]=file.params;
     const args=[campaign,asset,campaign,asset];
-    const source=db.prepare(uses).all(...args);
     const target=await query(uses,args);
+    // A removed cover never gets reattached. Restore the unchanged map independently.
+    const source=db.prepare(uses).all(...args).filter(row=>row.kind!=='cover'||
+      target.some(use=>use.kind==='cover'&&use.id===row.id));
     if(!source.length||source.length!==target.length||source.some(({kind,id,location,data},i)=>
       kind!==target[i].kind||id!==target[i].id||location!==target[i].location||data!==target[i].data)){
       // Preserve manual replacements without blocking unrelated maps.
-      if(!source.length||!process.argv.includes('--skip-changed-maps'))
+      if(!process.argv.includes('--skip-changed-maps'))
         throw Error('Planimetria o copertina modificata in staging. Riconciliare prima del caricamento.');
       for(const row of source)if(row.kind==='map')skipped.add(JSON.stringify([campaign,row.id]));
       skippedAssets++;
