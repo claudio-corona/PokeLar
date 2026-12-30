@@ -111,7 +111,7 @@ export async function foragingSupport(db:D1Database,member:Member){
   return (await db.prepare(`SELECT p.value->>'$.values.dbId' id,
       coalesce(p.value->>'$.values.name',p.value->>'$.values.species','Pokémon') name
     FROM roster r,json_each(r.state,'$.pokemon') p WHERE r.campaign=? AND r.trainer=?
-      AND p.value->>'$.values.dbId'>0 AND coalesce(p.value->>'$.values.isReserve',0)=0
+      AND p.value->>'$.values.dbId'>0 AND coalesce(p.value->>'$.values.isReserve',0) IN (0,'false','0')
       AND p.value->>'$.values.hpCurrent'>0 AND NOT EXISTS(SELECT 1 FROM scene_battle_subjects b
         WHERE b.campaign=r.campaign AND b.kind='pokemon' AND b.subject=p.value->>'$.values.dbId')
     ORDER BY id`).bind(member.campaignId,member.trainerId).all<{id:number;name:string}>()).results;

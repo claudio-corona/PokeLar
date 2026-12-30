@@ -23,9 +23,9 @@ export function battleConditionImmune(subject:ConditionSubject,kind:string,weath
     statusSlug(subject.species??'').includes('core')&&has(subject,'shields-down','scudosoglia')))return true;
   return false;
 }
-export function battleStatusDamageSuppressed(subject:ConditionSubject,kind:string){
+export function battleStatusDamageSuppressed(subject:ConditionSubject,kind:string,bypassed=false){
   return has(subject,'magic-guard','magicscudo')||
-    ['poison','toxic'].includes(kind)&&has(subject,'poison-heal','velencura','immunity','immunita')||
+    ['poison','toxic'].includes(kind)&&(has(subject,'poison-heal','velencura')||(!bypassed&&has(subject,'immunity','immunita')))||
     ['burn','majorBurn'].includes(kind)&&has(subject,'water-bubble','bolladacqua','heatproof','antifuoco');
 }
 export function battlePoisonHeal(subject:ConditionSubject){return has(subject,'poison-heal','velencura');}

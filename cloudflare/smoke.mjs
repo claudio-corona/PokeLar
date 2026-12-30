@@ -1,3 +1,10 @@
+import './battle-clash-hooks.smoke.mjs';
+import './foraging-flow.smoke.mjs';
+import './battle-modules.smoke.mjs';
+import './battle-items-revive.smoke.mjs';
+import './battle-conditions-held-will.smoke.mjs';
+import './training.smoke.mjs';
+import './battle-condition-bypass.smoke.mjs';
 import {relinkAudioTrack} from '../src/services/relinkAudioTrack.ts';
 import './screensaver-upload.smoke.mjs';
 import './ordinary-roll-rules.smoke.mjs';

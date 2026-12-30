@@ -234,7 +234,7 @@ export async function trainingCatalog(db:D1Database,member:Member,account:string
       LEFT JOIN profiles pf ON pf.campaign=r.campaign AND pf.pokemon=CAST(p.value->>'$.values.dbId' AS INTEGER)
       WHERE r.campaign=? AND r.trainer=? AND ${subjectGuard}
       AND CAST(p.value->>'$.values.dbId' AS INTEGER)>0
-      AND (p.value->>'$.values.isReserve' IS NULL OR p.value->>'$.values.isReserve' IN ('false','0'))
+      AND (p.value->>'$.values.isReserve' IS NULL OR p.value->>'$.values.isReserve' IN (0,'false','0'))
       AND CAST(p.value->>'$.values.hpCurrent' AS INTEGER)>0
       AND NOT EXISTS(SELECT 1 FROM as_training_entries e
         LEFT JOIN as_operations o ON o.campaign=e.campaign AND o.id=e.operation

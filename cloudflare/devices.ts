@@ -31,6 +31,15 @@ export async function dexEquipment(db:D1Database,member:Member){
   const level=equipped('DEX');
   return {revision:row.revision,level,med:level>0&&equipped('MED')>0};
 }
+export async function equippedModule(db:D1Database,member:Member,moduleId:string){
+  if(member.role!=='trainer'||!member.trainerId)return null;
+  const row=await db.prepare(loadDevices+' AND r.trainer=?').bind(member.campaignId,member.trainerId).first<Device>();
+  if(!row?.powered)return null;
+  const modules=JSON.parse(row.modules??'[]') as Module[];
+  const key=normalize(moduleId);
+  const level=equippedModuleLevel(modules,key)||(key==='ROCKET'?equippedModuleLevel(modules,'NERO'):0);
+  return {revision:row.revision,module:key,level};
+}
 
 async function definitions(db:D1Database,c:string){
   const rows=await db.prepare("SELECT definition FROM module_defs WHERE campaign=? ORDER BY definition->>'sortOrder',code")

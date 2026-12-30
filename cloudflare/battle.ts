@@ -85,7 +85,7 @@ import {
   isRipenHealingBerry
 } from './battle-held.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
-import {dexEquipment} from './devices.ts';
+import {dexEquipment,equippedModule} from './devices.ts';
 import {assertMoveHooksSupported,clampStatStage,statStageBonus,type MoveHook} from './battle-moves.ts';
 import {
   adjustAbilityDamage,
@@ -124,7 +124,7 @@ type FieldEffect={
 };
 type BattleConditionRecord={
   id:string;origin:string;appliedRound:number|null;successes:number;iceHp:number|null;expiresRound:number|null;
-  lastTest?:string;earlyBirdTurns?:number;elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;clearTurn?:number;sourceKey?:string;
+  lastTest?:string;earlyBirdTurns?:number;elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;clearTurn?:number;sourceKey?:string;corroded?:boolean;bypassedImmunity?:boolean;
 };
 type BattleParticipant={
   key:string;team:string;kind:'trainer'|'pokemon';sourceId:number;isPlayer:boolean;isPokemon:boolean;
@@ -183,7 +183,7 @@ type PendingAction={
   captureBall?:string;
   capturePool?:number;
   switchToPokemonId?:number;
-  itemPayload?:{hpDelta?:number;willDelta?:number;cureCondition?:string;maxUses?:number};
+  itemPayload?:{hpDelta?:number;requireConscious?:boolean;revive?:'oneHp'|'fullHp';willDelta?:number;cureCondition?:string;maxUses?:number};
   heldPayload?:{hpDelta?:number;willDelta?:number;cureCondition?:string;cureConditions?:string[];stat?:string;amount?:number};
   megaBonus?:{defense?:number;specialDefense?:number;types?:string;name?:string};
   disobedience?:{nature:string|null;level:string;requestedKind:string;round:number;turn:number};
@@ -238,6 +238,7 @@ type BattleState={
   allowNormal:boolean;description:string;notes:string;registerDex:boolean;location:string;outcome:string;
   moduleRules:Record<string,string>;
   dexGrants?:Record<string,Record<string,number>>;
+  moduleGrants?:Record<string,string[]>;
   combatRules:{actionLimit:number;autoPass:boolean;autoRoll:boolean;damageMode:'standard'|'average'|'maximum'|'lucky'};
   participants:Record<string,BattleParticipant>;
   effects:Record<string,FieldEffect>;
@@ -279,7 +280,7 @@ type RosterPokemon={
   mega?:boolean;
   values:{
     statusCondition?:string|null;nature?:string|null;moves?:BattleMove[];dbId:number;name?:string;species?:string;dexNumber?:string;formName?:string;spriteUrl?:string;speciesId?:number;rank?:string;
-    hpCurrent:number;hpMax:number;willCurrent:number;willMax:number;
+    hpCurrent:number;hpMax:number;hpPercent?:number;potionStabilized?:boolean;willCurrent:number;willMax:number;
     types?:string;stats?:Record<string,number>;socialStats?:Record<string,number>;derived?:Record<string,number>;type1?:string;type2?:string;def?:number;spd?:number;
     heldInventoryId?:number|null;heldItemId?:number|null;heldEquipment?:unknown;heldItemName?:string|null;abilities?:(string|{slug?:string;name?:string;nameEn?:string;isActive?:boolean})[];isReserve?:number|boolean;slotNumber?:number;pokeballId?:number;pokeballItemId?:number;pokeballName?:string;happiness?:number;loyalty?:number;
   };
@@ -352,15 +353,29 @@ function cancelPendingTree(state:BattleState,roots:string[]){
   for(const id of cancelled)delete state.pending[id];
   return cancelled;
 }
+const BATTLE_OPTIONAL_MODULES=new Set(['MED','SCAN','TRACE','RADAR','SONAR','REPAIR','CAMERA','SPETTROSONDA','MAP','ROCKET']);
+function canonicalBattleModule(raw:unknown){
+  const code=cleanText(raw,32).toUpperCase();
+  return code==='NERO'?'ROCKET':code;
+}
 function updateBattleModuleRules(state:BattleState,raw:unknown){
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length>32)fail(400,'INVALID_MODULE_RULES');
   for(const [name,value] of Object.entries(raw)){
-    const module=cleanText(name,24).toUpperCase();
+    const module=canonicalBattleModule(name);
     if(!module||typeof value!=='string'||!['blocked','approval','free','action','check'].includes(value))fail(400,'INVALID_MODULE_RULES');
     state.moduleRules[module]=String(value);
     if(module==='DEX'&&value==='blocked'){
       delete state.dexGrants;
       cancelPendingTree(state,Object.values(state.pending).filter(p=>p.module==='DEX').map(p=>p.id));
+    }else if(module!=='DEX'&&(value==='blocked'||value==='action')){
+      if(state.moduleGrants){
+        for(const trainerKey of Object.keys(state.moduleGrants)){
+          state.moduleGrants[trainerKey]=state.moduleGrants[trainerKey].filter(m=>m!==module);
+          if(!state.moduleGrants[trainerKey].length)delete state.moduleGrants[trainerKey];
+        }
+        if(!Object.keys(state.moduleGrants).length)delete state.moduleGrants;
+      }
+      if(value==='blocked')cancelPendingTree(state,Object.values(state.pending).filter(p=>canonicalBattleModule(p.module)===module).map(p=>p.id));
     }
   }
 }
@@ -908,7 +923,8 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
         if(rec.poisonHealRounds>=3)delete conds[cid];
         continue;
       }
-      if(spec&&spec.damage>0&&!battleConditionImmune(p,cid,localWeather,false)&&!battleStatusDamageSuppressed(p,cid)){
+      const bypassed=Boolean(rec.corroded||rec.bypassedImmunity);
+      if(spec&&spec.damage>0&&(bypassed||!battleConditionImmune(p,cid,localWeather,false))&&!battleStatusDamageSuppressed(p,cid,bypassed)){
         roundDmg+=spec.damage+spec.growth*(rec.elapsed??0);rec.elapsed=(rec.elapsed??0)+1;
       }
     }
@@ -1090,7 +1106,7 @@ function applyBattleActionModifiers(state:BattleState,p:BattleParticipant,input:
     const exempt=/(?:^|-)(?:vit|vitalita|vitality|vol|will|willpower|volonta)(?:-|$)/.test(formula);
     if(!exempt&&!options.ignorePain&&!(master&&input.ignorePain===true))roll.painPenalty=Math.max(0,battlePainPenalty(p.hpCurrent??0,p.hpMax??0)-(uses?.painIgnored??0));
   }
-  if(state.conditions[p.key]?.confusion&&state.conditions[p.key].confusion.clearRound!==state.round&&!battleConditionImmune(p,'confusion',null,false))
+  if(state.conditions[p.key]?.confusion&&state.conditions[p.key].confusion.clearRound!==state.round&&!activeConditionImmune(state,p,'confusion'))
     roll.conditionPenalty=confusionPenaltyByRank(p.rank);
   delete roll.effectiveSuccesses;
   roll.effectiveSuccesses=effectiveBattleSuccesses(roll);
@@ -1319,7 +1335,7 @@ function mayRespond(state:BattleState,attack:PendingAction,p:BattleParticipant){
     Object.values(state.pending).some(r=>r.reactionTo===attack.id&&r.key===key)||
     moveBlocked(state,attack,key)||state.ambush?.target===key||
     reservedActions(state,key)>=battleActionLimit(state,key)||state.conditions[key]?.flinch)return false;
-  return !isConditionBlockingAction(state,key,'evade',kind=>battleConditionImmune(p,kind,null,false));
+  return !isConditionBlockingAction(state,key,'evade',kind=>activeConditionImmune(state,p,kind));
 }
 
 function defenseChoices(state:BattleState,attack:PendingAction,p:BattleParticipant,moves:BattleMove[]){
@@ -2071,7 +2087,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       location:state.location,outcome:state.outcome,moduleRules:state.moduleRules,
       abilitySelection:projection.rows,abilitySelectionReady:abilitiesReady(state),
       combatRules:state.combatRules,conditionCatalog:CONDITION_CATALOG,
-      ...(master?{dexGrants:state.dexGrants??{}}:{dexGrantedTargets:Object.keys(state.dexGrants?.[String(myTrainer)]??{})}),
+      ...(master?{dexGrants:state.dexGrants??{},trainerModuleGrants:state.moduleGrants??{}}:{dexGrantedTargets:Object.keys(state.dexGrants?.[String(myTrainer)]??{}),moduleGrants:state.moduleGrants?.[String(myTrainer)]??[]}),
       fieldPresets:CORE_FIELD_PRESETS,participants,effects,pending,...(master?{}:{reactable}),
       ...(master?{notes:state.notes,awards:state.awards,ambush:state.ambush}:{})
     }
@@ -2132,13 +2148,16 @@ async function readConditionState(db:D1Database,campaign:string,pokemon:number){
   const value={revision:row?.revision??0,record:row?JSON.parse(row.record) as Record<string,unknown>:{}};
   tx.conditionRows.set(pokemon,value);return value;
 }
+function activeConditionImmune(state:BattleState,p:BattleParticipant,kind:string,weather:string|null=null,includeWeather=false){
+  const rec=state.conditions[p.key]?.[kind];
+  if(rec?.corroded||rec?.bypassedImmunity)return false;
+  return battleConditionImmune(p,kind,weather,includeWeather);
+}
 async function initialBattleConditions(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant){
   if(!p.pokemonId)return;
   const saved=await readConditionState(db,campaign,p.pokemonId);
   for(const id of battleStatusParts(p.statusCondition).known){
     const raw=BATTLE_CONDITIONS[id].category==='volatile'?{}:saved.record[id];
-    if(raw&&typeof raw==='object'&&('corroded' in raw&&raw.corroded||'bypassedImmunity' in raw&&raw.bypassedImmunity))
-      fail(501,'BATTLE_CONDITION_VARIANT_NOT_MIGRATED');
     state.conditions[p.key]??={};
     state.conditions[p.key][id]??=conditionRecord(id,raw);
   }
@@ -2282,6 +2301,10 @@ async function applyRosterVitalDelta(
     willAfter=Math.max(0,Math.min(mon.values.willMax,willBefore+willDelta));
     if(p.stanceHp)p.stanceHp.remaining=Math.min(after,Math.max(0,after-(p.stanceHp.ice?max-2:mon.values.hpMax),p.stanceHp.remaining+Math.min(0,hpDelta)));
     mon.values.hpCurrent=after-(p.stanceHp?.remaining??0);
+    if(before===0&&after>0){
+      mon.values.potionStabilized=false;
+      if(mon.values.hpMax>0)mon.values.hpPercent=Math.round(100*mon.values.hpCurrent/mon.values.hpMax);
+    }
     mon.values.willCurrent=willAfter;
     p.hpCurrent=after;p.hpMax=max;p.willCurrent=willAfter;p.willMax=mon.values.willMax;
   }else{
@@ -4125,7 +4148,7 @@ export async function mutateBattle(
     if(!loaded||!pokemon)fail(404,'POKEMON_NOT_FOUND');
     const values=liveTraits(state,p,pokemon.values) as unknown as Record<string,unknown>;
     const stats={...(values.stats??{}) as Record<string,number>};
-    if(state.conditions[key]?.paralysis&&!battleConditionImmune(p,'paralysis',null,false)){
+    if(state.conditions[key]?.paralysis&&!activeConditionImmune(state,p,'paralysis')){
       const quickFeet=!gasSuppressed.has(p)&&!!p.abilities?.some(a=>['quick-feet','piedisvelti'].includes(a));
       if(typeof stats.dex==='number'&&!quickFeet)stats.dex=Math.max(0,stats.dex-2);
     }
@@ -4247,10 +4270,17 @@ export async function mutateBattle(
       newEvents.push({kind:'condition_edit',key,label:`Rimossa · ${BATTLE_CONDITIONS[kind].label}`});
     }else{
       if(p.pokemonId&&!state.abilitySelections?.[String(p.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
-      if(['attraction','disable','flinch'].includes(kind)||(p.heldItem&&!canonicalPassiveHeldRule(p.heldItem)))
+      if(kind==='disable'||(p.heldItem&&!canonicalPassiveHeldRule(p.heldItem)))
         fail(501,'CONDITION_DEPENDENCY_NOT_MIGRATED','Condizione con effetti collegati ancora da migrare.');
+      const loved=kind==='attraction'&&typeof body.loved==='string'&&Object.hasOwn(state.participants,body.loved)
+        ?state.participants[body.loved]:undefined;
+      if(kind==='attraction'&&(!loved||loved.key===key))
+        fail(400,'INVALID_ATTRACTION_TARGET','Seleziona il soggetto amato.');
+      if(kind==='flinch'&&state.combatEffects[key]?.flinchRound===state.round)
+        fail(409,'FLINCH_ALREADY_USED','Il Pokémon ha già tentennato in questo round.');
       const added=await addConditionWithEscalation(db,campaign,state,key,kind,'Master');
       if(!added)fail(409,'CONDITION_BLOCKED','Il Pokémon non può ricevere questa condizione.');
+      if(added.applied==='attraction'&&loved)state.conditions[key].attraction.sourceKey=loved.key;
       newEvents.push({kind:'condition_edit',key,label:`Applicata · ${added.label}`});
     }
   }else if(action==='participant'){
@@ -4506,7 +4536,7 @@ export async function mutateBattle(
     if(p.pokemonId&&!state.abilitySelections?.[String(p.pokemonId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
     if(state.activeKey===key&&state.combatEffects[key]?.truantBlocked&&hasAbility(p,'truant','pigrone')&&
        !['noDefense','pass','withdraw','recharge'].includes(kind))fail(409,'TRUANT_BLOCKED','Pigrone impedisce di agire in questo turno.');
-    if(isConditionBlockingAction(state,key,isClash(kind)?'react':kind,k=>battleConditionImmune(p,k,null,false)))
+    if(isConditionBlockingAction(state,key,isClash(kind)?'react':kind,k=>activeConditionImmune(state,p,k)))
       fail(409,'CONDITION_PREVENTS_ACTION','La condizione impedisce questa azione: risolvi prima il recupero.');
     const hooks=assertMoveHooksSupported(body.hooks);
     // These provisional adapters accept explicit effects, not canonical model IDs.
@@ -4517,9 +4547,10 @@ export async function mutateBattle(
     if(!master&&(hooks.length>0||kind==='mega'||(kind==='held'&&(hasManualHeldFields||!berryRule))))
       fail(501,'BATTLE_EFFECT_PROFILE_NOT_MIGRATED','Questo effetto richiede ancora la definizione autorevole del Master.');
     if(state.finishedActions?.[key]&&kind==='react')fail(501,'BATTLE_REACTION_COST_NOT_MIGRATED');
-    const requestedModule=cleanText(body.module,32).toUpperCase();
+    const rawModule=cleanText(body.module,32).toUpperCase();
+    const requestedModule=canonicalBattleModule(rawModule);
     const isFree=kind==='ambush'||!!state.ambush&&kind==='move'||['pass','react','help','cover','mega','held','noDefense'].includes(kind)||
-      (kind==='module'&&state.moduleRules[requestedModule]!=='action');
+      (kind==='module'&&(state.moduleRules[requestedModule]??state.moduleRules[rawModule])!=='action');
     assertActionCapacity(state,key,isFree?0:1);
 
     if(body.targets!==undefined&&(!Array.isArray(body.targets)||body.targets.length>64))fail(400,'INVALID_TARGETS');
@@ -4613,6 +4644,14 @@ export async function mutateBattle(
       if(!ownerId||!inventoryId)fail(400,'MISSING_ITEM');
       const item=await peekBagItem(db,campaign,ownerId,inventoryId);
       itemPayload=await battleItemPayload(db,item.itemId);
+      const target=state.participants[targets[0]??key]??p;
+      if(itemPayload.revive){
+        await refreshActionVitals(db,campaign,state,target);
+        if((target.hpCurrent??0)!==0)fail(409,'TARGET_CONSCIOUS','Il destinatario deve essere svenuto.');
+      }else if(itemPayload.requireConscious){
+        await refreshActionVitals(db,campaign,state,target);
+        if((target.hpCurrent??0)<=0)fail(409,'TARGET_FAINTED','Lo strumento non risveglia un bersaglio svenuto.');
+      }
     }else if(kind==='held'){
       if(state.heldUsed[key])fail(409,'HELD_ALREADY_USED','Strumento tenuto già consumato in questa lotta.');
       if(fieldBlocksGear(state))fail(409,'HELD_BLOCKED_FIELD','Il campo impedisce l’uso dello strumento.');
@@ -4911,12 +4950,21 @@ export async function mutateBattle(
 
     let module: string|undefined;
     if(kind==='module'){
-      module=cleanText(body.module,32).toUpperCase();
-      if(module!=='DEX')fail(501,'BATTLE_MODULE_NOT_MIGRATED');
-      if(state.moduleRules.DEX==='blocked'||targets.length!==1||!state.participants[targets[0]].pokemonId)
-        fail(403,'BATTLE_DEX_NOT_AUTHORIZED');
-      const equipment=await dexEquipment(db,{...member,role:'trainer',trainerId:String(p.trainerId)});
-      if(!equipment?.level)fail(403,'DEX_NOT_EQUIPPED');
+      module=canonicalBattleModule(body.module);
+      if(!module)fail(400,'INVALID_MODULE');
+      if(module==='DEX'){
+        if(state.moduleRules.DEX==='blocked'||targets.length!==1||!state.participants[targets[0]].pokemonId)
+          fail(403,'BATTLE_DEX_NOT_AUTHORIZED');
+        const equipment=await dexEquipment(db,{...member,role:'trainer',trainerId:String(p.trainerId)});
+        if(!equipment?.level)fail(403,'DEX_NOT_EQUIPPED');
+      }else{
+        const modRule=state.moduleRules[module]??'approval';
+        if(!BATTLE_OPTIONAL_MODULES.has(module)||modRule==='blocked'||p.isPokemon||!p.trainerId)
+          fail(403,'BATTLE_MODULE_NOT_AUTHORIZED');
+        if(targets.length>1)fail(400,'INVALID_TARGETS');
+        const equipment=await equippedModule(db,{...member,role:'trainer',trainerId:String(p.trainerId)},module);
+        if(!equipment?.level)fail(403,'MODULE_NOT_EQUIPPED','Equipaggia il modulo richiesto sul PokéLar.');
+      }
     }
     const id=crypto.randomUUID().slice(0,12);
     const maneuverHour=kind==='stabilize'?await getCampaignHour(db,campaign):null;
@@ -5182,12 +5230,25 @@ export async function mutateBattle(
       assertActionCapacity(state,payer,cost,id);
       state.roundActions[payer]=(state.roundActions[payer]??0)+cost;
     }
-    if(pending.kind==='module'&&pending.module==='DEX'&&['apply','hit','confirm'].includes(decision)){
-      const dexTarget=state.participants[pending.targets[0]];
-      if(state.moduleRules.DEX==='blocked'||!dexTarget?.pokemonId)fail(403,'BATTLE_DEX_NOT_AUTHORIZED');
-      state.dexGrants??={};
-      state.dexGrants[String(pending.trainerId)]??={};
-      state.dexGrants[String(pending.trainerId)][dexTarget.key]=dexTarget.pokemonId;
+    if(pending.kind==='module'&&['apply','hit','confirm'].includes(decision)){
+      if(pending.module==='DEX'){
+        const dexTarget=state.participants[pending.targets[0]];
+        if(state.moduleRules.DEX==='blocked'||!dexTarget?.pokemonId)fail(403,'BATTLE_DEX_NOT_AUTHORIZED');
+        state.dexGrants??={};
+        state.dexGrants[String(pending.trainerId)]??={};
+        state.dexGrants[String(pending.trainerId)][dexTarget.key]=dexTarget.pokemonId;
+      }else if(pending.module){
+        const canonicalMod=canonicalBattleModule(pending.module);
+        const modRule=state.moduleRules[canonicalMod]??'approval';
+        if(modRule==='blocked')fail(403,'BATTLE_MODULE_NOT_AUTHORIZED');
+        if(modRule!=='action'&&pending.trainerId){
+          state.moduleGrants??={};
+          const tk=String(pending.trainerId);
+          const current=state.moduleGrants[tk]??[];
+          if(!current.includes(canonicalMod))state.moduleGrants[tk]=[...current,canonicalMod];
+        }
+        responsePayload={...responsePayload,moduleGranted:modRule!=='action'?canonicalMod:null};
+      }
     }
     const weather=activeWeather(state),terrain=activeTerrain(state);
     const appliedByTarget:Record<string,unknown>={};
@@ -5292,9 +5353,17 @@ export async function mutateBattle(
       const itemFx=await battleItemPayload(db,currentItem.itemId);
       if(JSON.stringify(itemFx)!==JSON.stringify(pending.itemPayload))
         fail(409,'BATTLE_ITEM_MODEL_CHANGED','Definizione dello strumento modificata. Invia una nuova richiesta.');
+      if(itemFx.revive){
+        await refreshActionVitals(db,campaign,state,target);
+        if((target.hpCurrent??0)!==0)fail(409,'TARGET_CONSCIOUS','Il destinatario deve essere svenuto.');
+      }else if(itemFx.requireConscious){
+        await refreshActionVitals(db,campaign,state,target);
+        if((target.hpCurrent??0)<=0)fail(409,'TARGET_FAINTED','Lo strumento non risveglia un bersaglio svenuto.');
+      }
       await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId,itemFx.maxUses);
-      if(itemFx.hpDelta&&itemFx.hpDelta>0){
-        const heal=await allowedHealAmount(db,campaign,target,state,itemFx.hpDelta);
+      const desiredHeal=itemFx.revive?(itemFx.revive==='fullHp'?Math.max(0,target.hpMax??0):1):(itemFx.hpDelta??0);
+      if(desiredHeal>0){
+        const heal=await allowedHealAmount(db,campaign,target,state,desiredHeal);
         if(heal>0||itemFx.willDelta)appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,state,target,heal,itemFx.willDelta??0);
         else appliedByTarget[target.key]={delta:0,blocked:true};
       }else if(itemFx.willDelta){
@@ -5327,7 +5396,10 @@ export async function mutateBattle(
       const hx=pending.serverDerivedBerry?{}:pending.heldPayload??{};
       if(hx.hpDelta&&hx.hpDelta>0){
         const heal=await allowedHealAmount(db,campaign,source,state,hx.hpDelta);
-        if(heal>0)appliedByTarget[source.key]=await applyParticipantHpDelta(db,campaign,state,source,heal,hx.willDelta??0);
+        if(heal>0||hx.willDelta)appliedByTarget[source.key]=await applyParticipantHpDelta(db,campaign,state,source,heal,hx.willDelta??0);
+        else appliedByTarget[source.key]={delta:0,blocked:true};
+      }else if(hx.willDelta){
+        appliedByTarget[source.key]=await applyParticipantHpDelta(db,campaign,state,source,0,hx.willDelta);
       }
       if(hx.cureCondition){
         if(hx.cureCondition==='all')state.conditions[source.key]={};
@@ -5545,7 +5617,6 @@ export async function mutateBattle(
         if(blocked==='clash'){
           const counter=pending.responsesByTarget?.[tkey]?.move;
           if(!source?.isPokemon||!counter||!pending.move)fail(409,'CLASH_MOVE_MISSING');
-          if(pending.hooks?.length)fail(501,'CLASH_HOOKS_NOT_MIGRATED');
           await refreshActionVitals(db,campaign,state,source);
           const attack=await clashImpact(db,campaign,state,source,target,pending.move,0,body.absorbHealing!==false);
           const previous=pending.clashDamageApplied??0;
@@ -5554,6 +5625,16 @@ export async function mutateBattle(
           appliedByTarget[tkey]={...attack.applied,blocked,attackerClash:returned.applied};
           newEvents.push({kind:'clash',key:pending.key,public:false,label:'Contrasto · '+target.publicName,
             details:{target:attack.applied,attacker:returned.applied}});
+          const attackApp=attack.applied as {delta?:number;redirected?:{delta:number};typeMod?:number|null;ability?:string};
+          if(attackApp.typeMod===null){
+            immuneTargets.add(tkey);
+          }else if(attackApp.ability!=='Aurafolletto'){
+            const dealt=attackApp.redirected?.delta!==undefined
+              ?(attackApp.redirected.delta<0?-attackApp.redirected.delta:0)
+              :(typeof attackApp.delta==='number'&&attackApp.delta<0?-attackApp.delta:0);
+            totalDamageDealt+=dealt;
+            if(!battleInfatuated(state,source.key,tkey))hookEligible=true;
+          }
           continue;
         }
         if(blocked){
@@ -5824,6 +5905,19 @@ export async function mutateBattle(
     }
     cancelPendingTree(state,Object.values(state.pending).filter(p=>p.module==='DEX'&&String(p.trainerId)===trainerKey&&(!targetKey||p.targets[0]===targetKey)).map(p=>p.id));
     newEvents.push({kind:'dex',label:`Autorizzazione DEX revocata (${trainerKey}${targetKey?' · '+targetKey:''})`,public:false});
+  }else if(action==='module_revoke'){
+    if(!master)fail(403,'MASTER_ONLY');
+    const trainerKey=String(Number(body.trainerId??0));
+    const mod=canonicalBattleModule(body.module);
+    if(state.moduleGrants?.[trainerKey]){
+      if(mod){
+        state.moduleGrants[trainerKey]=state.moduleGrants[trainerKey].filter(m=>m!==mod);
+        if(!state.moduleGrants[trainerKey].length)delete state.moduleGrants[trainerKey];
+      }else delete state.moduleGrants[trainerKey];
+      if(!Object.keys(state.moduleGrants).length)delete state.moduleGrants;
+    }
+    cancelPendingTree(state,Object.values(state.pending).filter(p=>p.kind==='module'&&p.module!=='DEX'&&String(p.trainerId)===trainerKey&&(!mod||canonicalBattleModule(p.module)===mod)).map(p=>p.id));
+    newEvents.push({kind:'module',label:`Autorizzazione modulo revocata (${trainerKey}${mod?' · '+mod:''})`,public:false});
   }else if(action==='release_grapple'){
     const key=cleanText(body.key,80);
     const p=key&&Object.hasOwn(state.participants,key)?state.participants[key]:undefined;

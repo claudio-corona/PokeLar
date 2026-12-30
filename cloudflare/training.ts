@@ -43,7 +43,7 @@ export async function trainingSubject(db:D1Database,campaign:string,trainerId:nu
     .bind(campaign,trainerId).first();
   const pokemon=await db.prepare(`SELECT p.value FROM roster r,json_each(r.state,'$.pokemon') p
     WHERE r.campaign=? AND r.trainer=? AND CAST(p.value->>'$.values.dbId' AS INTEGER)=?
-      AND (p.value->>'$.values.isReserve' IS NULL OR p.value->>'$.values.isReserve' IN ('false','0'))
+      AND (p.value->>'$.values.isReserve' IS NULL OR p.value->>'$.values.isReserve' IN (0,'false','0'))
       AND CAST(p.value->>'$.values.hpCurrent' AS INTEGER)>0`)
     .bind(campaign,trainerId,pokemonId).first();
   if(!trainer||!pokemon)err('pokemonUnavailable');
@@ -65,7 +65,7 @@ export async function trainingSubject(db:D1Database,campaign:string,trainerId:nu
   const ranks=await db.prepare(`SELECT pf.rank_index pokemonRank,s.rank_index ownerRank
     FROM profiles pf JOIN team_settings s ON s.campaign=pf.campaign AND s.trainer=?
     WHERE pf.campaign=? AND pf.pokemon=?`)
-    .bind(campaign,trainerId,campaign,pokemonId).first<{pokemonRank:number|null;ownerRank:number|null}>();
+    .bind(trainerId,campaign,pokemonId).first<{pokemonRank:number|null;ownerRank:number|null}>();
   // pokelar_disobedience: diff 0 → none, 1 → low, higher → high; undefined
   // ranks mean undefined obedience. Only none/low pass.
   if(!ranks||ranks.pokemonRank===null||ranks.ownerRank===null)err('obedienceUndefined');
@@ -251,7 +251,7 @@ export async function trainingSessionStart(db:D1Database,member:Member,actor:str
   const writes=[
     // Anchor: every start precondition re-evaluated atomically at batch time.
     db.prepare(`INSERT INTO as_operations(id,campaign,trainer,canonical_day,actor,request_key,payload_hash,kind,status,cost_ut)
-      SELECT ?,?,?,?,?,?,?,'started',?
+      SELECT ?,?,?,?,?,?,?,'pokemon_training','started',?
       WHERE EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND trainerId=? AND role='trainer' AND status='active' AND revision=?)
       AND EXISTS(SELECT 1 FROM as_training_entries e JOIN as_training_batches b ON b.campaign=e.campaign AND b.id=e.batch
         WHERE e.campaign=? AND e.id=? AND e.status='approved' AND e.revision=? AND e.canonical_day=? AND b.trainer=? AND b.actor=? AND b.context_revision=?)
@@ -274,7 +274,7 @@ export async function trainingSessionStart(db:D1Database,member:Member,actor:str
         campaign,trainer,
         campaign,trainer,campaign,trainer,
         campaign,trainer,
-        campaign,entry.pokemon,day,day,entry.pokemon),
+        campaign,entry.pokemon,day,day),
     // begin_locked: budget debit (no revision guard — the anchor EXISTS guards
     // were evaluated in the same batch).
     db.prepare(`UPDATE activity_budgets SET spent=spent+?,revision=revision+1
@@ -299,7 +299,7 @@ export async function trainingSessionStart(db:D1Database,member:Member,actor:str
       WHERE campaign=? AND id=? AND status='approved' AND ${written}`)
       .bind(id,day,campaign,entryId,campaign,id),
     db.prepare(`INSERT INTO as_session_steps(campaign,operation,canonical_day,step_no,actor,request_key,payload_hash,status,result_json)
-      SELECT ?,?,?,?,?,?,?,?,'started',? WHERE ${written}`)
+      SELECT ?,?,?,?,?,?,?,'started',? WHERE ${written}`)
       .bind(campaign,id,day,0,actor,requestKey,payloadHash,stepResult,campaign,id),
     // Lock lifecycle: the deletion guard on admin_pokemon now has its writer.
     db.prepare(`INSERT INTO pokemon_training_locks(campaign,pokemon) SELECT ?,? WHERE ${written}`)
@@ -329,7 +329,7 @@ export async function trainingSessionStart(db:D1Database,member:Member,actor:str
 export async function trainingSessionAdvance(db:D1Database,member:Member,actor:string,sessionId:unknown,requestKey:unknown,command:unknown,
   apply:(context:SessionApplyContext)=>Promise<SessionApplyOutcome>):Promise<SessionProjection>{
   if(!isValidActivityRequestKey(requestKey))err('invalidRequestKey');
-  const id=camUint(sessionId);
+  const id=typeof sessionId==='string'&&sessionId.trim()&&sessionId.length<=128?sessionId:null;
   const cmd=command&&typeof command==='object'&&!Array.isArray(command)?command as Record<string,unknown>:null;
   if(!id||id==='0'||!cmd||typeof cmd.revision!=='number'||!Number.isInteger(cmd.revision)||cmd.revision<0||!camUint(cmd.windowRevision))
     err('invalidSessionContext');
@@ -394,7 +394,7 @@ export async function trainingSessionAdvance(db:D1Database,member:Member,actor:s
         campaign,id,trainer,
         campaign,id,revision,
         campaign,id,campaign,campaign,campaign,
-        campaign,campaign,trainer,campaign,campaign,
+        campaign,campaign,trainer,campaign,trainer,
         campaign,day,Number(cmd.windowRevision),
         campaign,trainer,day,
         campaign,id,trainer,row.cost_ut,
@@ -440,7 +440,7 @@ export async function trainingMasterReconcile(db:D1Database,member:Member,actor:
   const root=await trainingRoot(db,campaign);
   if(root.status!=='active')err('reconcileUnavailable');
   if(!actor||actor==='0')err('invalidSession');
-  const id=camUint(sessionId);
+  const id=typeof sessionId==='string'&&sessionId.trim()&&sessionId.length<=128?sessionId:null;
   if(!id||id==='0')err('invalidSession');
   if(!isValidActivityRequestKey(requestKey))err('invalidRequestKey');
   const cmd=command&&typeof command==='object'&&!Array.isArray(command)?command as Record<string,unknown>:null;
@@ -564,7 +564,7 @@ export async function trainingReconcile(db:D1Database,member:Member,actor:string
     const access=await db.prepare(`SELECT (a.revision||':'||m.revision||':'||c.revision) current FROM members m
       JOIN accounts a ON a.id=m.account JOIN campaigns c ON c.id=m.campaign
       WHERE m.campaign=? AND m.trainer=? AND m.account=? AND m.revoked=0 AND m.pending=0 AND m.role='trainer' AND a.active=1`)
-      .bind(campaign,entry.trainer,entry.actor).first<{current:string}>();
+      .bind(campaign,String(entry.trainer),entry.actor).first<{current:string}>();
     const current=!!access&&access.current===entry.context_revision;
     if(context.action==='force_close'){
       if(context.reason==='access_revoked')return !current;
@@ -575,7 +575,7 @@ export async function trainingReconcile(db:D1Database,member:Member,actor:string
         JOIN trainers t ON t.campaign=h.campaign AND t.id=h.trainer
         LEFT JOIN trainer_sheets s ON s.campaign=h.campaign AND s.trainer=h.trainer
         WHERE h.campaign=? AND h.pokemon=? AND h.trainer=? AND t.trainerType='PG'
-        AND coalesce(s.summary->>'$.is_archived','0') NOT IN ('1','true')`)
+        AND coalesce(s.summary->>'$.is_archived','0') NOT IN (1,'1','true')`)
         .bind(campaign,entry.pokemon,entry.trainer).first();
       return !held;
     }
@@ -819,7 +819,7 @@ export async function trainingRequest(db:D1Database,member:Member,actor:string,r
     // Entries: one per Pokémon, gated on the anchor row; charged_day and
     // operation stay NULL so the requested-state CHECKs hold.
     ...ids.map(pid=>db.prepare(`INSERT INTO as_training_entries(id,campaign,batch,pokemon,canonical_day)
-      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM as_training_batches WHERE campaign=? AND id=?)`)
+      SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM as_training_batches WHERE campaign=? AND id=?)`)
       .bind(crypto.randomUUID(),campaign,batch,pid,day,campaign,batch)),
   ];
   const [changed]=await db.batch(writes);

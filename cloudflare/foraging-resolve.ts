@@ -104,7 +104,7 @@ export async function resolveForaging(db:D1Database,member:Member,account:{id:st
       AND EXISTS(SELECT 1 FROM (${forageSnapshotSQL}) WHERE suspended=0 AND day=? AND window_enabled=1 AND window_revision=?
         AND budget_enabled=1 AND budget_revision=? AND budget_remaining>=? AND resource_enabled=1 AND resource_revision=?
         AND remaining IS ? AND policies=? AND roster_revision=? AND clockRevision IS ? AND profile IS ? AND progression IS ?
-        AND effects IS ? AND vitals=? AND modules IS ? AND powered=?)
+        AND effects IS ? AND vitals IS ? AND modules IS ? AND powered=?)
       AND EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?)
       AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
         SELECT 1 FROM activity_materials a JOIN scene_loot_catalog i ON i.item=a.item WHERE a.campaign=?
