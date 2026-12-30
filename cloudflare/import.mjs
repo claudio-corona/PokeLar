@@ -140,7 +140,9 @@ if(appendMedia){
     const member=db.prepare('SELECT role,trainer FROM members WHERE campaign=? AND account=?').get(campaign,account);
     const match=await query(`SELECT 1 FROM accounts a JOIN active_members m ON m.account=a.id JOIN campaigns c ON c.id=m.campaign
       WHERE c.id=? AND a.id=? AND a.google_sub=? AND m.role=? AND m.trainer IS ?
-      AND a.revision||':'||m.revision||':'||c.revision=?`,[campaign,account,user.google_sub,member.role,member.trainer,revision]);
+      AND a.active=1 AND c.status='active'
+      AND a.revision||':'||m.revision||':'||CASE WHEN c.revision LIKE '%.0'
+        THEN substr(c.revision,1,length(c.revision)-2) ELSE c.revision END=?`,[campaign,account,user.google_sub,member.role,member.trainer,revision]);
     if(!match.length)throw Error('Permessi variati. Ripetere la verifica.');
     verified.add(key);
   }
@@ -150,16 +152,26 @@ if(appendMedia){
       throw Error('Riferimento ARCHIVE non più valido');
     grants.push(file);
   }
+  // Compare every use of an original, including covers and maps sharing the same asset.
+  const uses=`SELECT 'map' kind,map id,location,data FROM scene_maps WHERE campaign=? AND asset=?
+    UNION ALL SELECT 'cover',location,location,NULL FROM location_directory
+    WHERE campaign=? AND CAST(master_view->>'$.cover_asset_id' AS INTEGER)=? ORDER BY kind,id`;
+  const checked=new Set();
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_map_assets '))){
     const [campaign,asset]=file.params;
-    if(!(await query('SELECT 1 FROM scene_maps WHERE campaign=? AND asset=? LIMIT 1',[campaign,asset])).length)
-      throw Error('Riferimento planimetria non più valido');
+    const args=[campaign,asset,campaign,asset];
+    const source=db.prepare(uses).all(...args);
+    const target=await query(uses,args);
+    if(!source.length||source.length!==target.length||source.some(({kind,id,location,data},i)=>
+      kind!==target[i].kind||id!==target[i].id||location!==target[i].location||data!==target[i].data))
+      throw Error('Planimetria o copertina modificata in staging. Riconciliare prima del caricamento.');
+    for(const row of source)if(row.kind==='map')checked.add(JSON.stringify([campaign,row.id]));
     grants.push(file);
   }
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_player_maps '))){
     const [campaign,map]=file.params;
-    if(!(await query('SELECT 1 FROM scene_maps WHERE campaign=? AND map=?',[campaign,map])).length)
-      throw Error('Planimetria giocatore non più valida');
+    if(!checked.has(JSON.stringify([campaign,Number(map)])))
+      throw Error('Planimetria giocatore senza originale verificato');
     grants.push(file);
   }
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_machinery_media '))){

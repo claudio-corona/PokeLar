@@ -4,6 +4,10 @@ on:
     branches: [cloudflare]
   workflow_dispatch:
     inputs:
+      restore_media:
+        description: Recupera uploads.zip dal bucket privato di staging
+        type: boolean
+        default: false
       prepare_d1:
         description: Applica migrazioni e dati incrementali a D1 di staging
         type: boolean
@@ -44,6 +48,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           IMPORT_INITIAL_DATA: verify
+        run: bash cloudflare/staging.sh
+      - name: Restore verified staging media
+        if: github.event_name == 'workflow_dispatch' && inputs.restore_media
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREPARE_D1: 'yes'
+          IMPORT_INITIAL_DATA: media
         run: bash cloudflare/staging.sh
       - name: Prepare D1 and optionally publish the Worker
         if: github.event_name == 'workflow_dispatch' && (inputs.prepare_d1 || inputs.publish_worker)

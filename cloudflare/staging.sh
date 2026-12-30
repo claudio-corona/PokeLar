@@ -19,11 +19,11 @@ cleanup() {
 trap cleanup EXIT
 export WRANGLER_SEND_METRICS=false
 wrangler=(npx --yes wrangler@4.50.0)
-if [[ "${IMPORT_INITIAL_DATA:-}" != verify ]]; then
+if [[ "${IMPORT_INITIAL_DATA:-}" != verify && "${IMPORT_INITIAL_DATA:-}" != media ]]; then
   "${wrangler[@]}" d1 migrations apply DB --remote
   if [[ "${IMPORT_INITIAL_DATA:-}" != yes ]]; then IMPORT_INITIAL_DATA=$(node cloudflare/needs-stock.mjs); fi
 fi
-if [[ "${IMPORT_INITIAL_DATA:-}" == stock || "${IMPORT_INITIAL_DATA:-}" == yes || "${IMPORT_INITIAL_DATA:-}" == verify ]]; then
+if [[ "${IMPORT_INITIAL_DATA:-}" == media || "${IMPORT_INITIAL_DATA:-}" == stock || "${IMPORT_INITIAL_DATA:-}" == yes || "${IMPORT_INITIAL_DATA:-}" == verify ]]; then
   # Only the reviewed source snapshot, never a floating branch or arbitrary URL.
   sha=e82de1e993740fdc774b752a0a76c0fbe74de482
   gh api -H 'Accept: application/vnd.github.raw+json' "repos/claudio-corona/PokeLar/git/blobs/$sha" > "$work/source.sql"
@@ -45,11 +45,18 @@ if [[ "${IMPORT_INITIAL_DATA:-}" == stock || "${IMPORT_INITIAL_DATA:-}" == yes |
   php -r 'if (!extension_loaded("pdo_mysql") || !extension_loaded("mbstring")) exit(1);' || { echo 'Estensioni PHP mancanti'; exit 1; }
   docker exec -i "$container" mariadb --binary-mode -uroot pokelar < "$work/source.sql" 2>"$work/mysql.log" || { echo 'Ripristino temporaneo fallito'; exit 1; }
   docker exec "$container" mariadb -uroot -e "CREATE USER 'reader'@'localhost' IDENTIFIED BY ''; GRANT SELECT ON pokelar.* TO 'reader'@'localhost';"
+  flags=(--defer-media)
+  if [[ "$IMPORT_INITIAL_DATA" == media ]]; then
+    php -r 'exit(extension_loaded("gd") ? 0 : 1);'
+    python3 cloudflare/staging-media.py "$work"
+    flags=()
+  fi
   DB_USER=reader DB_HOST=localhost DB_NAME=pokelar UPLOADS_DIR="$work/uploads" php -d memory_limit=512M \
-    -d pdo_mysql.default_socket="$work/socket/mysqld.sock" cloudflare/export.php "$work/private" --defer-media >"$work/export.log" 2>&1 || { echo 'Conversione non riuscita'
+    -d pdo_mysql.default_socket="$work/socket/mysqld.sock" cloudflare/export.php "$work/private" "${flags[@]}" >"$work/export.log" 2>&1 || { echo 'Conversione non riuscita'
     grep -Eo 'SQLSTATE\[[A-Z0-9]+\]|[a-z_]+\.php on line [0-9]+|[a-z_]+\.php:[0-9]+|[a-z_]+\.php\([0-9]+\)' "$work/export.log" | head -8 || true
     exit 1; }
   node cloudflare/import.mjs "$work/private" --check
+  if [[ "$IMPORT_INITIAL_DATA" == media ]]; then node cloudflare/import.mjs "$work/private" --append-media; exit 0; fi
   if [[ "$IMPORT_INITIAL_DATA" == verify ]]; then exit 0; fi
 fi
 if [[ "${IMPORT_INITIAL_DATA:-}" == "yes" ]]; then
