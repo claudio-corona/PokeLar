@@ -48,7 +48,8 @@ import {
   type MoveCatalogEntry,
   type ProgressionState,
 } from './progression-planner.ts';
-import {pokemonMoveOptions,technicalMoveList} from './progression-moves.ts';
+import {pokemonMoveOptions,speciesProfile,technicalMoveList} from './progression-moves.ts';
+import {evolutionItems,evolutionOptions} from './progression-evolution-options.ts';
 import {
   buildMegaPreviewCard,
   evolutionBattleBlock,
@@ -170,6 +171,36 @@ async function planDeviceConsumption(db:D1Database,campaign:string,trainer:numbe
     fail(409,'TECHNICAL_DEVICE_USED','Fai verificare gli utilizzi dello strumento dal Master.');
   const updated=current.items.map((candidate)=>candidate.dbId===dbId
     ?{...candidate,quantity:candidate.quantity-1,availableQuantity:Math.max(0,candidate.availableQuantity-1)}
+    :candidate);
+  const snap=await snapshot({...current,items:updated});
+  return {trainer:String(trainer),token:current.token,newItems:snap.items,newToken:snap.token};
+}
+
+/**
+ * PHP pokelar_inventory_consume (progression.php:472-492) for evolution
+ * tools: one unit of a reserved-free, dose-less item, same guard order as
+ * planDeviceConsumption. The write rides the main batch (token CAS + card
+ * nonce); when the stock hits zero the equippedTo links are dropped, and the
+ * held card fields are cleared by the evolve action itself (PHP :442-445,
+ * :487-489 — cross-card stale links are re-validated at battle time).
+ */
+async function planEvolutionItemConsumption(db:D1Database,campaign:string,trainer:number|null,dbId:number,pokemonId:number,held:boolean):Promise<{trainer:string;token:string;newItems:string;newToken:string}>{
+  if(trainer===null)fail(409,'EVOLUTION_ITEM_UNAVAILABLE','Strumento non disponibile.');
+  const current=await bag(db,campaign,String(trainer));
+  const item=current.items.find((candidate)=>candidate.dbId===dbId);
+  if(!item)fail(409,'EVOLUTION_ITEM_UNAVAILABLE','Strumento non disponibile.');
+  const reserved=await db.prepare('SELECT COALESCE(SUM(quantity),0) AS reserved FROM reservations WHERE campaign=? AND trainer=? AND inventory=?')
+    .bind(campaign,String(trainer),dbId).first<{reserved:number}>();
+  if(item.maxUses!==null||item.quantity<=(reserved?.reserved??0))
+    fail(409,'EVOLUTION_ITEM_RESERVED','Strumento riservato o dosi da verificare.');
+  if(item.quantity<=0)fail(409,'EVOLUTION_ITEM_UNAVAILABLE','Strumento non disponibile.');
+  if(item.usedCount>0||(Array.isArray(item.units)&&item.units.length>0))
+    fail(409,'EVOLUTION_ITEM_USED','Fai verificare gli utilizzi dello strumento dal Master.');
+  const quantity=item.quantity-1;
+  const updated=current.items.map((candidate)=>candidate.dbId===dbId
+    ?{...candidate,quantity,
+      availableQuantity:Math.max(0,candidate.availableQuantity-(item.quantity-quantity)),
+      equippedTo:quantity===0?[]:candidate.equippedTo.filter((entry)=>!(held&&entry.pokemonId===pokemonId))}
     :candidate);
   const snap=await snapshot({...current,items:updated});
   return {trainer:String(trainer),token:current.token,newItems:snap.items,newToken:snap.token};
@@ -645,10 +676,125 @@ export async function runProgressionAction(db:D1Database,args:{
     }
     case 'prepare_evolution':
     case 'cancel_evolution':
-    case 'evolve':
-      // PHP pokemon_evolution.php — the evolution pipeline is not migrated yet.
-      fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.');
+    case 'evolve':{
+      // PHP pokemon_evolution.php:393-454 (pokelar_evolution_action). The master
+      // gate (evolve) and the battle block already ran at steps (5)/(7).
+      const pending=state.evolutionRequest==null?null:asObject(state.evolutionRequest);
+      const ready=state.readyEvolution==null?null:asInt(state.readyEvolution);
+      if(action==='cancel_evolution'){
+        // PHP :398-413 — drop the request; refund only the TP of the last
+        // prepare_evolution receipt for this very branch.
+        if(ready===null)fail(409,'EVOLUTION_REQUEST_MISSING','Nessuna richiesta di evoluzione in attesa.');
+        let refund=0;
+        if(pending===null){
+          const previous=await db.prepare(`SELECT action,points_delta,details FROM pokemon_training_history
+            WHERE campaign=? AND pokemon=? AND action IN ('prepare_evolution','evolve','cancel_evolution')
+            ORDER BY id DESC LIMIT 1`)
+            .bind(campaign,targetId)
+            .first<{action:string;points_delta:number;details:string|null}>();
+          if(previous!==null&&previous.action==='prepare_evolution'){
+            let details:Fields={};
+            if(previous.details!==null){
+              try{details=asObject(JSON.parse(previous.details));}catch{details={};}
+            }
+            if(asInt(details.speciesId)===ready)refund=Math.max(0,-previous.points_delta);
+          }
+        }
+        next.readyEvolution=null;
+        next.evolutionRequest=null;
+        delta=refund;
+        detail.speciesId=ready;
+        detail.branch=pending?.branch??null;
+        detail.declined=args.isMaster;
+        break;
+      }
+      const branch=body.branch;
+      if(typeof branch!=='string'||!/^[a-f0-9]{64}$/.test(branch))
+        fail(409,'EVOLUTION_BRANCH_INVALID','Seleziona un ramo evolutivo.');
+      if(card===null)fail(404,'POKEMON_NOT_AVAILABLE','Pokémon non disponibile.'); // step (2) guard
+      const speciesId=asInt(card.speciesId);
+      const species=speciesId===null?{}:await speciesProfile(db,speciesId)??{};
+      const candidates=await evolutionOptions(db,{
+        campaign,
+        pokemonId:targetId,
+        speciesId:speciesId??0,
+        card,
+        species,
+        state,
+        owner:args.owner,
+        rank:rankIndex,
+        points,
+        mode:await loadDefenseMode(db,campaign),
+      });
+      const candidate=candidates.find((entry)=>entry.branch===branch)??null;
+      // PHP :416-421 — branch, preview token and cost checks.
+      if(!candidate||candidate.reason)
+        fail(409,'EVOLUTION_BRANCH_UNAVAILABLE',candidate?.reason??'Ramo evolutivo non disponibile.');
+      const token=body.previewToken;
+      if(typeof token!=='string'||token!==candidate.previewToken)
+        fail(409,'EVOLUTION_STALE','La scheda è cambiata. Riapri l\u2019anteprima evolutiva.');
+      const cost=candidate.costPaid?0:candidate.cost;
+      if(cost===null||cost>points)
+        fail(409,'EVOLUTION_COST_INVALID','Training Points insufficienti o costo non verificato.');
+      if(action==='prepare_evolution'){
+        // PHP :422-427 — park the branch request; no TP is spent.
+        if(ready!==null)fail(409,'EVOLUTION_REQUEST_PENDING','Ritira la richiesta in attesa prima di selezionare un altro ramo.');
+        next.readyEvolution=candidate.id;
+        next.evolutionRequest={branch,sourceId:speciesId??0,targetId:candidate.id};
+        detail.speciesId=candidate.id;
+        detail.branch=branch;
+        break;
+      }
+      // evolve (PHP :428-453): apply the projected record, swap the abilities,
+      // consume the tool when required and clear the request.
+      if(!candidate.ready)fail(409,'EVOLUTION_NOT_READY','Prima invia una richiesta per questo ramo.');
+      if(candidate.requiresMaster&&body.conditionsConfirmed!==true)
+        fail(409,'EVOLUTION_CONDITIONS_CONFIRM','Conferma le condizioni evolutive che richiedono una verifica del Master.');
+      let itemId:number|null=null;
+      let consumed=false;
+      let heldCleared=false;
+      if(candidate.items.length>0){
+        itemId=asInt(body.inventoryId);
+        const selected=candidate.items.find((entry)=>entry.id===itemId);
+        if(itemId===null||!selected)
+          fail(409,'EVOLUTION_ITEM_REQUIRED','Seleziona lo strumento evolutivo indicato.');
+        const locked=await evolutionItems(db,{
+          campaign,
+          trainer:args.owner??0,
+          pokemonId:targetId,
+          card,
+          name:candidate._itemName,
+          mode:candidate.itemMode??'',
+          consume:typeof candidate._consume==='boolean'?candidate._consume:null,
+          selected:itemId,
+        });
+        // PHP :437-438 — the re-locked row must equal the previewed one.
+        if(locked.length===0||JSON.stringify(locked[0])!==JSON.stringify(selected))
+          fail(409,'EVOLUTION_ITEM_CHANGED','Strumento evolutivo cambiato o non più disponibile.');
+        consumed=locked[0].consume;
+        if(consumed){
+          const held=candidate.itemMode==='held';
+          deviceWrite=await planEvolutionItemConsumption(db,campaign,args.owner,itemId,targetId,held);
+          heldCleared=held;
+        }
+      }
+      // PHP pokelar_apply_evolution (:378-391): the projected record replaces
+      // the card projection; retained abilities keep their rows, the new ones
+      // are appended (removed ones drop out).
+      cardPatch={...asObject(candidate._record),abilities:[...candidate._abilities.retained,...candidate._abilities.added]};
+      if(heldCleared)Object.assign(cardPatch,{heldInventoryId:null,heldItemId:null,heldItemName:null});
+      next.readyEvolution=null;
+      next.evolutionRequest=null;
+      delta=-cost;
+      detail.speciesId=candidate.id;
+      detail.previousSpeciesId=speciesId??0;
+      detail.branch=branch;
+      detail.inventoryId=candidate.items.length>0?itemId:null;
+      detail.itemConsumed=consumed;
+      detail.conditionsConfirmed=body.conditionsConfirmed===true;
+      detail.changes=candidate.preview;
       break;
+    }
     default:
       fail(409,'PROGRESSION_INVALID','Operazione di progressione non valida.');
   }
