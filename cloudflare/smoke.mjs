@@ -1,3 +1,4 @@
+import {relinkAudioTrack} from '../src/services/relinkAudioTrack.ts';
 import './screensaver-upload.smoke.mjs';
 import './ordinary-roll-rules.smoke.mjs';
 import './battle-items-quickfeet.smoke.mjs';
@@ -1709,6 +1710,43 @@ const cycle={...audioBoard,folders:{[audioFolder]:{name:'Sessione',parent:audioF
 assert.equal((await saveAudio(cycle,1)).status,400);
 assert.equal((await saveAudio({...audioBoard,folders:{}},1)).status,400);
 assert.equal(Object.hasOwn(await (await call('2','audio/state')).json(),'state'),false);
+{
+  sql.exec('SAVEPOINT audioMissing');
+  const missing='c'.repeat(32), fresh='d'.repeat(32);
+  const old=structuredClone(audioBoard);
+  old.tracks[missing]={name:'Importata',parts:8,duration:900,volume:65,folderId:audioFolder};
+  old.lists.mix={name:'Lista',items:[missing,audioTrack],loop:true};
+  old.places[1]={music:missing};
+  old.pads.pad={name:'Pad',source:missing};
+  old.battles[1]={victory:missing};
+  old.channels.music={target:'all',ids:[],source:'mix',start:Date.now(),loop:true};
+  sql.prepare("UPDATE soundboards SET config=? WHERE campaign='master'").run(JSON.stringify(old));
+  const master=await (await call('1','audio/state')).json();
+  assert.deepEqual(master.missingTracks,[missing]);
+  const player=await (await call('2','audio/state')).json();
+  assert.equal(player.missingTracks,undefined);
+  assert.equal(player.play.music.id,audioTrack);
+  const added={id:fresh,track:{duration:500,parts:1,name:'Nuova'}};
+  const next=structuredClone(old);
+  next.tracks[fresh]=added.track;
+  assert.equal((await saveAudio(next,1)).status,409);
+  sql.prepare("INSERT INTO audio_files VALUES ('master',?,'new','audio/mpeg')").run(fresh);
+  assert.equal((await saveAudio(next,1)).status,200);
+  assert.equal((await saveAudio(next,1)).status,409);
+  assert.deepEqual((await (await call('1','audio/state')).json()).state.lists,old.lists);
+  const replacement={id:'e'.repeat(32),track:added.track};
+  sql.prepare("INSERT INTO audio_files VALUES ('master',?,'replacement','audio/mpeg')").run(replacement.id);
+  relinkAudioTrack(next,missing,replacement);
+  assert.equal((await saveAudio(next,2)).status,200);
+  const reloaded=await (await call('1','audio/state')).json();
+  assert.deepEqual(reloaded.missingTracks,[]);
+  assert.deepEqual(reloaded.state.lists.mix.items,[replacement.id,audioTrack]);
+  assert.equal(reloaded.state.places[1].music,replacement.id);
+  assert.equal(reloaded.state.pads.pad.source,replacement.id);
+  assert.equal(reloaded.state.battles[1].victory,replacement.id);
+  assert.deepEqual(reloaded.state.tracks[replacement.id],{...old.tracks[missing],duration:500,parts:1});
+  sql.exec('ROLLBACK TO audioMissing; RELEASE audioMissing');
+}
 // A Foraging grant exposes the resource catalogue and its cover, not the room.
 sql.prepare("INSERT INTO location_directory VALUES ('master',1001,99,?,NULL)").run(JSON.stringify({
   name:'Archivio riservato',public_name:'Zona raccolta',is_published:0,is_secret:1,cover_asset_id:1001

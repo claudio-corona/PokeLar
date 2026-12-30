@@ -144,7 +144,12 @@ export async function audio(env:Env,req:Request,m:Member,path:string,ctx:Executi
   const file=path.match(/^\/audio\/file\/([a-f0-9]{32})$/)?.[1];
   if(read?(!file&&path!=='/audio/state'):path!=='/audio/save')fail(404,'AUDIO_ROUTE');
   const query=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(campaign,...args);
-  const row=await query('SELECT revision,config FROM soundboards WHERE campaign=?').first<{config:string;revision:number}>();
+  // A legacy board can contain track metadata without the corresponding file export.
+  const row=await query(`SELECT revision,config,
+    (SELECT json_group_array(t.key) FROM json_each(s.config,'$.tracks') t
+      WHERE NOT EXISTS (SELECT 1 FROM audio_files a WHERE a.campaign=s.campaign AND a.track=t.key)) missing
+    FROM soundboards s WHERE campaign=?`).first<{config:string;revision:number;missing:string}>();
+  const missing:string[]=JSON.parse(row?.missing??'[]');
   let revision=row?.revision??0;
   let state:State=JSON.parse(row?.config??'{}');
   const now=Date.now();
@@ -154,16 +159,21 @@ export async function audio(env:Env,req:Request,m:Member,path:string,ctx:Executi
     const next=body.state;
     validate(next,state);
     next.epoch=next.mode===(state.mode??'manual')?(state.epoch??now):now;
+    // Keep imported references, but require every new ID to belong to this campaign.
+    const added=Object.keys(next.tracks).filter(id=>!Object.hasOwn(state.tracks??{},id));
     const saved=await query(`INSERT INTO soundboards(campaign,revision,config)
       SELECT ?,1,? WHERE NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE NOT EXISTS
-      (SELECT 1 FROM audio_files a WHERE a.campaign=? AND a.track=j.key))
+      (SELECT 1 FROM audio_files a WHERE a.campaign=? AND a.track=j.value))
       ON CONFLICT(campaign) DO UPDATE SET config=excluded.config,revision=soundboards.revision+1
-      WHERE soundboards.revision=? RETURNING revision`,JSON.stringify(next),JSON.stringify(next.tracks),campaign,revision).first();
-    if(!saved)fail(409,'AUDIO_STALE','Verifica le tracce e aggiorna la regia.');
+      WHERE soundboards.revision=? RETURNING revision`,JSON.stringify(next),JSON.stringify(added),campaign,revision).first();
+    if(!saved)fail(409,'AUDIO_STALE','Traccia non disponibile o regia modificata. Aggiorna la libreria e riprova.');
     state=next;
     revision++;
     ctx.waitUntil(room(env,campaign).fetch('https://room/audio',{method:'POST',body:'[]'}).then(()=>{}));
   }
+  const missingTracks=missing.filter(id=>Object.hasOwn(state.tracks??{},id));
+  const playable=missingTracks.length?{...state,tracks:{...state.tracks}}:state;
+  for(const id of missingTracks)delete playable.tracks[id];
   const base:Partial<Record<Channel,Source>>={};
   let location=0;
   const places=master||state.mode==='place'?(await query('SELECT * FROM audio_places WHERE campaign=? ORDER BY name').all<Place>()).results:[];
@@ -203,7 +213,7 @@ export async function audio(env:Env,req:Request,m:Member,path:string,ctx:Executi
       const rule=state.battles?.[battle.id];
       if(!rule?.enabled||battle.status==='draft')continue;
       const cue=battle.status==='ended'?{source:rule[battle.ending],start:battle.ended,event:true,loop:false}:{source:rule.music,start:battle.started};
-      if(!cue.source||battle.status==='ended'&&!await playCue(state,cue,now))continue;
+      if(!cue.source||battle.status==='ended'&&!await playCue(playable,cue,now))continue;
       base.music=cue;break;
     }
   }
@@ -212,15 +222,15 @@ export async function audio(env:Env,req:Request,m:Member,path:string,ctx:Executi
     const cue=state.channels?.[ch];
     const applies=cue&&(master||cue.target==='all'||cue.target==='pg'&&cue.ids.includes(tid)||
       cue.target==='place'&&cue.place===location||cue.target==='battle'&&encounters.some(e=>e.id===cue.battle));
-    const playing:Partial<Playing>|undefined=(applies?await playCue(state,{...cue,event:ch==='fx'},now):undefined)??
-      (base[ch]?await playCue(state,base[ch]!,now):undefined);
+    const playing:Partial<Playing>|undefined=(applies?await playCue(playable,{...cue,event:ch==='fx'},now):undefined)??
+      (base[ch]?await playCue(playable,base[ch]!,now):undefined);
     if(!playing)continue;
     playing.volume=playing.volume!*(state.mix?.master??80)*(state.mix?.[ch]??100)*(state.levels?.[tid]??100)/1000000;
     if(!master){delete playing.previous;delete playing.next;delete playing.total;delete playing.elapsed;}
     play[ch]=playing;
   }
   if(file){
-    if(!state.tracks?.[file]||!master&&!Object.values(play).some(p=>p.id===file))fail(404,'MEDIA_NOT_AVAILABLE');
+    if(!playable.tracks?.[file]||!master&&!Object.values(play).some(p=>p.id===file))fail(404,'MEDIA_NOT_AVAILABLE');
     const r=await query('SELECT object_key,mime FROM audio_files WHERE campaign=? AND track=?',file).first<{object_key:string;mime:string}>();
     if(!r)fail(404,'MEDIA_NOT_AVAILABLE');
     const track=await env.MEDIA.get(r.object_key);
@@ -230,5 +240,5 @@ export async function audio(env:Env,req:Request,m:Member,path:string,ctx:Executi
   if(!master)return response({ready:true,now,play});
   const people=await query("SELECT id,name FROM trainers WHERE campaign=? AND trainerType='PG' ORDER BY name").all();
   const same=read&&new URL(req.url).searchParams.get('knownRevision')===String(revision);
-  return response({ready:true,now,play,revision,people:people.results,locations:places,encounters,...(same?{sameConfig:true}:{state})});
+  return response({ready:true,now,play,revision,missingTracks,people:people.results,locations:places,encounters,...(same?{sameConfig:true}:{state})});
 }

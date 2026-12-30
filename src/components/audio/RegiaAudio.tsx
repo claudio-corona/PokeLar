@@ -38,6 +38,7 @@ import {
   MapPin,
   X,
 } from 'lucide-react';
+import { relinkAudioTrack } from '../../services/relinkAudioTrack';
 import type { BoundCampaignClient } from '../../services/campaignSession';
 import { silphAction, silphCompactAction as btn, silphSecondary } from '../silphTheme';
 import { masterField as field } from '../MasterRecordFields';
@@ -95,7 +96,7 @@ const menu = (active: boolean) => 'silph-tasto-menu ' + (active ? 'silph-tasto-m
 const duration = (ms: number) => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
 type Model = {
   data: Snapshot;
-  save: (edit: (state: State) => void) => Promise<boolean>;
+  save: (edit: (state: State) => void, reportError?: boolean) => Promise<boolean>;
   client: BoundCampaignClient;
   desk: AudioDesk;
   busy: boolean;
@@ -204,7 +205,7 @@ export function AudioProvider({
     personalSet(n);
     desk.current?.setVolume(n / 100);
   };
-  async function save(edit: (s: State) => void) {
+  async function save(edit: (s: State) => void, reportError = false) {
     const old = ref.current;
     if (!client || !old?.ready || readOnly || saving.current) return false;
     const state = structuredClone(old.state);
@@ -219,6 +220,7 @@ export function AudioProvider({
       if (id === seq.current) accept(next, t);
       return true;
     } catch (e) {
+      if (reportError) throw e;
       warn(String(e));
       return false;
     } finally {
@@ -346,7 +348,7 @@ function Source({
   label?: string;
   files?: boolean;
 }) {
-  const { tracks, lists } = useAudio().data.state;
+  const { state: { tracks, lists }, missingTracks } = useAudio().data;
   return (
     <label className="block min-w-0 text-xs text-slate-300">
       {label}
@@ -359,8 +361,8 @@ function Source({
             </option>
           ))}
         {Object.entries(tracks).map(([k, l]) => (
-          <option key={k} value={k}>
-            {l.name}
+          <option key={k} value={k} disabled={missingTracks?.includes(k)}>
+            {l.name}{missingTracks?.includes(k) ? ' · file mancante' : ''}
           </option>
         ))}
       </select>
@@ -919,7 +921,7 @@ function Library() {
       if (Array.isArray(ids) && ids.every(x => typeof x === 'string')) void moveTracks(ids, key);
     } catch { /* Ignore external or invalid drag data. */ }
   }
-  async function files(batch: File[]) {
+  async function files(batch: File[], missingId?: string) {
     const errors: string[] = [];
     const target = active === ALL_FOLDERS ? '' : active;
     for (const [i, file] of batch.entries()) {
@@ -927,10 +929,13 @@ function Library() {
       try {
         const added = await upload(a.client, file);
         if (!(await a.save(doc => {
-          doc.tracks[added.id] = { ...added.track, folderId: doc.folders[target] ? target : '' };
-        }))) throw Error('Salvataggio non riuscito');
+          if (missingId) {
+            relinkAudioTrack(doc, missingId, added);
+          } else doc.tracks[added.id] = { ...added.track, folderId: doc.folders[target] ? target : '' };
+        }, true))) throw Error('Regia occupata o in sola lettura. Riprova.');
+        if (missingId) resetSelection();
       } catch (e) {
-        errors.push(file.name + ' · ' + String(e));
+        errors.push(file.name + ' · ' + (e instanceof Error ? e.message : String(e)));
       }
     }
     progress('');
@@ -1040,7 +1045,13 @@ function Library() {
                   <span className="text-slate-400 break-words">{t.category} · {duration(t.duration)}{t.tags && ' · ' + t.tags}</span>
                   {(global || active === ALL_FOLDERS) && <span className="block break-words text-slate-400">{folderPath(t.folderId)}</span>}
                 </button>
-                <button className={btn} onClick={() => a.desk.preview(k)}><Headphones size={14} /> Anteprima</button>
+                {a.data.missingTracks?.includes(k) ? (
+                  <label className={btn + ' cursor-pointer text-amber-300'} title="File mancante. Mantieni playlist, luoghi e impostazioni.">
+                    <Upload size={14} /> Ricollega file
+                    <input hidden type="file" accept=".wav,.mp3,.ogg" disabled={locked} aria-label={'Ricollega file a ' + t.name}
+                      onChange={e => { if (e.target.files?.[0]) void files([e.target.files[0]], k); e.target.value = ''; }} />
+                  </label>
+                ) : <button className={btn} onClick={() => a.desk.preview(k)}><Headphones size={14} /> Anteprima</button>}
                 <button className={silphSecondary} onClick={() => { select(k); set(t); }}>Modifica</button>
               </div>
             ))}

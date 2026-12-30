@@ -67,6 +67,7 @@ export type Playing = {
 };
 export type Row = { id: number; name: string; status?: string };
 export type Snapshot = {
+  missingTracks?: string[];
   ready: boolean;
   revision: number;
   now: number;
