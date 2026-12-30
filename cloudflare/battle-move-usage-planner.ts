@@ -86,21 +86,6 @@ export type MoveUsageResult =
   | { ok: true; maxRepeats: number; successive: boolean; evadeLimit: number }
   | { ok: false; error: MoveUsageError };
 
-const PENDING_BLOCKED_KINDS = new Set([
-  'item',
-  'capture',
-  'move',
-  'evade',
-  'clash',
-  'specialClash',
-  'react',
-  'grapple',
-  'flee',
-  'stabilize-an-ally',
-  'cover-an-ally',
-  'help-another',
-]);
-
 const ACTION_KINDS_FOR_TURN = new Set([
   'item',
   'capture',
@@ -211,24 +196,12 @@ export function planCheckMoveUsage(opts: {
   const independentRepeats = diceMode === 'echo' || furious;
   const successive = kind === 'move' && reactionTo === null && maxRepeats > 1;
 
-  for (const rawEntry of Object.values(state.pending ?? {})) {
-    const entry = rawEntry as {
-      actionCharges?: readonly { key: string; cost: number }[];
-      actionKey?: string;
-      key?: string;
-      kind?: string;
-      reactionTo?: string | null;
-    };
-    if (!isEntryCharged(entry, key) || !PENDING_BLOCKED_KINDS.has(entry.kind ?? '')) continue;
-    if (reactionTo !== null && !entry.reactionTo) continue;
-    return {
-      ok: false,
-      error: {
-        code: 'pending_action',
-        message: 'Attendi la risoluzione dell’azione già in coda.',
-      },
-    };
-  }
+  // NOTE: PHP's submit-time `pending_action` guard (battle_routes.php:248-252) is intentionally
+  // NOT ported here. The Worker already accounts for pending actions through
+  // `reservedActions`/`assertActionCapacity` (battle.ts, commit 0b2a098), which excludes unrolled
+  // move pendings from the round budget and enforces the limit at roll/resolve time. That is the
+  // tested Cloudflare reservation model (see the "Action ledger" smoke scenario); re-blocking at
+  // submit time would break it. The planner therefore covers only `already_acted` + budget.
 
   let evadeLimit = 1;
   if (kind === 'evade' && pokeId > 0) {

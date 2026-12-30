@@ -42,7 +42,11 @@ const rech = planCheckMoveUsage({
 assert.equal(rech.ok, false);
 assert.equal(rech.error.code, 'recharge_required');
 
-// 3. Pending action blocks another action
+// 3. A pending move is queued, not blocked here. The Worker enforces the round
+//    budget through reservedActions/assertActionCapacity at roll/resolve time
+//    (commit 0b2a098), so PHP's submit-time pending_action guard
+//    (battle_routes.php:248-252) is intentionally not ported into the planner.
+//    See the "Action ledger" scenario in smoke.mjs for the tested behaviour.
 const pend = planCheckMoveUsage({
   state: { ...baseState, pending: { a1: { key: 'p1', kind: 'move' } } },
   roundEvents: [],
@@ -50,8 +54,7 @@ const pend = planCheckMoveUsage({
   kind: 'move',
   move: { id: 101 },
 });
-assert.equal(pend.ok, false);
-assert.equal(pend.error.code, 'pending_action');
+assert.equal(pend.ok, true);
 
 // 4. Successive move (azione-doppia) allows repeat same turn & same target, blocks 3rd
 const usedOnce = [

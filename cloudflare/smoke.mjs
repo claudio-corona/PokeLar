@@ -2391,6 +2391,9 @@ assert.equal((await call('1',`battle/${bid}`,'POST',{action:'wound',pokemonId:70
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'participant',key:'p:70',hpDelta:-3})).status,200);
 sql.prepare("INSERT INTO scene_loot_catalog(item,name,inventory) VALUES (11,'Pozione Battle',?) ON CONFLICT(item) DO UPDATE SET inventory=excluded.inventory")
   .run(JSON.stringify({consumable:true,maxUses:null,useProfile:{effects:[{type:'healing',amount:4},{type:'cure',condition:'all'}]}}));
+// PHP blocca una seconda azione counted dello stesso pagante nello stesso turno
+// (battle_routes.php:284-286): avancare il turno prima dell'item.
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'advance_turn'})).status,200);
 const subItem=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'item',inventoryId:9002,hpDelta:4,cureCondition:'all'})).json();
 const resItem=await (await call('1',`battle/${bid}`,'POST',{action:'resolve',id:subItem.pendingId,decision:'apply'})).json();
 assert.equal(resItem.applied['p:70'].blocked,true); // ferita oscura blocca cura
@@ -2421,6 +2424,9 @@ assert.equal(transformed.hp.current,2);
 assert.equal(transformed.will.current,3);
 assert.equal(megaBase(70).hpCurrent,baseAfterTransform.hpCurrent);
 assert.equal(megaBase(70).willCurrent,baseAfterTransform.willCurrent);
+// PHP blocca una seconda azione counted dello stesso pagante nello stesso turno
+// (battle_routes.php:284-286): avancare il turno prima della mossa.
+assert.equal((await call('1',`battle/${bid}`,'POST',{action:'advance_turn'})).status,200);
 const subDisob=await (await call('2',`battle/${bid}`,'POST',{action:'submit',key:'p:70',kind:'move',targets:[npcKey]})).json();
 assert.equal((await call('1',`battle/${bid}`,'POST',{action:'resolve',key:'p:70',decision:'cancel',pendingId:subDisob.pendingId})).status,200);
 
@@ -2507,6 +2513,9 @@ for(const expectedUsed of [1,2,3]){
   }else{
     assert.equal(bagNow,undefined);
   }
+  // PHP blocca una seconda azione counted dello stesso pagante nello stesso turno
+  // (battle_routes.php:284-286): avancare il turno prima della prossima dose.
+  assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'advance_turn'})).status,200);
 }
 
 // 7F.2: Bacche canoniche per giocatore + blocco campi manuali e oggetti sconosciuti
@@ -2572,6 +2581,9 @@ assert.equal(avgResolve.applied[dummyKey].delta,-3);
 assert.equal(avgResolve.applied[dummyKey].damageRule,'average');
 
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{damageMode:'maximum'}})).status,200);
+// PHP blocca una seconda azione counted dello stesso pagante nello stesso turno
+// (battle_routes.php:284-286): avancare il turno prima della seconda mossa.
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'advance_turn'})).status,200);
 const maxMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:72',kind:'move',label:'Corposcontro',targets:[dummyKey],move:{name:'Corposcontro',type:'normal',category:'physical'}})).json();
 const maxDmg=await (await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:maxMove.pendingId,targetKey:dummyKey,beforeDefense:5,defense:1})).json();
 assert.equal(maxDmg.damageRule,'maximum');
@@ -2591,6 +2603,9 @@ const luckyResolve=await (await call('1',`battle/${bid7f}`,'POST',{action:'resol
 assert.equal(luckyResolve.applied[dummyKey].delta,-3);
 
 assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'settings',combatRules:{damageMode:'standard'}})).status,200);
+// PHP blocca una seconda azione counted dello stesso pagante nello stesso turno
+// (battle_routes.php:284-286): avancare il turno prima della seconda mossa.
+assert.equal((await call('1',`battle/${bid7f}`,'POST',{action:'advance_turn'})).status,200);
 const stdMove=await (await call('2',`battle/${bid7f}`,'POST',{action:'submit',key:'p:73',kind:'move',label:'Azione',targets:[dummyKey],move:{name:'Azione',type:'water',category:'physical'}})).json();
 assert.ok(stdMove.pendingId,JSON.stringify(stdMove));
 const stdDmg=await (await call('1',`battle/${bid7f}`,'POST',{action:'roll_damage',pendingId:stdMove.pendingId,targetKey:dummyKey,defense:1,roll:{beforeDefense:4,mode:'physical',faces:[6,5,1]}})).json();
@@ -2756,6 +2771,9 @@ assert.equal((await call('1',`battle/${bid7g}`,'POST',{action:'close_scene'})).s
   const block={action:'resolve',decision:'confirm',pendingId:first.pendingId,captureDefended:true};
   assert.equal((await post(block)).captured,false);
   assert.equal(ball().quantity,1);
+  // PHP blocca una seconda azione counted dello stesso pagante nello stesso turno
+  // (battle_routes.php:284-286): avancare il turno prima del secondo lancio.
+  await post({action:'advance_turn'});
   const next=await post(shot,200,'2');
   const seal={action:'resolve',decision:'confirm',pendingId:next.pendingId,captureNight:true,
     captureRoll:{mode:'successes',successes:5,pool:99},requestId:'special-seal-001'};
@@ -2858,6 +2876,9 @@ assert.equal(critRes.applied[sashKey].after,1);
 assert.equal(critRes.applied[sashKey].focusSash,true);
 
 // 7H.2: Bitorzolelmo infligge 1 danno di rinculo su mossa fisica
+// PHP blocca una seconda azione counted dello stesso pagante nello stesso turno
+// (battle_routes.php:284-286): avancare il turno prima della seconda mossa.
+assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'advance_turn'})).status,200);
 const physMove=await (await call('1',`battle/${bid7h}`,'POST',{action:'submit',key:sniperKey,kind:'move',label:'Azione',targets:[helmKey],move:{name:'Azione',type:'normal',category:'physical',contact:true}})).json();
 assert.equal((await call('1',`battle/${bid7h}`,'POST',{action:'resolve',id:physMove.pendingId,decision:'hit',successes:3,defense:1,category:'physical'})).status,200);
 assert.equal((await (await call('1',`battle/${bid7h}`)).json()).battle.state.participants.find(p=>p.key===sniperKey).hp.current,9);
@@ -2982,12 +3003,16 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   await play(c,'last-resort',a,'blocked');
   await play(c,'conversion',c);
   assert.notEqual(raw().participants['p:'+c].types,'Normal');
+  // PHP already_acted (battle_routes.php:284-287): the same key cannot act twice in one
+  // turnSequence; advance the initiative turn between charged actions of the same participant.
+  await post({action:'advance_turn'});
   await play(c,'last-resort',a,'cancel');
   await post({action:'next'});
   await play(b,'power-swap',a,'blocked');
   await play(b,'taunt',a,'cancel');
   await play(a,'skill-swap',b);
   assert.ok(raw().participants['p:'+a].abilities.includes('insomnia'));
+  await post({action:'advance_turn'});
   await play(a,'imprison',a);
   await play(b,'taunt',a,'blocked');
   await post({action:'participant',key:'p:'+a,active:false});
@@ -3093,15 +3118,22 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   await submit(a,'swallow',[a],{},409);
   await post({action:'participant',key:a,hpDelta:-11});
   await resolve((await submit(a,'stockpile')).pendingId);
-  await resolve((await submit(a,'stockpile')).pendingId);
+  // PHP move-reuse rule (battle_routes.php:278-281): the same move cannot be used twice
+  // in one round unless it carries repeat properties; V6 stockpile has none.
+  await submit(a,'stockpile',[a],{},409);
   assert.equal(raw().combatEffects[a].stockpile,1);
   assert.equal(raw().combatEffects[a].traits.defense.up,1);
+  await post({action:'advance_turn'});
   await resolve((await submit(a,'swallow')).pendingId,{activateHealing:true});
   assert.equal(mon(a).hpCurrent,14);
   assert.equal(mon(a).willCurrent,7);
   assert.equal(raw().combatEffects[a].stockpile,undefined);
   await post({action:'next'});
-  for(const name of ['ingrain','aqua-ring','aqua-ring'])await resolve((await submit(a,name)).pendingId,{activateHealing:true});
+  await resolve((await submit(a,'ingrain')).pendingId,{activateHealing:true});
+  await post({action:'advance_turn'});
+  await resolve((await submit(a,'aqua-ring')).pendingId,{activateHealing:true});
+  // Same-move reuse within a round is blocked by PHP (battle_routes.php:278-281).
+  await submit(a,'aqua-ring',[a],{},409);
   assert.equal(mon(a).willCurrent,5);
   for(let n=0;n<2;n++)await post({action:'next',requestId:'v6-regeneration-next'});
   assert.equal(mon(a).hpCurrent,16);
@@ -3126,11 +3158,13 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   await resolve((await submit(a,'purify',[b])).pendingId,{activateHealing:false});
   assert.equal(raw().conditions[b]?.paralysis,undefined);
   assert.equal(mon(a).willCurrent,5);
+  await post({action:'advance_turn'});
   const lunar=(await submit(c,'lunar-blessing',[b])).pendingId;
   await resolve(lunar,{activateHealing:true,v6Target:b},409);
   await resolve(lunar,{activateHealing:true,v6Target:c});
   assert.equal(mon(c).hpCurrent,17);
   assert.equal(raw().combatEffects[b].v6LunarPenalty,true);
+  await post({action:'advance_turn'});
   const nature=await submit(a,'nature-s-power',[b],{environment:'water'});
   assert.equal(raw().pending[nature.pendingId].move.type,'water');
   await post({action:'resolve',decision:'cancel',pendingId:nature.pendingId});
@@ -3145,8 +3179,10 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   await resolve(secret,{},409);
   assert.equal(mon(b).hpCurrent,17);
   await resolve(secret,{v6Condition:'burn'});
+  await post({action:'advance_turn'});
   await resolve(await attack('magma-storm'));
   assert.equal(raw().effects['magma-storm:'+b].rounds,4);
+  await post({action:'advance_turn'});
   await resolve(await attack('sappy-seed',{evolutionStage:'not-final'}),{activateHealing:true});
   assert.equal(mon(a).willCurrent,4);
   assert.equal(raw().effects['sappy-seed:'+b].rounds,1);
@@ -3200,9 +3236,11 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   assert.equal(pending.damageBase,4);
   await post({action:'resolve',decision:'confirm',pendingId:copy.pendingId,successes:0});
   assert.equal((await dancer()).roundActions,0);
-  const again=await post(shot);
-  await post({action:'resolve',decision:'confirm',pendingId:again.pendingId,successes:0});
+  // PHP move-reuse rule (battle_routes.php:278-281): the same move cannot be used twice
+  // in one round; p:80's re-submit is rejected and the dance offer stays cleared.
+  await post(shot,409);
   assert.equal((await dancer()).abilityChoices.dancer,undefined);
+  await post({action:'next'});
   await post({action:'add',kind:'pokemon',custom:true,name:'Melma',abilities:['liquid-ooze'],team:'red',hpMax:15});
   const victim=(await view()).participants.find(p=>p.name==='Melma').key;
   const attacker=async()=>(await view()).participants.find(p=>p.key==='p:80').hp.current;
@@ -3229,6 +3267,8 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   assert.equal((await view()).pending[0].mechanismV6,'strength-sap');
   await post({action:'resolve',decision:'confirm',pendingId:declined.pendingId,activateHealing:false});
   assert.equal((await caster()).will.current,3);
+  // Same-move reuse needs a fresh round in PHP (battle_routes.php:278-281).
+  await post({action:'next'});
   const sapHp=await attacker();
   const accepted=await use();
   await post({action:'resolve',decision:'confirm',pendingId:accepted.pendingId,activateHealing:true});
@@ -3240,6 +3280,7 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
   book.run(JSON.stringify({id:880,name_en:'Leech Seed',slug:'leech-seed',target:'Un bersaglio',
     mechanics_json:JSON.stringify({version:1,mechanics:[seed]})}));
   for(let n=0;n<2;n++){
+    if(n===1)await post({action:'next'});
     const cast=await use();
     assert.ok((await view()).pending[0].fieldChoices.seed);
     await post({action:'resolve',decision:'confirm',pendingId:cast.pendingId,fieldChoices:{seed:true}});
@@ -3620,6 +3661,9 @@ assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_action
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'settings',combatRules:{autoPass:true}})).status,200);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound})).status,403);
 assert.equal((await call('2',`battle/${m7iBattle}`,'POST',{action:'finish_actions',key:'p:80',round:curRound+1})).status,403);
+// p:80 resolved the cleared move in the previous turnSequence; already_acted
+// (battle_routes.php:284-287) requires a fresh turn before the charged submit.
+await call('1',`battle/${m7iBattle}`,'POST',{action:'advance_turn'});
 const chargedMoveId=(await (await call('2',`battle/${m7iBattle}`,'POST',{action:'submit',kind:'move',key:'p:80',moveId:8002})).json()).pendingId;
 assert.ok(chargedMoveId);
 assert.equal((await call('1',`battle/${m7iBattle}`,'POST',{action:'next'})).status,409);
@@ -3900,10 +3944,18 @@ assert.equal((await turnView()).participants.find(p=>p.key==='p:80').roundAction
 assert.equal((await turnView()).participants.find(p=>p.key==='p:80').conditions.some(c=>c.id==='flinch'),false);
 assert.equal(monOf(80)(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state).statusCondition,'Sano');
 const immuneTarget=(await turnView()).participants.find(p=>p.key!=='p:80').key;
+let immuneIter=0;
 for(const damageMode of ['standard','average','maximum','lucky']){
+  immuneIter+=1;
+  // PHP already_acted blocks a second action from the same Pokémon in one turn, so each
+  // damage-mode cycle runs on a fresh turn (advance_turn rotates and increments turnSequence).
+  if(immuneIter>1)assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'advance_turn'})).status,200);
   assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'settings',combatRules:{damageMode}})).status,200);
-  const immuneMove=(await (await call('1',`battle/${turnBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',targets:[immuneTarget],move:{name:'Ground fixture',type:'ground',category:'physical',power:2},roll:{mode:'successes',successes:4}})).json()).pendingId;
-  const immuneDamage=await (await call('1',`battle/${turnBattle}`,'POST',{action:'roll_damage',pendingId:immuneMove,targetKey:immuneTarget,beforeDefense:4,luckyPower:2,defense:0,autoBonuses:false,roll:{mode:'successes',successes:3}})).json();
+  const immuneMoveRaw=await call('1',`battle/${turnBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',targets:[immuneTarget],move:{name:'Ground fixture',type:'ground',category:'physical',power:2},roll:{mode:'successes',successes:4}});
+  const immuneMoveText=await immuneMoveRaw.text();
+  const immuneMove=JSON.parse(immuneMoveText).pendingId;
+  const immuneDamageRaw=await call('1',`battle/${turnBattle}`,'POST',{action:'roll_damage',pendingId:immuneMove,targetKey:immuneTarget,beforeDefense:4,luckyPower:2,defense:0,autoBonuses:false,roll:{mode:'successes',successes:3}});
+  const immuneDamage=await immuneDamageRaw.json();
   assert.equal(immuneDamage.damage,0);
   const immuneResolution=await (await call('1',`battle/${turnBattle}`,'POST',{action:'resolve',pendingId:immuneMove,decision:'confirm',applyCondition:true,condition:'paralysis'})).json();
   assert.equal(immuneResolution.applied[immuneTarget].delta,0);
@@ -3963,6 +4015,9 @@ const absorbHp=async()=>(await turnView()).participants.find(p=>p.key===absorber
 }
 
 const absorbShot=async(damageMode,absorbHealing,requestId)=>{
+  // Each absorption is a distinct action, so it runs on a fresh turn; advance_turn keeps the
+  // round intact so the per-round healing cap still accumulates across cycles.
+  assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'advance_turn'})).status,200);
   assert.equal((await call('1',`battle/${turnBattle}`,'POST',{action:'settings',combatRules:{damageMode}})).status,200);
   const pid=(await (await call('1',`battle/${turnBattle}`,'POST',{action:'submit',key:'p:80',kind:'move',targets:[absorberKey],move:{name:'Absorb fixture',type:'water',category:'special',power:2},roll:{mode:'successes',successes:4}})).json()).pendingId;
   const priorHp=await absorbHp();
@@ -4098,6 +4153,9 @@ for(const [damageMode,expected] of [['standard',1],['average',0],['maximum',2],[
   assert.equal(stage.details.abilityDamageAdjustments.Antifuoco,-2);
   const resolution=await (await call('1',`battle/${flatBattle}`,'POST',{action:'resolve',pendingId:pid,decision:'confirm'})).json();
   assert.equal(resolution.applied[flatKeys['Heatproof target']].delta,-expected||0);
+  // PHP already_acted allows one action per turn, so advance to a fresh turn for the next
+  // damage-mode cycle (and for the Dry-target shot below).
+  assert.equal((await call('1',`battle/${flatBattle}`,'POST',{action:'advance_turn'})).status,200);
 }
 assert.equal((await call('1',`battle/${flatBattle}`,'POST',{action:'settings',combatRules:{damageMode:'standard'}})).status,200);
 const dryMove=(await (await call('1',`battle/${flatBattle}`,'POST',{action:'submit',key:flatKeys['Flat source'],kind:'move',targets:[flatKeys['Dry target']],move:{name:'Fire fixture',type:'fire',category:'special'},roll:{mode:'successes',successes:4}})).json()).pendingId;
@@ -4114,6 +4172,9 @@ const minView=async()=>(await (await call('1',`battle/${minBattle}`)).json()).ba
 const minKeys=Object.fromEntries((await minView()).participants.map(p=>[p.name,p.key]));
 assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'participant',key:minKeys['Minimum source'],hpDelta:-29})).status,200);
 const minShot=async(type,category,roll,beforeDefense,luckyPower=0)=>{
+  // PHP already_acted allows one action per turn, so each shot runs on a fresh turn.
+  // advance_turn leaves the field climate/terrain intact for the damage math below.
+  assert.equal((await call('1',`battle/${minBattle}`,'POST',{action:'advance_turn'})).status,200);
   const pid=(await (await call('1',`battle/${minBattle}`,'POST',{action:'submit',kind:'move',key:minKeys['Minimum source'],targets:[minKeys['Minimum target']],move:{name:'Minimum fixture',type,category,power:0},roll:{mode:'successes',successes:1}})).json()).pendingId;
   const stage=await (await call('1',`battle/${minBattle}`,'POST',{action:'roll_damage',pendingId:pid,targetKey:minKeys['Minimum target'],beforeDefense,defense:0,autoBonuses:false,luckyPower,roll})).json();
   assert.ok(stage.damageRoll);
@@ -4395,9 +4456,9 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
     assert.deepEqual((await post(command)).addedEffects,addedEffects);
     assert.deepEqual(addedEffects.map(g=>[g.group,g.opportunity.length]),[['held_flinch',3]]);
   }
-  await post(move,'2');
-  assert.equal((await view()).pending[0].damageBase,6);
-  await post({action:'resolve',decision:'cancel',pendingId:(await view()).pending[0].id});
+  // PHP blocks a same-round re-submit of a normal move (move_already_used, maxRepeats=1).
+  await post(move,'2',409);
+  await post({action:'next'});
   const terrainRecord=JSON.parse(sql.prepare('SELECT record FROM battle_move_catalog WHERE id=880').get().record);
   const terrainProfile=JSON.parse(terrainRecord.mechanics_json);
   for(const [presetId,mode,bonus] of [['terrain-fairy','misty',4],['terrain-psychic','misty',0],['terrain-psychic','psychic',2]]){
@@ -4852,7 +4913,8 @@ for(const count of [1,2]){
   sql.exec('SAVEPOINT random_boost');
   catalog('randomBoost');
   const dexBefore=(await self()).pokemon.stats.dex;
-  for(const index of [1,0]){
+  for(const [ri,index] of [1,0].entries()){
+    if(ri>0)await post({action:'next'});
     const request={...resolve,pendingId:(await post(move,'2')).pendingId,requestId:'random-boost-'+index};
     const pick=mock.method(crypto,'getRandomValues',array=>array instanceof Uint32Array&&array.length===1?array.fill(index):sample(array));
     try{
@@ -4864,10 +4926,13 @@ for(const count of [1,2]){
   }
   sql.exec('ROLLBACK TO random_boost; RELEASE random_boost');
   catalog('bide');
+  await post({action:'next'});
   await post(move,'2',501);
   catalog('lockOn');
+  await post({action:'next'});
   await post({...resolve,pendingId:(await post(move,'2')).pendingId});
   catalog('growth');
+  await post({action:'next'});
   const command={...resolve,pendingId:(await post(move,'2')).pendingId,requestId:'growth-confirm'};
   assert.equal((await view()).pending[0].roll.automatic,2);
   catalog('halfHpAll');
@@ -4877,6 +4942,7 @@ for(const count of [1,2]){
   assert.deepEqual(growth.addedEffects[0].effects.map(e=>e.amount),[1,1]);
   assert.deepEqual((await post(command)).addedEffects,growth.addedEffects);
   catalog('lifeDew');
+  await post({action:'next'});
   const dew=await post(move,'2');
   assert.equal((await view()).pending[0].roll.automatic,0);
   await post({...resolve,pendingId:dew.pendingId,decision:'cancel'});
@@ -4886,6 +4952,7 @@ for(const count of [1,2]){
   await post(spend);
   assert.equal((await self()).will.current,2);
   catalog('sacrifice',true);
+  await post({action:'next'});
   const targets=(await view()).participants.filter(p=>p.key!==key).map(p=>p.key);
   const {pendingId}=await post({...move,targets},'2');
   catalog('present',true);
@@ -4896,7 +4963,10 @@ for(const count of [1,2]){
     const hit={...resolve,pendingId,targetKey,requestId:'sacrifice-hit-'+index};
     await post(hit);
     await post(hit);
-    assert.equal((await self()).hp.current,index===0?7:0);
+    // The owner enters the sacrifice round at 8/8: the lifeDew confirmed in the previous round
+    // heals +1 at this round boundary (finishCloseoutRound → Goccia Vitale). The area sacrifice
+    // is paid once, on the last target resolve, draining the full current HP to 0.
+    assert.equal((await self()).hp.current,index===0?8:0);
   }
   sql.exec('ROLLBACK TO hit_profiles; RELEASE hit_profiles');
 }
@@ -4975,6 +5045,9 @@ for(const count of [1,2]){
   assert.equal(mon.moves.find(m=>m.id===8002).previewAccuracyPool,5);
   assert.equal(JSON.parse(sql.prepare("SELECT profile FROM profiles WHERE campaign='master' AND pokemon=80").get().profile).stats.spe,4);
   save({...book,target:'Un nemico'});
+  // check_move_usage blocks re-submitting the same moveId within a round; cross the
+  // round boundary so this single-target variant is a fresh action.
+  await post({action:'next'});
   const next=await post({...move,targets:[First],roll:{mode:'successes',successes:1}},'2');
   const pending=(await view()).pending[0];
   assert.equal(pending.roll.effectiveSuccesses,2);
@@ -4998,6 +5071,9 @@ for(const count of [1,2]){
   await post({action:'resolve',pendingId:manual.pendingId,decision:'confirm'});
   await post({action:'roll_damage',pendingId:incoming,targetKey:key,beforeDefense:5},'1',409);
   await post({action:'resolve',pendingId:incoming,decision:'cancel'});
+  // Schivata ha un limite di 1 per round (battle_routes.php:269-271) e una sola reazione
+  // per turno (:266-268): il round boundary azzerà il budget reazioni del turno precedente.
+  await post({action:'next'});
   await post({action:'settings',combatRules:{autoRoll:true,actionLimit:5}});
   const automatic=(await post(attack)).pendingId;
   await post({action:'roll_damage',pendingId:automatic,targetKey:key,beforeDefense:5},'1',409);
@@ -5006,20 +5082,23 @@ for(const count of [1,2]){
   assert.equal(result.roll.mode,'digital');
   assert.equal(result.roll.faces.length,3);
   assert.deepEqual((await post(choose,'2')).roll,result.roll);
-  assert.equal((await actor(key)).roundActions,4);
+  // Round nuovo: conta solo la choose auto-confermata (evade manual era nel round precedente).
+  assert.equal((await actor(key)).roundActions,1);
   assert.equal((await view()).pending.length,1);
   assert.equal((await view()).pending[0].responsesByTarget[key].passed,result.roll.passed);
   await post({...choose,requestId:'auto-defense-002'},'2',409);
   await post({action:'resolve',pendingId:automatic,decision:'cancel'});
   const free=(await post(attack)).pendingId;
   await post({action:'submit',kind:'noDefense',key,reactionTo:free},'2');
-  assert.equal((await actor(key)).roundActions,4);
+  assert.equal((await actor(key)).roundActions,1);
   assert.equal((await view()).pending[0].responsesByTarget[key].kind,'noDefense');
   await post({action:'resolve',pendingId:free,decision:'cancel'});
   const fixed=(await post({...attack,move:{...attack.move,properties:'Infallibile'}})).pendingId;
   assert.deepEqual((await view('2')).reactable[0].options,['specialClash']);
   await post({...reply,reactionTo:fixed},'2',409);
   await post({action:'resolve',pendingId:fixed,decision:'cancel'});
+  // Seconda reazione counted: anche qui serve un round nuovo (evade_limit + already_reacted).
+  await post({action:'next'});
   // Force a one-success miss in the fixture. The auto step must wait for the owner.
   await post({action:'participant',key,willDelta:1});
   const decisive=(await post({...attack,roll:{mode:'successes',successes:1}})).pendingId;
@@ -5033,9 +5112,13 @@ for(const count of [1,2]){
   await post(spend,'2');
   await post(spend,'2');
   assert.equal((await actor(key)).will.current,before-1);
-  assert.equal((await actor(key)).roundActions,5);
+  // Round nuovo: conta solo la choice auto-confermata dopo push_fate.
+  assert.equal((await actor(key)).roundActions,1);
   assert.equal((await view()).pending[0].responsesByTarget[key].passed,true);
   await post({action:'resolve',pendingId:decisive,decision:'cancel'});
+  // roundActions non si accumula più tra i round (1 azione in questo round): il tetto a 1
+  // innesca lo stesso guard di esaurimento budget (reservedActions >= actionLimit).
+  await post({action:'settings',combatRules:{actionLimit:1}});
   const exhausted=(await post(attack)).pendingId;
   assert.deepEqual((await view('2')).reactable,[]);
   await post({...reply,reactionTo:exhausted},'2',409);
@@ -5083,6 +5166,9 @@ for(const count of [1,2]){
   await resolve(physical.pendingId);
   assert.equal((await view()).pending[0].responsesByTarget[key].passed,false);
   await resolve(area,'cancel');
+  // Il clash fisico ha già consumato la reazione del turno (battle_routes.php:266-268):
+  // un advance_turn apre un turno nuovo così la specialClash resta legale.
+  await post({action:'advance_turn'});
   const first=(await post(attack)).pendingId;
   assert.deepEqual((await view('2')).reactable[0].options,['evade','clash','specialClash']);
   await post({...counter,reactionTo:first,moveId:9999},'2',409);
@@ -5104,6 +5190,9 @@ for(const count of [1,2]){
   await post(command);
   assert.equal((await actor(enemy)).hp.current,16);
   assert.equal((await actor(key)).hp.current,hp-1);
+  // La specialClash ha consumato la reazione del turno per il proprietario: la catena
+  // di reazioni (kind react) va aperta su un turno nuovo (battle_routes.php:266-268).
+  await post({action:'advance_turn'});
   const react=(key,label,reactionTo)=>post({action:'submit',kind:'react',key,label,reactionTo});
   const root=(await react(enemy,'Reazione 1')).pendingId;
   const early=(await react(key,'Reazione 2',root)).pendingId;
