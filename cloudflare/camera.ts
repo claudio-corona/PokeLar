@@ -171,6 +171,10 @@ export async function captureCamera(
   }
 
   const db=env.DB,campaign=member.campaignId,trainerId=Number(member.trainerId);
+  const source=await resolveCameraSource(db,member);
+  if(!source||source.asset.asset!==assetId||source.locationId!==locationId){
+    fail(409,'CAMERA_IMAGE_UNAVAILABLE','Immagine non disponibile nel luogo corrente.');
+  }
   const existing=await db.prepare(`SELECT document_id,asset_id,location_id FROM archive_camera_captures
     WHERE campaign=? AND trainer_id=? AND request_key=?`)
     .bind(campaign,trainerId,requestKey)
@@ -182,10 +186,6 @@ export async function captureCamera(
     return {documentId:existing.document_id};
   }
 
-  const source=await resolveCameraSource(db,member);
-  if(!source||source.asset.asset!==assetId||source.locationId!==locationId){
-    fail(409,'CAMERA_IMAGE_UNAVAILABLE','Immagine non disponibile nel luogo corrente.');
-  }
   const bytes=await readVerifiedCameraBytes(env,source.asset);
   const storageHash=await hash(source.asset.object_key);
   const contentHash=await sha256Hex(bytes);

@@ -18,6 +18,10 @@ Procedere autonomamente tra task liberi e indipendenti, registrando presa in car
 
 ## Riscontri sul codice pubblicato e lavoro residuo
 
+- **3.05** · CAMERA verifica luogo e autorizzazioni prima di riutilizzare una ricevuta, come in PHP. Smoke Worker superato, collaudo con PG aperto.
+
+- **1.07** · Lettura cataloghi ripresa una volta se invalidata durante la sincronizzazione nella stessa sessione. Resta la verifica con il PG in staging.
+
 - **1.04 e 3.05** · Regia Luoghi usa i ritratti privati di campagna, rispettando sostituzioni e rimozioni. NOTE vincolate all’allenatore della sessione. Controlli Worker e client superati.
 
 - **1.08 e 2.01** · [Guida di staging](docs/COLLAUDO_CLOUDFLARE.md) su base `07212fd`. Staging pubblicato con run 52718773679. Corretto il 503 di login riprodotto su workerd (redirect non supportato). Fix 503 pubblicato (b8d24cb). D1 di staging ha restituito revisioni con suffisso .0. Migrazione 0084 e import corretto, login e refresh verificati con client reale e Google simulato. Accesso Google reale confermato in staging dopo 35cce92. Il proprietario ha riscontrato un nuovo login alla ricarica. Su base `f0f82c7` aggiunto ripristino 1.03 entro la scadenza D1. Chromium e workerd con Google simulato verificati per Master e giocatore, due sessioni indipendenti e logout. 1.03 chiusa su conferma del proprietario dopo ricarica con Google reale in staging (14362bb). 1.08 verificata su workerd locale con D1, R2 e Durable Objects. Con tre connessioni e due campagne isolate, verificati ticket monouso, rifiuto della pubblicazione da PG, condivisione, riconnessione, revoca delle immagini e posizione invariata. Il client richiede un nuovo ticket al rientro online e scarta risposte tardive. Run 52771049889 su `ac653f7` con health e rifiuto degli accessi anonimi verificati. Il proprietario conferma SILPH LIVE in staging con una planimetria caricata manualmente. La riconnessione è attestata dal collaudo locale. Decisioni A–E registrate in [GAME_RULES](docs/GAME_RULES.md). Regola B verificata nelle prove Entità e nell’area privata Master. In modalità soli successi, zero senza facce non dimostra un 1.

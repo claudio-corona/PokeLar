@@ -108,7 +108,7 @@ export async function checkCloudDbHealth(forceRefresh: boolean = false): Promise
 }
 
 export async function fetchMasterBootstrapFromCloudDb(
-  forceRefresh: boolean = false
+  forceRefresh: boolean = false, retryInvalidated = true
 ): Promise<CloudMasterBootstrap | null> {
   const session = getBackendSessionToken();
   if (!session) return null;
@@ -140,7 +140,12 @@ export async function fetchMasterBootstrapFromCloudDb(
           lastUpdated: data.encyclopedias?.lastUpdated
         }
       };
-      if (generation !== bootstrapGeneration || session !== getBackendSessionToken()) return null;
+      if (session !== getBackendSessionToken()) return null;
+      // Inventory sync can invalidate the catalogue while the initial request is in flight.
+      // Join the current read, or reload once within this exact campaign selection.
+      if (generation !== bootstrapGeneration) {
+        return retryInvalidated ? fetchMasterBootstrapFromCloudDb(false, false) : null;
+      }
       cachedBootstrap = boot;
       cachedBootstrapAt = Date.now();
       return boot;

@@ -160,7 +160,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     const bootstrap = await fetchMasterBootstrapFromCloudDb(forceRefresh);
     if (session !== getBackendSessionToken()) return;
     if (!bootstrap) {
-      setDataError('Cataloghi MariaDB non disponibili.');
+      setDataError('Cataloghi della campagna non disponibili.');
       return;
     }
     setDataError(null);
