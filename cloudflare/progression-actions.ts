@@ -1,0 +1,808 @@
+// POST /api/progression/* action runner (ROADMAP 3.01).
+//
+// PHP contract: public/api/progression.php:806-1156 (pokelar_progression_service).
+// Pipeline order, permission gates and user-facing Italian texts follow the PHP
+// verbatim. Storage/layout decisions are documented in PROGRESSION_SPEC.md, section D:
+//   D.1  trainer TP is never persisted; trainer spends validate against 0 points
+//        (PHP parity, progression.php:892) — retrain on a trainer always answers
+//        "Training Points insufficienti.";
+//   D.2  pokemon TP lives in roster values.trainingPoints, mirrored to the card;
+//   D.3  train_* answers a hard 409 (the secondary-activity cutover is complete
+//        in this build; the as_training_cutover table does not exist in D1);
+//   D.4  learning_source is not stored in D1;
+//   D.5  technicalMoveList omits entries lacking catalog/inventory parity.
+//
+// Concurrency: the whole mutation runs as a single D1 batch. Statement 0 re-reads
+// every guarded row inside its own WHERE clause (full-row CAS); later statements
+// hang off the nonce written by statement 0, so a lost race produces zero writes
+// and a CONTEXT_STALE answer (a retry re-reads and self-heals).
+
+import {fail,hash} from './auth.ts';
+import {alphaHpBonus,parseRelationshipValue,POKELAR_RANKS,promotionPreview} from './battle-progression-helpers.ts';
+import {planPokemonSkillCleanup} from './battle-pokemon-skill-cleanup.ts';
+import {bag,snapshot} from './inventory.ts';
+import {itemAttributeKeys} from './item-progression.ts';
+import {pokemonSkillKeys,trainerSkillKeys} from './training-catalog.ts';
+import {
+  POKEMON_SKILL_BLOCK,
+  TRAINER_ATTRIBUTE_KEYS,
+  TRAINER_SKILL_BLOCK,
+  asInt,
+  asObject,
+  asRecord,
+  derivedFor,
+  loadDefenseMode,
+  loadRulesSettings,
+  loadState,
+  megaDeviceOptions,
+  rankName,
+  rosterPokemon,
+} from './progression-payload.ts';
+import {
+  computeProgressionLimits,
+  defaultProgressionState,
+  planApplyDistribution,
+  planTeachMove,
+  promoteProgressionState,
+  type KnownMoveEntry,
+  type MoveCatalogEntry,
+  type ProgressionState,
+} from './progression-planner.ts';
+import {pokemonMoveOptions,technicalMoveList} from './progression-moves.ts';
+
+type Fields=Record<string,unknown>;
+type Bucket='attributes'|'social'|'skills';
+const BUCKETS:readonly Bucket[]=['attributes','social','skills'];
+
+const CAM_DENY='Accesso o contesto campagna non disponibile.';
+const REQUEST_ID=/^[a-zA-Z0-9_-]{12,64}$/;
+const TRAINING_ACTIONS=new Set(['train_request','train_start','train_clear','train_fail','train_configure','train_roll']);
+// progression.php:860 — the campaign allowlist, order included.
+const ALLOWED_ACTIONS=['trainer_promote','rank_up','limits','document_traits','allocate','retrain','finish_rank_up','award','bonds','learn','tutor','train_request','train_start','train_clear','train_fail','train_configure','train_roll','technical','equip_mega_device','configure_mega','preview_mega','prepare_evolution','cancel_evolution','evolve'];
+const MASTER_ACTIONS=new Set(['trainer_promote','limits','document_traits','award','bonds','train_start','train_clear','train_fail','train_configure','evolve','tutor']);
+const TRAINER_ACTIONS=new Set(['trainer_promote','limits','allocate','document_traits','equip_mega_device']);
+const POKEMON_REJECT=new Set(['trainer_promote','limits','equip_mega_device']);
+const CLEANUP_ACTIONS=new Set(['document_traits','allocate','retrain']);
+// Card skills outside the two catalogues are legacy/junk and get wiped on write (D.4).
+const SKILL_UNION=new Set<string>([...pokemonSkillKeys,...trainerSkillKeys]);
+
+function isPlainObject(value:unknown):value is Fields{
+  return value!==null&&typeof value==='object'&&!Array.isArray(value);
+}
+
+/** PHP receipt stamp comparison: {actor,hash} of the original request body. */
+function sameStamp(stored:unknown,stamp:{actor:string;hash:string}):boolean{
+  const entry=isPlainObject(stored)?stored:null;
+  return entry!==null&&entry.actor===stamp.actor&&entry.hash===stamp.hash;
+}
+
+async function loadProfileRaw(db:D1Database,campaign:string,kind:'trainer'|'pokemon',subject:number):Promise<{profile:string|null;state:ProgressionState}>{
+  const row=await db.prepare('SELECT profile FROM item_progression WHERE campaign=? AND kind=? AND subject=?')
+    .bind(campaign,kind,subject).first<{profile:string|null}>();
+  let raw:unknown={};
+  if(row&&row.profile!==null){try{raw=JSON.parse(row.profile);}catch{raw={};}}
+  return {profile:row?.profile??null,state:defaultProgressionState(raw)};
+}
+
+async function loadCatalogMove(db:D1Database,moveId:number):Promise<MoveCatalogEntry|null>{
+  const row=await db.prepare('SELECT record FROM battle_move_catalog WHERE id=?')
+    .bind(moveId).first<{record:string}>();
+  if(!row)return null;
+  try{
+    const parsed=asObject(JSON.parse(row.record));
+    const id=asInt(parsed.id);
+    if(id===null||typeof parsed.name_it!=='string')return null;
+    return {
+      id,
+      name_it:parsed.name_it,
+      name_en:typeof parsed.name_en==='string'?parsed.name_en:null,
+      move_type:typeof parsed.move_type==='string'?parsed.move_type:null,
+      category:typeof parsed.category==='string'?parsed.category:null,
+      accuracy_formula:typeof parsed.accuracy_formula==='string'?parsed.accuracy_formula:null,
+      damage_formula:typeof parsed.damage_formula==='string'?parsed.damage_formula:null,
+      effect_description:typeof parsed.effect_description==='string'?parsed.effect_description:null,
+    };
+  }catch{return null;}
+}
+
+/**
+ * PHP teach_move persistence (progression.php:652-687): the forgotten row flips
+ * isLearned (and isPrepared when present); an unlearned row with the same moveId
+ * is reactivated, otherwise a fresh row is appended. learning_source is not
+ * stored in D1 (D.4).
+ */
+function persistTeachMove(movesRaw:unknown,forgetMoveRowId:number|null,move:MoveCatalogEntry):unknown[]{
+  const moves=Array.isArray(movesRaw)?[...(movesRaw as unknown[])]:[];
+  const objects=moves.map((entry)=>({...asObject(entry)}));
+  if(forgetMoveRowId!==null){
+    for(const entry of objects){
+      if(asInt(entry.id)===forgetMoveRowId){
+        entry.isLearned=false;
+        if('isPrepared' in entry)entry.isPrepared=false;
+      }
+    }
+  }
+  const reactivatable=objects.find((entry)=>asInt(entry.moveId)===move.id&&entry.isLearned!==true);
+  if(reactivatable){
+    reactivatable.isLearned=true;
+    return objects;
+  }
+  let maxId=0;
+  for(const entry of objects)maxId=Math.max(maxId,asInt(entry.id)??0);
+  objects.push({id:maxId+1,moveId:move.id,name:move.name_it,isLearned:true});
+  return objects;
+}
+
+function findRosterEntry(state:Fields,pokemonId:number):{index:number;entry:Fields}|null{
+  const list=Array.isArray(state.pokemon)?state.pokemon as unknown[]:[];
+  for(let index=0;index<list.length;index++){
+    const entry=asObject(list[index]);
+    if(asInt(asObject(entry.values).dbId)===pokemonId)return {index,entry};
+  }
+  return null;
+}
+
+/**
+ * PHP inventory_consume (inventory.php:472-492): one unit of a reserved-free,
+ * dose-less device. The pre-checks run immediately; the actual write rides the
+ * main batch (guarded by token CAS + the card nonce) so a failed progression
+ * never consumes the device.
+ */
+async function planDeviceConsumption(db:D1Database,campaign:string,trainer:number|null,dbId:number):Promise<{trainer:string;token:string;newItems:string;newToken:string}>{
+  if(trainer===null)fail(409,'TECHNICAL_DEVICE_REQUIRED','Serve una MT o TR compatibile e registrata per la specie.');
+  const current=await bag(db,campaign,String(trainer));
+  const item=current.items.find((candidate)=>candidate.dbId===dbId);
+  if(!item)fail(409,'TECHNICAL_DEVICE_UNAVAILABLE','Strumento riservato o dosi da verificare.');
+  const reserved=await db.prepare('SELECT COALESCE(SUM(quantity),0) AS reserved FROM reservations WHERE campaign=? AND trainer=? AND inventory=?')
+    .bind(campaign,String(trainer),dbId).first<{reserved:number}>();
+  if(item.maxUses!==null||item.quantity<=(reserved?.reserved??0))
+    fail(409,'TECHNICAL_DEVICE_UNAVAILABLE','Strumento riservato o dosi da verificare.');
+  if(item.quantity<=0)fail(409,'TECHNICAL_DEVICE_UNAVAILABLE','Strumento non disponibile.');
+  if(item.usedCount>0||(Array.isArray(item.units)&&item.units.length>0))
+    fail(409,'TECHNICAL_DEVICE_USED','Fai verificare gli utilizzi dello strumento dal Master.');
+  const updated=current.items.map((candidate)=>candidate.dbId===dbId
+    ?{...candidate,quantity:candidate.quantity-1,availableQuantity:Math.max(0,candidate.availableQuantity-1)}
+    :candidate);
+  const snap=await snapshot({...current,items:updated});
+  return {trainer:String(trainer),token:current.token,newItems:snap.items,newToken:snap.token};
+}
+
+export type ProgressionResult={delta:number}|{alreadySaved:true};
+
+export async function runProgressionAction(db:D1Database,args:{
+  campaign:string;
+  actor:string;
+  isMaster:boolean;
+  subject:'pokemon'|'trainer';
+  targetId:number;
+  owner:number|null;
+  body:unknown;
+}):Promise<ProgressionResult>{
+  const campaign=args.campaign;
+  const body:Fields=isPlainObject(args.body)?args.body:{};
+  const isPokemon=args.subject==='pokemon';
+  const targetId=args.targetId;
+  const action=body.action;
+
+  // (1) Secondary-activity training cutover (progression.php:857). Hard 409 in
+  // this build (D.3): the as_training_cutover table does not exist in D1.
+  if(typeof action==='string'&&TRAINING_ACTIONS.has(action))
+    fail(409,'TRAINING_CUTOVER','Usa Allenamento nelle Attività Secondarie.');
+
+  // (2) Load the subject row (progression.php:853-856).
+  let card:Fields|null=null;
+  let cardRawText='';
+  let profileOld:string|null=null;
+  let state:ProgressionState;
+  let rankIndex:number|null=null;
+  let rankOld:number|null=null;
+  let values:{attributes:Record<string,number>;social:Record<string,number>;skills:Record<string,number>};
+  let rosterRow:{revision:number;state:string}|null=null;
+  let rosterState:Fields|null=null;
+  let sheetRaw:string|null=null;
+  if(isPokemon){
+    const cardRow=await db.prepare('SELECT card FROM admin_pokemon WHERE campaign=? AND pokemon=?')
+      .bind(campaign,targetId).first<{card:string}>();
+    if(!cardRow)fail(404,'POKEMON_NOT_AVAILABLE','Pokémon non disponibile.');
+    cardRawText=cardRow.card;
+    card=JSON.parse(cardRawText) as Fields;
+    const profile=await loadProfileRaw(db,campaign,'pokemon',targetId);
+    profileOld=profile.profile;
+    state=profile.state;
+    const rankRow=await db.prepare('SELECT rank_index FROM profiles WHERE campaign=? AND pokemon=?')
+      .bind(campaign,targetId).first<{rank_index:number|null}>();
+    rankIndex=asInt(rankRow?.rank_index);
+    rankOld=rankIndex;
+    const owner=args.owner;
+    if(owner!==null){
+      rosterRow=await db.prepare('SELECT revision,state FROM roster WHERE campaign=? AND trainer=?')
+        .bind(campaign,owner).first<{revision:number;state:string}>();
+      if(rosterRow){try{rosterState=JSON.parse(rosterRow.state) as Fields;}catch{rosterState=null;}}
+    }
+    const skills:Record<string,number>={};
+    for(const [key,value] of Object.entries(asRecord(card.skills))){
+      if(!POKEMON_SKILL_BLOCK.has(key))skills[key]=value;
+    }
+    values={attributes:asRecord(card.stats),social:asRecord(card.socialStats),skills};
+  }else{
+    const profile=await loadProfileRaw(db,campaign,'trainer',targetId);
+    profileOld=profile.profile;
+    state=profile.state;
+    rankIndex=asInt(state.rank); // trainer rank truth lives in the profile (state.rank).
+    rankOld=rankIndex;
+    const sheet=await db.prepare('SELECT player_sheet FROM trainer_sheets WHERE campaign=? AND trainer=?')
+      .bind(campaign,targetId).first<{player_sheet:string|null}>();
+    sheetRaw=sheet?.player_sheet??null;
+    const sheetSkills:Record<string,number>={};
+    if(sheetRaw!==null){
+      try{
+        const status=asObject(asObject(JSON.parse(sheetRaw)).trainerStatus);
+        for(const [key,value] of Object.entries(asRecord(status.skills))){
+          if(!TRAINER_SKILL_BLOCK.has(key))sheetSkills[key]=value;
+        }
+      }catch{}
+    }
+    const trainerAttributes:Record<string,number>={};
+    for(const [key,value] of Object.entries(asRecord(state.attributes))){
+      if(TRAINER_ATTRIBUTE_KEYS.includes(key))trainerAttributes[key]=value;
+    }
+    values={attributes:trainerAttributes,social:asRecord(state.social),skills:sheetSkills};
+  }
+
+  // (3) Skill-cleanup assert (progression.php:859) — single message on warnings
+  // or removed entries; nothing is modified here.
+  if(isPokemon&&typeof action==='string'&&CLEANUP_ACTIONS.has(action)){
+    const cleanup=planPokemonSkillCleanup(asObject(card?.skills),state);
+    if(cleanup.warnings.length>0||Object.keys(cleanup.removed).length>0)
+      fail(409,'SKILL_CLEANUP_REQUIRED','Competenze storiche da riconciliare (MC02). Nessun punto è stato modificato.');
+  }
+
+  // (4) Campaign allowlist (progression.php:860-861).
+  if(typeof action!=='string'||!ALLOWED_ACTIONS.includes(action))fail(503,'CAM_ROUTE_NOT_READY',CAM_DENY);
+
+  // (5) Evolution battle block, pokemon only (progression.php:862;
+  // pokemon_evolution.php:220-234). Participants is a record keyed by member.
+  if(isPokemon){
+    const form=asObject(asObject(card?.battleProfile).battlePersistentForm);
+    if(Object.keys(form).length>0){
+      const expiresAt=asInt(form.expiresAt);
+      if(expiresAt===null||expiresAt>Math.floor(Date.now()/1000))
+        fail(409,'EVOLUTION_BATTLE_BLOCK','Attendi la fine della trasformazione temporanea.');
+    }
+    const owner=args.owner;
+    if(owner!==null){
+      const encounters=await db.prepare(
+        `SELECT b.state_json FROM battle_encounters b
+         JOIN battle_memberships m ON m.battle=b.id
+         WHERE m.campaign=? AND m.trainer=? AND b.campaign=? AND b.status IN ('draft','active','paused')`)
+      .bind(campaign,owner,campaign).all<{state_json:string}>();
+      for(const row of encounters.results){
+        let participants:Fields={};
+        try{
+          const parsed=asObject(JSON.parse(row.state_json));
+          if(isPlainObject(parsed.participants))participants=parsed.participants;
+        }catch{continue;}
+        for(const member of Object.values(asObject(participants))){
+          if(asInt(asObject(member).pokemonId)===targetId)
+            fail(409,'EVOLUTION_BATTLE_BLOCK','Rimuovi il Pokémon dalla lotta in preparazione o concludi l\u2019incontro.');
+        }
+      }
+    }
+  }
+
+  // (6) preview_mega (progression.php:864-869) sits before the master gate in PHP;
+  // the mega preview pipeline is not migrated, so it answers 501 here.
+  if(action==='preview_mega')fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.');
+
+  // (7) Master gate + route gates (progression.php:871-874).
+  if(MASTER_ACTIONS.has(action)&&!args.isMaster)fail(403,'MASTER_ONLY','Operazione riservata al Master.');
+  if(!isPokemon&&!TRAINER_ACTIONS.has(action))fail(409,'TRAINER_ACTION_NOT_ALLOWED','Operazione allenatore non valida.');
+  if(isPokemon&&POKEMON_REJECT.has(action))fail(409,'POKEMON_ACTION_NOT_ALLOWED','Operazione Pokémon non valida.');
+
+  // (8) requestId + receipt stamp (progression.php:875-877).
+  const requestId=body.requestId;
+  if(typeof requestId!=='string'||!REQUEST_ID.test(requestId))fail(409,'PROGRESSION_REQUEST_ID','Richiesta priva di identificativo.');
+  const stamp={actor:String(args.actor),hash:await hash(JSON.stringify(body))};
+
+  // (9) Receipt replay (progression.php:878-889).
+  if(isPokemon){
+    const receipt=await db.prepare('SELECT details FROM pokemon_training_history WHERE campaign=? AND pokemon=? AND request_id=?')
+      .bind(campaign,targetId,requestId).first<{details:string|null}>();
+    if(receipt){
+      let stored:unknown=null;
+      if(receipt.details!==null){try{stored=asObject(JSON.parse(receipt.details)).camRequest;}catch{stored=null;}}
+      if(!sameStamp(stored,stamp))fail(409,'RECEIPT_NOT_AVAILABLE',CAM_DENY);
+      return {alreadySaved:true};
+    }
+  }else{
+    const previous=Array.isArray(state.requests)?state.requests as unknown[]:[];
+    if(previous.some((entry)=>entry===requestId)){
+      const stored=asObject(state.camRequestActors)[requestId];
+      if(!sameStamp(stored,stamp))fail(409,'RECEIPT_NOT_AVAILABLE',CAM_DENY);
+      return {alreadySaved:true};
+    }
+  }
+
+  // (10) TP budget + spend closure (progression.php:890-896). Trainer points are
+  // always 0 (D.1): trainer retrain always fails the spend check, PHP parity.
+  let points=0;
+  if(isPokemon){
+    const liveTp=asInt(rosterPokemon(rosterState,targetId)?.trainingPoints);
+    points=liveTp!==null?liveTp:(asInt(card?.trainingPoints)??0);
+  }
+  let delta=0;
+  const detail:Fields={};
+  const spend=(amount:number|null):void=>{
+    if(amount===null)return; // free move: PHP subtracts null, which is 0.
+    if(amount<0||amount>points)fail(409,'TP_INSUFFICIENT','Training Points insufficienti.');
+    delta=-amount;
+  };
+
+  // (11) Mutable outputs of the action switch.
+  let next:ProgressionState={...state};
+  let rankChanged=false;
+  let nextRank:string|null=rankName(rankIndex);
+  let cardPatch:Fields|null=null;
+  let sheetPatch:string|null=null;
+  let deviceWrite:{trainer:string;token:string;newItems:string;newToken:string}|null=null;
+  const knownMoves:KnownMoveEntry[]=isPokemon
+    ?(Array.isArray(card?.moves)?card?.moves as unknown[]:[])
+      .map((entry)=>asObject(entry))
+      .filter((entry)=>entry.isLearned===true)
+      .map((entry)=>({
+        id:asInt(entry.id)??asInt(entry.moveId)??0,
+        move_id:asInt(entry.moveId)??asInt(entry.id)??0,
+        move_name:typeof entry.name==='string'?entry.name:'',
+        learning_source:'', // D.4: not stored in D1.
+      }))
+    :[];
+
+  // (12) Action switch (progression.php:898-1134).
+  switch(action){
+    case 'trainer_promote':
+    case 'rank_up':{
+      const promotion=promotionPreview(rankIndex);
+      if(!promotion||body.fromRank!==rankName(rankIndex))
+        fail(409,'PROMOTION_STALE','Il rango è cambiato o non ha un avanzamento disponibile.');
+      if(isPokemon){
+        const ownerState=args.owner===null?null:await loadState(db,campaign,'trainer',args.owner);
+        const ownerRankIndex=ownerState===null?null:asInt(ownerState.rank);
+        if(!(rankIndex!==null&&ownerRankIndex!==null&&rankIndex<ownerRankIndex))
+          fail(409,'POKEMON_RANK_BLOCKED','Il Pokémon non può superare il rango dell\u2019allenatore.');
+        spend(promotion.next.rankCost);
+        const promoted=promoteProgressionState(state,rankIndex!);
+        promoted.freeMoveRank=rankIndex!+1;
+        next=promoted;
+      }else{
+        const promoted=promoteProgressionState(state,rankIndex!);
+        promoted.rank=rankIndex!+1; // trainer rank truth lives in the profile.
+        next=promoted;
+      }
+      nextRank=rankName(rankIndex!+1);
+      rankChanged=true;
+      break;
+    }
+    case 'limits':{
+      const limitsRaw=body.limits??[];
+      if(!Array.isArray(limitsRaw)&&!isPlainObject(limitsRaw))fail(409,'LIMITS_INVALID','Attributi non validi.');
+      const limits:Fields=isPlainObject(limitsRaw)?limitsRaw:{};
+      const allowed=new Set(Object.keys(values.attributes));
+      if(Object.keys(limits).some((key)=>!allowed.has(key)))fail(409,'LIMITS_INVALID','Attributi non validi.');
+      const checked:Record<string,number>={};
+      for(const [key,value] of Object.entries(limits)){
+        if(typeof value!=='number'||!Number.isInteger(value)||value<1||value>99)
+          fail(409,'LIMITS_INVALID','Indica limiti verificati sulla scheda.');
+        checked[key]=value;
+      }
+      next.limits=checked;
+      break;
+    }
+    case 'document_traits':{
+      if(rankIndex===null)fail(409,'RANK_UNKNOWN','Rango non riconosciuto.');
+      const reviewRaw=body.sources??[];
+      if(!Array.isArray(reviewRaw)&&!isPlainObject(reviewRaw))fail(409,'DOC_SOURCES_INVALID','Origine dei punti non valida.');
+      const review:Fields=isPlainObject(reviewRaw)?reviewRaw:{};
+      if(Object.keys(review).some((key)=>!(BUCKETS as readonly string[]).includes(key)))
+        fail(409,'DOC_SOURCES_INVALID','Origine dei punti non valida.');
+      const tracked:Record<string,Record<string,number>>={attributes:{},social:{},skills:{}};
+      const classified:Record<string,Record<string,{age:number;master:number}>>={attributes:{},social:{},skills:{}};
+      for(const bucket of BUCKETS){
+        const entriesRaw=review[bucket];
+        if(Array.isArray(entriesRaw)&&entriesRaw.length>0)fail(409,'DOC_FIELD_INVALID','Campo della scheda non valido.');
+        const entries=isPlainObject(entriesRaw)?entriesRaw:{};
+        if(Object.keys(entries).some((key)=>!(key in values[bucket])))
+          fail(409,'DOC_FIELD_INVALID','Campo della scheda non valido.');
+        for(const [key,entryRaw] of Object.entries(entries)){
+          if(!Array.isArray(entryRaw)&&!isPlainObject(entryRaw))fail(409,'DOC_ORIGIN_INVALID','Origine non valida.');
+          const origin=isPlainObject(entryRaw)?entryRaw:{};
+          if(Object.keys(origin).some((originKey)=>originKey!=='rank'&&originKey!=='age'&&originKey!=='master'))
+            fail(409,'DOC_ORIGIN_INVALID','Origine non valida.');
+          let sum=0;
+          for(const value of Object.values(origin)){
+            if(typeof value!=='number'||!Number.isInteger(value)||value<0)
+              fail(409,'DOC_POINTS_INVALID','I punti devono essere interi.');
+            sum+=value as number;
+          }
+          if(sum>(values[bucket][key]??0))fail(409,'DOC_EXCEEDS_VALUE','La ripartizione supera il valore registrato.');
+          tracked[bucket][key]=typeof origin.rank==='number'?(origin.rank as number):0;
+          classified[bucket][key]={
+            age:typeof origin.age==='number'?(origin.age as number):0,
+            master:typeof origin.master==='number'?(origin.master as number):0,
+          };
+        }
+        let trackedSum=0;
+        for(const value of Object.values(tracked[bucket]))trackedSum+=value;
+        if(trackedSum+(state.pending[bucket]??0)>POKELAR_RANKS[rankIndex][bucket])
+          fail(409,'DOC_EXCEEDS_RANK','La ripartizione supera la dotazione di rango.');
+      }
+      next.allocated=tracked;
+      next.baseBreakdown=classified;
+      break;
+    }
+    case 'allocate':
+    case 'retrain':{
+      if(rankIndex===null)fail(409,'RANK_UNKNOWN','Il rango della scheda non è riconosciuto.');
+      if(action==='retrain'){
+        let allocatedSum=0;
+        for(const bucket of BUCKETS){
+          for(const value of Object.values(state.allocated[bucket]??{}))allocatedSum+=value;
+        }
+        if(allocatedSum===0)fail(409,'NO_RETRAIN_POINTS','Nessun punto di rango tracciato da ridistribuire.');
+        spend(POKELAR_RANKS[rankIndex].retrainCost);
+      }
+      if(!isPlainObject(body.allocation))fail(409,'ALLOCATION_INVALID','Distribuzione non valida.');
+      let speciesLimits:Readonly<Record<string,unknown>>|null=null;
+      if(isPokemon){
+        const speciesRow=await db.prepare('SELECT profile FROM dex_species WHERE species=?')
+          .bind(asInt(card?.speciesId)??-1).first<{profile:string|null}>();
+        if(speciesRow?.profile!=null)speciesLimits=asObject(JSON.parse(speciesRow.profile));
+      }
+      const limits=computeProgressionLimits({
+        state,
+        attributeKeys:isPokemon?itemAttributeKeys:TRAINER_ATTRIBUTE_KEYS,
+        isPokemon,
+        rank:rankIndex,
+        pokemonLimits:isPokemon?asObject(card?.attrLimits):undefined,
+        speciesLimits,
+      });
+      const plan=planApplyDistribution({
+        state,
+        traits:{attributes:{...values.attributes},social:{...values.social},skills:{...values.skills}},
+        limits,
+        rank:rankIndex,
+        allocation:body.allocation,
+        retrain:action==='retrain',
+        isPokemon,
+      });
+      if(!plan.ok)fail(409,'PROGRESSION_DISTRIBUTION',plan.error);
+      if(isPokemon){
+        const ins=plan.traits.attributes.ins;
+        if(typeof ins==='number'&&knownMoves.length>ins+3)
+          fail(409,'INS_MOVE_CONFLICT','La nuova Intuizione ridurrebbe il limite sotto le mosse conosciute.');
+      }
+      if(isPokemon){
+        const junk:Record<string,number>={};
+        for(const [key,value] of Object.entries(asRecord(card?.skills))){
+          if(!SKILL_UNION.has(key))junk[key]=value;
+        }
+        cardPatch={
+          stats:{...asRecord(card?.stats),...plan.traits.attributes},
+          socialStats:{...asRecord(card?.socialStats),...plan.traits.social},
+          skills:{...junk,...plan.traits.skills},
+        };
+      }else{
+        next.attributes=plan.traits.attributes;
+        next.social=plan.traits.social;
+        if(sheetRaw!==null){
+          try{
+            const sheet=asObject(JSON.parse(sheetRaw));
+            const status=asObject(sheet.trainerStatus);
+            sheetPatch=JSON.stringify({
+              ...sheet,
+              trainerStatus:{...status,skills:{...asRecord(status.skills),...plan.traits.skills}},
+            });
+          }catch{}
+        }
+      }
+      break;
+    }
+    case 'finish_rank_up':{
+      next.freeMoveRank=null;
+      break;
+    }
+    case 'award':{
+      const amount=body.points;
+      if(typeof amount!=='number'||!Number.isInteger(amount)||amount===0
+        ||points+amount<0||points+amount>4294967295)
+        fail(409,'AWARD_INVALID','Variazione TP non valida.');
+      delta=amount;
+      detail.reason=(typeof body.reason==='string'?body.reason:'').trim().slice(0,200);
+      break;
+    }
+    case 'bonds':{
+      const happiness=parseRelationshipValue(body.happiness);
+      const loyalty=parseRelationshipValue(body.loyalty);
+      if(happiness===null||loyalty===null)
+        fail(409,'BONDS_INVALID','Felicità e Lealtà devono essere comprese tra 0 e 5.');
+      cardPatch={happiness,loyalty};
+      break;
+    }
+    case 'learn':
+    case 'technical':
+    case 'tutor':{
+      const moveId=asInt(body.moveId);
+      if(moveId===null||moveId<1)fail(409,'MOVE_NOT_AVAILABLE','Scegli una mossa del catalogo.');
+      const move=await loadCatalogMove(db,moveId);
+      if(move===null)fail(409,'MOVE_NOT_AVAILABLE','Mossa non disponibile.');
+      // PHP $payload['derived']['moveLimit'] — the original projection (progression.php:1001).
+      const alpha=card?.battleProfile!=null&&asObject(card?.battleProfile).alpha===true;
+      const hpBase=asInt(card?.hpBase);
+      const derivedMoveLimit=derivedFor(state,{
+        attributes:values.attributes,
+        skills:values.skills,
+        rank:rankName(rankIndex),
+        mode:await loadDefenseMode(db,campaign),
+        baseHp:hpBase===null?null:hpBase+alphaHpBonus({alpha}),
+      }).moveLimit;
+      let source='';
+      if(action==='learn'){
+        const happy=parseRelationshipValue(card?.happiness);
+        const loyal=parseRelationshipValue(card?.loyalty);
+        const bond=happy===null||loyal===null?null:happy+loyal;
+        const learnState=state.pending.attributes>0||knownMoves.length>=(derivedMoveLimit??0)
+          ?state
+          :{...state,freeMoveRank:null}; // PHP :982-983.
+        const options=await pokemonMoveOptions(db,{
+          speciesId:asInt(card?.speciesId)??0,
+          rank:rankIndex,
+          pendingAttributes:state.pending.attributes,
+          freeMoveRank:asInt(learnState.freeMoveRank),
+          knownMoves:knownMoves.map((entry)=>({id:entry.id,moveId:entry.move_id,name:entry.move_name})),
+          moveLimit:derivedMoveLimit,
+          bond,
+        });
+        const option=options.find((candidate)=>candidate.id===moveId);
+        if(!option||option.reason!==null)
+          fail(409,'MOVE_NOT_LEARNABLE',option?.reason??'Mossa non apprendibile dalla specie.');
+        spend(option.cost);
+        source=option.source;
+        const forgetId=body.forgetMoveId;
+        if(source==='rank_up'&&forgetId!==undefined&&forgetId!==null&&forgetId!==0&&forgetId!=='')
+          fail(409,'FREE_MOVE_CONFLICT','L\u2019apprendimento gratuito usa solo i posti liberi.');
+        if(body.expectedCost!==undefined&&body.expectedCost!==option.cost)
+          fail(409,'MOVE_COST_CHANGED','Il costo è cambiato. Riapri la scheda.');
+      }else if(action==='technical'){
+        const technicalMoves=await technicalMoveList(db,{
+          campaign,
+          trainerId:args.owner,
+          speciesId:asInt(card?.speciesId)??0,
+          settings:await loadRulesSettings(db,campaign),
+        });
+        const inventoryId=asInt(body.inventoryId);
+        const item=technicalMoves.find((candidate)=>candidate.id===inventoryId&&candidate.moveId===moveId);
+        if(!item)fail(409,'TECHNICAL_DEVICE_REQUIRED','Serve una MT o TR compatibile e registrata per la specie.');
+        spend(5);
+        source=item.type;
+        if(item.type==='TR')deviceWrite=await planDeviceConsumption(db,campaign,args.owner,item.id);
+      }else{
+        source='tutor';
+      }
+      const teach=planTeachMove({
+        known:knownMoves,
+        move,
+        source,
+        forgetId:body.forgetMoveId,
+        limit:derivedMoveLimit,
+      });
+      if(!teach.ok)fail(409,'MOVE_TEACH_FAILED',teach.error);
+      cardPatch={moves:persistTeachMove(card?.moves,teach.forgetMoveRowId,move)};
+      detail.moveId=moveId;
+      detail.source=source;
+      break;
+    }
+    case 'equip_mega_device':{
+      // Trainer-only (the pokemon route gate rejects it), so targetId is the trainer.
+      const inventoryId=body.inventoryId;
+      if(inventoryId===undefined||inventoryId===null){
+        delete next.megaDevice;
+      }else{
+        const id=asInt(inventoryId);
+        const options=await megaDeviceOptions(db,campaign,targetId);
+        if(id===null||!options.some((option)=>option.id===id))
+          fail(409,'MEGA_DEVICE_INVALID','Scegli un dispositivo compatibile presente nell\u2019inventario dell\u2019Allenatore.');
+        next.megaDevice=id;
+      }
+      break;
+    }
+    case 'configure_mega':
+    case 'prepare_evolution':
+    case 'cancel_evolution':
+    case 'evolve':
+      // PHP :1007-1014 — the mega/evolution pipeline is not migrated.
+      fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.');
+      break;
+    default:
+      fail(409,'PROGRESSION_INVALID','Operazione di progressione non valida.');
+  }
+
+  // (13a) Pokémon tail (progression.php:1136-1155).
+  if(isPokemon){
+    if(points+delta<0||points+delta>4294967295)fail(409,'TP_RANGE','Saldo TP fuori intervallo.');
+    const version=crypto.randomUUID();
+    const newCard:Fields={...card,...(cardPatch??{}),progressionVersion:version};
+    if(rankChanged)newCard.rank=nextRank;
+    if(delta!==0)newCard.trainingPoints=points+delta;
+    const profileText=JSON.stringify(next);
+    // Roster mirror (D.2): runtime TP + progression projection when materialized.
+    const rosterEntry=rosterState===null?null:findRosterEntry(rosterState,targetId);
+    let rosterNewState:string|null=null;
+    if(rosterEntry!==null&&rosterState!==null){
+      const nextValues:Fields={...asObject(rosterEntry.entry.values)};
+      let touched=false;
+      if(delta!==0){nextValues.trainingPoints=points+delta;touched=true;}
+      if('progression' in nextValues){nextValues.progression=next;touched=true;}
+      if(touched){
+        const list=[...(rosterState.pokemon as unknown[])];
+        list[rosterEntry.index]={...rosterEntry.entry,values:nextValues};
+        rosterNewState=JSON.stringify({...rosterState,pokemon:list});
+      }
+    }
+    const statements:D1PreparedStatement[]=[];
+    const checks:number[]=[];
+    // s0: full-row CAS — every later statement hangs off the nonce below.
+    const extraGuards:string[]=[];
+    const extraBinds:unknown[]=[];
+    extraGuards.push('(SELECT profile FROM item_progression WHERE campaign=? AND kind=\'pokemon\' AND subject=?) IS ?');
+    extraBinds.push(campaign,targetId,profileOld);
+    if(rankChanged){
+      extraGuards.push('(SELECT rank_index FROM profiles WHERE campaign=? AND pokemon=?) IS ?');
+      extraBinds.push(campaign,targetId,rankOld);
+    }
+    if(rosterNewState!==null&&rosterRow!==null){
+      extraGuards.push('(SELECT revision FROM roster WHERE campaign=? AND trainer=?) IS ?');
+      extraBinds.push(campaign,args.owner,rosterRow.revision);
+    }
+    if(deviceWrite!==null){
+      extraGuards.push('(SELECT token FROM bags WHERE campaign=? AND trainer=?) IS ?');
+      extraBinds.push(campaign,deviceWrite.trainer,deviceWrite.token);
+    }
+    statements.push(db.prepare(`UPDATE admin_pokemon SET card=?
+      WHERE campaign=? AND pokemon=? AND card=?
+      AND ${extraGuards.join(' AND ')}`)
+      .bind(JSON.stringify(newCard),campaign,targetId,cardRawText,...extraBinds));
+    checks.push(0);
+    // s1: progression profile.
+    if(profileOld!==null){
+      statements.push(db.prepare(`UPDATE item_progression SET profile=?
+        WHERE campaign=? AND kind='pokemon' AND subject=? AND profile=?
+        AND EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+        .bind(profileText,campaign,targetId,profileOld,campaign,targetId,version));
+    }else{
+      statements.push(db.prepare(`INSERT INTO item_progression(campaign,kind,subject,profile)
+        SELECT ?, 'pokemon', ?, ?
+        WHERE EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)
+          AND NOT EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='pokemon' AND subject=?)`)
+        .bind(campaign,targetId,profileText,campaign,targetId,version,campaign,targetId));
+    }
+    // s2: rank truth.
+    if(rankChanged){
+      statements.push(db.prepare(`UPDATE profiles SET rank_index=?
+        WHERE campaign=? AND pokemon=? AND rank_index=?
+        AND EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+        .bind(rankIndex!+1,campaign,targetId,rankOld,campaign,targetId,version));
+      checks.push(statements.length-1);
+    }
+    // s3: roster mirror.
+    if(rosterNewState!==null&&rosterRow!==null){
+      statements.push(db.prepare(`UPDATE roster SET revision=revision+1,state=?
+        WHERE campaign=? AND trainer=? AND state=?
+        AND EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+        .bind(rosterNewState,campaign,args.owner,rosterRow.state,campaign,targetId,version));
+      checks.push(statements.length-1);
+    }
+    // s4: TR device consumption (token CAS + nonce).
+    if(deviceWrite!==null){
+      statements.push(db.prepare(`UPDATE bags SET items=?,token=?
+        WHERE campaign=? AND trainer=? AND token=?
+        AND EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+        .bind(deviceWrite.newItems,deviceWrite.newToken,campaign,deviceWrite.trainer,deviceWrite.token,campaign,targetId,version));
+      checks.push(statements.length-1);
+    }
+    // s5: happiness baseline (bonds).
+    if(cardPatch!==null&&typeof cardPatch.happiness==='number'){
+      statements.push(db.prepare(`INSERT INTO pokemon_happiness_baseline(campaign,pokemon,score)
+        SELECT ?,?,?
+        WHERE EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)
+        ON CONFLICT(campaign,pokemon) DO UPDATE SET score=excluded.score`)
+        .bind(campaign,targetId,cardPatch.happiness,campaign,targetId,version));
+    }
+    // s6: receipt history.
+    const details=JSON.stringify({...detail,camRequest:stamp});
+    statements.push(db.prepare(`INSERT INTO pokemon_training_history(campaign,pokemon,request_id,actor,action,points_delta,points_after,details)
+      SELECT ?,?,?,?,?,?,?,?
+      WHERE EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+      .bind(campaign,targetId,requestId,String(args.actor),action,delta,points+delta,details,campaign,targetId,version));
+    // s7: audit trail.
+    statements.push(db.prepare(`INSERT INTO audit(campaign,account,action)
+      SELECT ?,?,?
+      WHERE EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+      .bind(campaign,String(args.actor),`progression_${action}`,campaign,targetId,version));
+    let result:D1Result[]=[];
+    try{
+      result=await db.batch(statements);
+    }catch(error){
+      // UNIQUE(campaign,pokemon,request_id): a concurrent identical request won.
+      const receipt=await db.prepare('SELECT details FROM pokemon_training_history WHERE campaign=? AND pokemon=? AND request_id=?')
+        .bind(campaign,targetId,requestId).first<{details:string|null}>();
+      let stored:unknown=null;
+      if(receipt&&receipt.details!==null){try{stored=asObject(JSON.parse(receipt.details)).camRequest;}catch{stored=null;}}
+      if(!receipt||!sameStamp(stored,stamp))throw error;
+      return {alreadySaved:true};
+    }
+    for(const index of checks){
+      if(result[index].meta.changes!==1)fail(409,'CONTEXT_STALE','La scheda è cambiata. Aggiorna la scheda.');
+    }
+    return {delta};
+  }
+
+  // (13b) Trainer tail (progression.php:1145-1155): profile first, sheet/rank/audit
+  // chained on the new profile text; TP is never persisted (D.1). The receipt list
+  // (requests + camRequestActors, last 100) rides the profile.
+  const requests=Array.isArray(state.requests)?[...(state.requests as unknown[])]:[];
+  requests.push(requestId);
+  next.requests=requests.slice(-100);
+  const actors=isPlainObject(state.camRequestActors)?{...state.camRequestActors}:{};
+  actors[requestId]=stamp;
+  const prunedActors:Record<string,unknown>={};
+  for(const id of requests){
+    if(typeof id==='string'&&id in actors)prunedActors[id]=actors[id];
+  }
+  next.camRequestActors=prunedActors;
+  const profileText=JSON.stringify(next);
+  const statements:D1PreparedStatement[]=[];
+  if(profileOld!==null){
+    const guards=['profile=?'];
+    const binds:unknown[]=[profileOld];
+    if(sheetPatch!==null){
+      guards.push('(SELECT player_sheet FROM trainer_sheets WHERE campaign=? AND trainer=?) IS ?');
+      binds.push(campaign,targetId,sheetRaw);
+    }
+    statements.push(db.prepare(`UPDATE item_progression SET profile=?
+      WHERE campaign=? AND kind='trainer' AND subject=? AND ${guards.join(' AND ')}`)
+      .bind(profileText,campaign,targetId,...binds));
+  }else{
+    statements.push(db.prepare(`INSERT INTO item_progression(campaign,kind,subject,profile)
+      SELECT ?, 'trainer', ?, ?
+      WHERE NOT EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=?)`)
+      .bind(campaign,targetId,profileText,campaign,targetId));
+  }
+  const checks=[0];
+  if(sheetPatch!==null&&sheetRaw!==null){
+    statements.push(db.prepare(`UPDATE trainer_sheets SET player_sheet=?
+      WHERE campaign=? AND trainer=? AND player_sheet=?
+      AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)`)
+      .bind(sheetPatch,campaign,targetId,sheetRaw,campaign,targetId,profileText));
+    checks.push(statements.length-1);
+  }
+  if(rankChanged){
+    statements.push(db.prepare(`UPDATE trainers SET rank=?
+      WHERE campaign=? AND id=? AND rank=?
+      AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)`)
+      .bind(nextRank,campaign,targetId,rankName(rankOld),campaign,targetId,profileText));
+    checks.push(statements.length-1);
+  }
+  statements.push(db.prepare(`INSERT INTO audit(campaign,account,action)
+    SELECT ?,?,?
+    WHERE EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)`)
+    .bind(campaign,String(args.actor),`progression_${action}`,campaign,targetId,profileText));
+  let result:D1Result[]=[];
+  try{
+    result=await db.batch(statements);
+  }catch{
+    fail(500,'PROGRESSION_WRITE_FAILED','Impossibile salvare la scheda. Riprova.');
+  }
+  for(const index of checks){
+    if(result[index].meta.changes!==1)fail(409,'CONTEXT_STALE','La scheda è cambiata. Aggiorna la scheda.');
+  }
+  return {delta};
+}
