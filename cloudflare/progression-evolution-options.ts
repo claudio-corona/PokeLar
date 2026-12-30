@@ -162,7 +162,7 @@ export async function planEvolutionRequirements(db:D1Database,opts:{
   const conditions=opts.entry.conditions;
   const label=(key:string):string=>{
     const value=conditions[key];
-    if(value===null||typeof value==='object'||typeof value==='function')return '';
+    if(value==null||typeof value==='object'||typeof value==='function')return '';
     return phpString(value).trim();
   };
   const speedCost:Readonly<Record<string,number>>={fast:10,medium:30,slow:50};

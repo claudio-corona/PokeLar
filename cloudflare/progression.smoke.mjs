@@ -299,4 +299,198 @@ assert.equal((await call('','progression/me')).status,401);
   assert.equal((await json(r)).error,'Questa scheda appartiene a un altro allenatore.');
 }
 
+// ---------------------------------------------------------------------------
+// Evolution (spec B.6 + pokemon_evolution.php): synthetic species 2 -> 3 with
+// a speed/item requirement, the evolution tool in trainer 2's bag and the
+// roster TP mirror. Campaign 'master', isolated pokemon 202.
+// ---------------------------------------------------------------------------
+sql.prepare("INSERT INTO species VALUES (2,'002','Folletto','Folletto',NULL,2,1)").run();
+sql.prepare("INSERT INTO species VALUES (3,'003','Follettaccio','Follettaccio',NULL,2,1)").run();
+sql.prepare('INSERT INTO dex_species VALUES (2,?)').run(JSON.stringify({
+  name:'Folletto',catalogName:'Folletto',dexNumber:'002',
+  baseStats:{str:4,dex:4,spe:4,vit:4,ins:4},
+  attrLimits:{str:12,dex:12,spe:12,vit:12,ins:12},
+  evolution:{to:[{speciesId:3,conditions:{speed:'fast',item:'Pietrafocaia',itemmode:'bag',consumeitem:true},text:'Veloce con Pietrafocaia'}]},
+}));
+sql.prepare('INSERT INTO dex_species VALUES (3,?)').run(JSON.stringify({
+  name:'Follettaccio',catalogName:'Follettaccio',dexNumber:'003',
+  baseStats:{str:6,dex:6,spe:6,vit:6,ins:6},
+  attrLimits:{str:14,dex:14,spe:14,vit:14,ins:14},
+  baseHp:30,types:['Folletto'],abilities:['Forza Folletto'],
+}));
+sql.prepare("INSERT INTO admin_pokemon(campaign,pokemon,card) VALUES ('master',202,?)").run(JSON.stringify({
+  dbId:202,speciesId:2,name:'Folletto',speciesName:'Folletto',dexNumber:'002',
+  trainingPoints:5,stats:{},socialStats:{},skills:{},
+  abilities:[{name:'Assorbimento'}],moves:[],types:'Folletto',
+}));
+sql.prepare("INSERT INTO holders(campaign,trainer,pokemon,name,blocked) VALUES ('master',2,202,'Folletto',NULL)").run();
+sql.prepare("INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,master_notes) VALUES ('master',202,0,0,'{}',NULL)").run();
+sql.prepare("INSERT INTO bags(campaign,trainer,token,items) VALUES ('master',2,'1',?)").run(JSON.stringify([
+  {itemId:11,name:'Pietrafocaia',section:'Pietre',dbId:301,quantity:1,availableQuantity:1,
+   equippedTo:[],units:[],usedCount:0,maxUses:null,consumable:true,isStackable:true,useRevision:0},
+]));
+{
+  const roster=JSON.parse(sql.prepare('SELECT state FROM roster WHERE campaign=\'master\' AND trainer=2').get().state);
+  roster.pokemon.push({values:{dbId:202,trainingPoints:5,progression:{}}});
+  sql.prepare('UPDATE roster SET state=? WHERE campaign=\'master\' AND trainer=2').run(JSON.stringify(roster));
+}
+const card202=async()=>JSON.parse(sql.prepare('SELECT card FROM admin_pokemon WHERE campaign=\'master\' AND pokemon=202').get().card);
+const evoState=async()=>JSON.parse(sql.prepare('SELECT profile FROM item_progression WHERE campaign=\'master\' AND kind=\'pokemon\' AND subject=202').get().profile);
+const evoCandidates=async()=>{
+  const r=await call('1','progression/pokemon/202');
+  assert.equal(r.status,200);
+  return (await json(r)).progression.evolutions;
+};
+
+// GET payload: one candidate on 202, none on 101 (species without evolution data).
+{
+  const evolutions=await evoCandidates();
+  assert.equal(evolutions.length,1);
+  const cand=evolutions[0];
+  assert.equal(cand.id,3);
+  assert.equal(cand.name,'Follettaccio');
+  assert.equal(cand.ready,false);
+  assert.equal(cand.costPaid,false);
+  assert.equal(cand.cost,10);
+  assert.equal(cand.reason,null);
+  assert.equal(cand.requiresMaster,false);
+  assert.match(cand.branch,/^[a-f0-9]{64}$/);
+  assert.match(cand.previewToken,/^[a-f0-9]{64}$/);
+  assert.deepEqual(cand.items,[{id:301,name:'Pietrafocaia',consume:true}]);
+  assert.equal(cand.preview.to,'Follettaccio');
+  const r101=await call('1','progression/pokemon/101');
+  assert.equal(r101.status,200);
+  assert.deepEqual((await json(r101)).progression.evolutions,[]);
+}
+
+// Branch validation and the stale preview token.
+{
+  const cand=(await evoCandidates())[0];
+  const r=await call('1','progression/pokemon/202','POST',{action:'prepare_evolution',branch:'not-a-branch',previewToken:cand.previewToken,requestId:'req_evo_branch_00001'});
+  assert.equal(r.status,409);
+  const b1=await json(r);
+  assert.equal(b1.code,'EVOLUTION_BRANCH_INVALID');
+  assert.equal(b1.error,'Seleziona un ramo evolutivo.');
+  const r2=await call('1','progression/pokemon/202','POST',{action:'prepare_evolution',branch:'a'.repeat(64),previewToken:cand.previewToken,requestId:'req_evo_branch_00002'});
+  assert.equal(r2.status,409);
+  const b2=await json(r2);
+  assert.equal(b2.code,'EVOLUTION_BRANCH_UNAVAILABLE');
+  assert.equal(b2.error,'Ramo evolutivo non disponibile.');
+  const r3=await call('1','progression/pokemon/202','POST',{action:'prepare_evolution',branch:cand.branch,previewToken:'f'.repeat(64),requestId:'req_evo_stale_00001'});
+  assert.equal(r3.status,409);
+  const b3=await json(r3);
+  assert.equal(b3.code,'EVOLUTION_STALE');
+  assert.equal(b3.error,'La scheda è cambiata. Riapri l\u2019anteprima evolutiva.');
+}
+
+// Cost gate (roster TP is 5, the fast branch costs 10) and the master-only gate.
+{
+  const cand=(await evoCandidates())[0];
+  const r=await call('1','progression/pokemon/202','POST',{action:'evolve',branch:cand.branch,previewToken:cand.previewToken,requestId:'req_evo_cost_000001'});
+  assert.equal(r.status,409);
+  const b1=await json(r);
+  assert.equal(b1.code,'EVOLUTION_COST_INVALID');
+  assert.equal(b1.error,'Training Points insufficienti o costo non verificato.');
+  // PHP :421 checks the cost before the action split: prepare fails the same way.
+  const rp0=await call('1','progression/pokemon/202','POST',{action:'prepare_evolution',branch:cand.branch,previewToken:cand.previewToken,requestId:'req_evo_cost_000002'});
+  assert.equal(rp0.status,409);
+  assert.equal((await json(rp0)).code,'EVOLUTION_COST_INVALID');
+  const r2=await call('2','progression/pokemon/202','POST',{action:'evolve',branch:cand.branch,previewToken:cand.previewToken,requestId:'req_evo_gate_00001'});
+  assert.equal(r2.status,403);
+  assert.equal((await json(r2)).code,'MASTER_ONLY');
+}
+
+// Master awards 5 TP (roster mirror is the runtime truth); TP 10 now covers the
+// 10-TP fast branch. prepare -> pending -> cancel: the request parks the
+// branch, a second prepare is refused and the cancel refunds nothing (the
+// prepare receipt spent 0 TP).
+{
+  const ra=await call('1','progression/pokemon/202','POST',{action:'award',points:5,reason:'Collaudo evoluzione',requestId:'req_evo_award_00001'});
+  assert.equal(ra.status,200);
+  assert.deepEqual(await json(ra),{ok:true,delta:5});
+  assert.equal((await card202()).trainingPoints,10);
+  const cand=(await evoCandidates())[0];
+  const rp=await call('1','progression/pokemon/202','POST',{action:'prepare_evolution',branch:cand.branch,previewToken:cand.previewToken,requestId:'req_evo_prep_000001'});
+  assert.equal(rp.status,200);
+  assert.deepEqual(await json(rp),{ok:true,delta:0});
+  const st=await evoState();
+  assert.equal(st.readyEvolution,3);
+  assert.deepEqual(st.evolutionRequest,{branch:cand.branch,sourceId:2,targetId:3});
+  const r2=await call('1','progression/pokemon/202','POST',{action:'prepare_evolution',branch:cand.branch,previewToken:cand.previewToken,requestId:'req_evo_prep_000002'});
+  assert.equal(r2.status,409);
+  const b2=await json(r2);
+  assert.equal(b2.code,'EVOLUTION_REQUEST_PENDING');
+  assert.equal(b2.error,'Ritira la richiesta in attesa prima di selezionare un altro ramo.');
+  const rc=await call('1','progression/pokemon/202','POST',{action:'cancel_evolution',requestId:'req_evo_cancel_0001'});
+  assert.equal(rc.status,200);
+  assert.deepEqual(await json(rc),{ok:true,delta:0});
+  const st2=await evoState();
+  assert.equal(st2.readyEvolution,null);
+  assert.equal(st2.evolutionRequest,null);
+  const h=sql.prepare('SELECT action,points_delta,details FROM pokemon_training_history WHERE campaign=\'master\' AND pokemon=202 ORDER BY id DESC LIMIT 1').get();
+  assert.equal(h.action,'cancel_evolution');
+  assert.equal(h.points_delta,0);
+  const hd=JSON.parse(h.details);
+  assert.equal(hd.speciesId,3);
+  assert.equal(hd.declined,true);
+}
+
+// Full path: prepare the branch, the tool errors, then the evolution applies
+// and the stone is consumed.
+{
+  // evolve before the request exists: not ready (the cost gate passed above).
+  const cand0=(await evoCandidates())[0];
+  const r0=await call('1','progression/pokemon/202','POST',{action:'evolve',branch:cand0.branch,previewToken:cand0.previewToken,requestId:'req_evo_ready_0001'});
+  assert.equal(r0.status,409);
+  const b0=await json(r0);
+  assert.equal(b0.code,'EVOLUTION_NOT_READY');
+  assert.equal(b0.error,'Prima invia una richiesta per questo ramo.');
+  const cand=(await evoCandidates())[0];
+  const rp=await call('1','progression/pokemon/202','POST',{action:'prepare_evolution',branch:cand.branch,previewToken:cand.previewToken,requestId:'req_evo_prep_000003'});
+  assert.equal(rp.status,200);
+  const cand2=(await evoCandidates())[0];
+  assert.equal(cand2.ready,true);
+  assert.equal(cand2.costPaid,false);
+  // evolve without the tool, then with a wrong tool id.
+  const r1=await call('1','progression/pokemon/202','POST',{action:'evolve',branch:cand2.branch,previewToken:cand2.previewToken,requestId:'req_evo_item_00001'});
+  assert.equal(r1.status,409);
+  const b1=await json(r1);
+  assert.equal(b1.code,'EVOLUTION_ITEM_REQUIRED');
+  assert.equal(b1.error,'Seleziona lo strumento evolutivo indicato.');
+  const r1b=await call('1','progression/pokemon/202','POST',{action:'evolve',branch:cand2.branch,previewToken:cand2.previewToken,inventoryId:999,requestId:'req_evo_item_00002'});
+  assert.equal(r1b.status,409);
+  assert.equal((await json(r1b)).code,'EVOLUTION_ITEM_REQUIRED');
+  // The stone is consumed and the card is projected onto species 3.
+  const r2=await call('1','progression/pokemon/202','POST',{action:'evolve',branch:cand2.branch,previewToken:cand2.previewToken,inventoryId:301,requestId:'req_evo_evolve_0001'});
+  assert.equal(r2.status,200);
+  assert.deepEqual(await json(r2),{ok:true,delta:-10});
+  const card=await card202();
+  assert.equal(card.speciesId,3);
+  assert.equal(card.name,'Follettaccio');
+  assert.equal(card.trainingPoints,0);
+  assert.deepEqual(card.abilities,[{abilityId:null,name:'Forza Folletto',description:'',isActive:true}]);
+  const st=await evoState();
+  assert.equal(st.readyEvolution,null);
+  assert.equal(st.evolutionRequest,null);
+  const bagItems=JSON.parse(sql.prepare('SELECT items FROM bags WHERE campaign=\'master\' AND trainer=2').get().items);
+  assert.equal(bagItems[0].quantity,0);
+  assert.equal(bagItems[0].availableQuantity,0);
+  const roster=JSON.parse(sql.prepare('SELECT state FROM roster WHERE campaign=\'master\' AND trainer=2').get().state);
+  assert.equal(roster.pokemon[1].values.trainingPoints,0);
+  assert.equal(roster.pokemon[1].values.progression.readyEvolution,null);
+  const h=sql.prepare('SELECT action,points_delta,points_after,details FROM pokemon_training_history WHERE campaign=\'master\' AND pokemon=202 ORDER BY id DESC LIMIT 1').get();
+  assert.equal(h.action,'evolve');
+  assert.equal(h.points_delta,-10);
+  assert.equal(h.points_after,0);
+  const hd=JSON.parse(h.details);
+  assert.equal(hd.speciesId,3);
+  assert.equal(hd.previousSpeciesId,2);
+  assert.equal(hd.branch,cand2.branch);
+  assert.equal(hd.inventoryId,301);
+  assert.equal(hd.itemConsumed,true);
+  assert.equal(hd.conditionsConfirmed,false);
+  // After the evolution the new species carries no further candidate.
+  assert.deepEqual(await evoCandidates(),[]);
+}
+
 console.log('progression: OK');
