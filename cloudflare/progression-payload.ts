@@ -33,6 +33,7 @@ import {
   megaSpeciesOptions,
   planMegaProfile,
 } from './progression-evolutions.ts';
+import {evolutionOptions,knownMovesFor} from './progression-evolution-options.ts';
 
 // PHP progression.php:64–68 skill-key gating.
 export const POKEMON_SKILL_BLOCK=new Set(['throw','weapon','crafts','lore','science','cooking','empathy','medicine']);
@@ -254,15 +255,7 @@ export async function pokemonProgressionPayload(
   const liveTp=asInt(liveValues?.trainingPoints);
   const points=liveTp!==null?liveTp:(asInt(card.trainingPoints)??0);
 
-  const knownMoves=(Array.isArray(card.moves)?card.moves as unknown[]:[])
-    .map((entry)=>asObject(entry))
-    .filter((entry)=>entry.isLearned===true)
-    .map((entry)=>({
-      id:asInt(entry.id)??asInt(entry.moveId)??0,
-      move_id:asInt(entry.moveId)??asInt(entry.id)??0,
-      move_name:typeof entry.name==='string'?entry.name:'',
-      learning_source:null, // not stored in D1 (D.4 ruling)
-    }));
+  const knownMoves=knownMovesFor(card);
 
   // Skill cleanup on the projected state (spec B.3).
   const cleanup=planPokemonSkillCleanup(asObject(card.skills),state as unknown as Record<string,unknown>);
@@ -379,7 +372,18 @@ export async function pokemonProgressionPayload(
       moveLimit:derived.moveLimit,
       bond:happy===null||loyal===null?null:happy+loyal,
     }),
-    evolutions:[], // B.6 candidates: next iteration
+    evolutions:asInt(card.speciesId)===null?[]:await evolutionOptions(db,{
+      campaign,
+      pokemonId,
+      speciesId:asInt(card.speciesId) as number,
+      card,
+      species:speciesProfile,
+      state,
+      owner,
+      rank:rankIndex,
+      points,
+      mode,
+    }),
     readyEvolution:state.readyEvolution,
     technicalMoves,
     megaForms,

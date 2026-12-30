@@ -56,7 +56,7 @@ function truncNumeric(raw:unknown):number|null{
 /** Defensive normalizer for species profile maps: baseStats/attrLimits/socialBase
  *  may be stored as a Record or as [key,value] pairs (admin writers persist []
  *  for empty forms). Numeric-only values mirror PHP is_numeric. */
-function traitsMap(value:unknown):Record<string,number>{
+export function traitsMap(value:unknown):Record<string,number>{
   const out:Record<string,number>={};
   const entries:Iterable<[string,unknown]>=Array.isArray(value)
     ?(value as unknown[]).flatMap((pair)=>
@@ -77,7 +77,7 @@ const SOCIAL_SHORT:Readonly<Record<string,string>>={tough:'tou',cool:'coo',beaut
  *  be null (mega options pass no card → species-only traits). PHP `+` merge:
  *  card values win over species base; is_numeric filters at the end, so a
  *  non-numeric card value drops the entry instead of falling back. */
-function pokemonTraits(row:{stats?:unknown;socialStats?:unknown;skills?:unknown},species:Fields){
+export function pokemonTraits(row:{stats?:unknown;socialStats?:unknown;skills?:unknown},species:Fields){
   const cardStats=isPlainObject(row.stats)?row.stats:{};
   const cardSocial=isPlainObject(row.socialStats)?row.socialStats:{};
   const base=traitsMap(species.baseStats);
@@ -147,9 +147,11 @@ export async function evolutionBattleBlock(db:D1Database,opts:{
 // ---------------------------------------------------------------------------
 
 /** Port of pokelar_evolution_species (pokemon_evolution.php:15-31): alias
- *  resolution by name, "X Form" suffix and regional-form mapping. Ambiguous
- *  matches resolve to null (PHP returns [] on multiple rows). */
-export async function speciesProfileByName(db:D1Database,name:string):Promise<Fields|null>{
+ *  resolution by name, "X Form" suffix and regional-form mapping, returning the
+ *  dex number next to the profile — the profile JSON does not always carry
+ *  `id` and evolution targets need it as a key. Ambiguous matches resolve to
+ *  null (PHP returns [] on multiple rows). */
+export async function speciesByNameWithId(db:D1Database,name:string):Promise<{species:number;profile:Fields}|null>{
   const trimmed=name.trim();
   if(trimmed==='')return null;
   const form=trimmed.replace(/\s*\(([^()]+?)\s+Form\)$/i,'-$1');
@@ -159,20 +161,24 @@ export async function speciesProfileByName(db:D1Database,name:string):Promise<Fi
   const aliases=[...new Set([trimmed,form,regional])];
   for(const alias of aliases){
     const rows=await db.prepare(
-      `SELECT profile FROM dex_species
+      `SELECT species,profile FROM dex_species
        WHERE profile->>'$.name'=? COLLATE NOCASE
           OR profile->>'$.formName'=? COLLATE NOCASE
           OR profile->>'$.catalogName'=? COLLATE NOCASE`)
-    .bind(alias,alias,alias).all<{profile:string|null}>();
+    .bind(alias,alias,alias).all<{species:number;profile:string|null}>();
     if(rows.results.length>0){
       if(rows.results.length!==1)return null;
       try{
         const parsed=JSON.parse(rows.results[0].profile??'null');
-        return isPlainObject(parsed)?parsed:null;
+        return isPlainObject(parsed)?{species:rows.results[0].species,profile:parsed}:null;
       }catch{return null;}
     }
   }
   return null;
+}
+
+export async function speciesProfileByName(db:D1Database,name:string):Promise<Fields|null>{
+  return (await speciesByNameWithId(db,name))?.profile??null;
 }
 
 function evolutionMeta(value:unknown):Fields{
@@ -301,7 +307,7 @@ async function findMegaStone(db:D1Database,ref:{itemId:number|null;itemName:stri
 }
 
 /** PHP ltrim($dex,' #0') — dex numbers are stored padded ('017') or with '#'. */
-function trimDexPrefix(value:unknown):string{
+export function trimDexPrefix(value:unknown):string{
   if(value===null||value===undefined)return '';
   return String(value).replace(/^[#0]+/,'');
 }
