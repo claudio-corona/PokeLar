@@ -351,8 +351,13 @@ assert.equal(await (await call('2','media/asset/2')).text(),'test');
 assert.notEqual((await call('3','media/asset/2')).status,200);
 {
   sql.exec('SAVEPOINT auth_check');
-  const google=mock.method(globalThis,'fetch',async url=>Response.json(String(url).includes('tokeninfo')
-    ?{aud:'test',sub:'2',expires_in:100}:{sub:'2',email:'2',email_verified:true}));
+  let redirectProfile=true;
+  const google=mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(options.redirect,'manual');
+    if(String(url).includes('tokeninfo'))return Response.json({aud:'test',sub:'2',expires_in:100});
+    if(redirectProfile)return Response.redirect('https://example.invalid/');
+    return Response.json({sub:'2',email:'2',email_verified:true});
+  });
   try {
     const api=(path,headers={},method='GET',aud='test')=>worker.fetch(new Request('https://example.test/api/'+path,{
       headers,method,body:path==='auth/google'?JSON.stringify({accessToken:'fixture'}):undefined
@@ -360,6 +365,8 @@ assert.notEqual((await call('3','media/asset/2')).status,200);
       assert.equal(id,'master');assert.equal(init.headers.target,'2');return new Response(null,{status:204});
     }})}},{waitUntil(){}});
     assert.equal((await api('auth/google',{},'POST','other')).status,401);
+    assert.equal((await api('auth/google',{},'POST')).status,401);
+    redirectProfile=false;
     const {sessionToken}=await (await api('auth/google',{},'POST')).json();
     const auth={Authorization:'Bearer '+sessionToken};
     const me=await (await api('auth/me',auth)).json();

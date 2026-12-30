@@ -12,7 +12,8 @@ export async function hash(text:string) {
 export const secret = () => crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
 
 async function google(url:string,token?:string) {
-  const response = await fetch(url,{headers:token?{Authorization:'Bearer '+token}:{},redirect:'error',cf:{cacheTtl:0}});
+  // workerd supports only manual/follow. Never forward credentials across redirects.
+  const response = await fetch(url,{headers:token?{Authorization:'Bearer '+token}:{},redirect:'manual',cf:{cacheTtl:0}});
   if(!response.ok) fail(401,'INVALID_GOOGLE_TOKEN');
   return response.json<Record<string,unknown>>();
 }
