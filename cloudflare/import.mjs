@@ -156,24 +156,34 @@ if(appendMedia){
   const uses=`SELECT 'map' kind,map id,location,data FROM scene_maps WHERE campaign=? AND asset=?
     UNION ALL SELECT 'cover',location,location,NULL FROM location_directory
     WHERE campaign=? AND CAST(master_view->>'$.cover_asset_id' AS INTEGER)=? ORDER BY kind,id`;
-  const checked=new Set();
+  const checked=new Set(),skipped=new Set();
+  let skippedAssets=0;
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_map_assets '))){
     const [campaign,asset]=file.params;
     const args=[campaign,asset,campaign,asset];
     const source=db.prepare(uses).all(...args);
     const target=await query(uses,args);
     if(!source.length||source.length!==target.length||source.some(({kind,id,location,data},i)=>
-      kind!==target[i].kind||id!==target[i].id||location!==target[i].location||data!==target[i].data))
-      throw Error('Planimetria o copertina modificata in staging. Riconciliare prima del caricamento.');
+      kind!==target[i].kind||id!==target[i].id||location!==target[i].location||data!==target[i].data)){
+      // Preserve manual replacements without blocking unrelated maps.
+      if(!source.length||!process.argv.includes('--skip-changed-maps'))
+        throw Error('Planimetria o copertina modificata in staging. Riconciliare prima del caricamento.');
+      for(const row of source)if(row.kind==='map')skipped.add(JSON.stringify([campaign,row.id]));
+      skippedAssets++;
+      continue;
+    }
     for(const row of source)if(row.kind==='map')checked.add(JSON.stringify([campaign,row.id]));
     grants.push(file);
   }
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_player_maps '))){
     const [campaign,map]=file.params;
-    if(!checked.has(JSON.stringify([campaign,Number(map)])))
+    const identity=JSON.stringify([campaign,Number(map)]);
+    if(skipped.has(identity))continue;
+    if(!checked.has(identity))
       throw Error('Planimetria giocatore senza originale verificato');
     grants.push(file);
   }
+  if(skippedAssets)console.log('Originali esclusi per modifiche in staging:',skippedAssets,'Mappe associate escluse:',skipped.size);
   for(const file of commands.filter(c=>c.sql.startsWith('INSERT INTO scene_machinery_media '))){
     const [campaign,asset]=file.params;
     const url='/api/media/asset/'+asset;

@@ -56,7 +56,7 @@ if [[ "${IMPORT_INITIAL_DATA:-}" == media || "${IMPORT_INITIAL_DATA:-}" == stock
     grep -Eo 'SQLSTATE\[[A-Z0-9]+\]|[a-z_]+\.php on line [0-9]+|[a-z_]+\.php:[0-9]+|[a-z_]+\.php\([0-9]+\)' "$work/export.log" | head -8 || true
     exit 1; }
   node cloudflare/import.mjs "$work/private" --check
-  if [[ "$IMPORT_INITIAL_DATA" == media ]]; then node cloudflare/import.mjs "$work/private" --append-media; exit 0; fi
+  if [[ "$IMPORT_INITIAL_DATA" == media ]]; then node cloudflare/import.mjs "$work/private" --append-media --skip-changed-maps; exit 0; fi
   if [[ "$IMPORT_INITIAL_DATA" == verify ]]; then exit 0; fi
 fi
 if [[ "${IMPORT_INITIAL_DATA:-}" == "yes" ]]; then
