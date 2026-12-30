@@ -347,6 +347,8 @@ assert.equal((await call('2','trainers/me/inventory','GET',undefined,'1:1:0')).s
 assert.equal((await call('2','archive/notes','POST',{})).status,405);
 assert.equal((await call('2','sync/ticket','POST',{})).status,501);
 const note=await (await call('2','archive/notes')).json();
+assert.equal((await call('1','archive/notes')).status,403);
+assert.equal((await call('2','archive/notes','PUT',{version:note.version,text:'x',trainerId:'3'})).status,400);
 assert.equal((await call('2','archive/notes','PUT',{version:note.version,text:'a'})).status,200);
 assert.equal((await call('2','archive/notes','PUT',{version:note.version,text:'b'})).status,409);
 assert.equal((await (await call('3','archive/notes')).json()).text,'');
@@ -862,6 +864,10 @@ sql.prepare("UPDATE scene_master_state SET data=json_set(data,'$.positions[0]',j
   .run(JSON.stringify({...position,id:200,public_key:observedToken,default_visibility:'unknown',anonymous_kind:'person'}),
     JSON.stringify([{id:2,name:'Nome riservato',trainer_type:'PG'}]));
 sql.exec("INSERT INTO scene_portraits VALUES ('master',2,'portrait-fixture','image/png')");
+const masterRoster=(await (await call('1','admin/location-live')).json()).trainers;
+assert.equal(masterRoster.find(t=>t.id===2).avatarUrl,'/api/media/admin/portrait/2');
+assert.equal((await call('1','media/admin/portrait/2')).status,200);
+assert.equal((await call('3','media/admin/portrait/2')).status,404);
 assert.equal((await (await call('2','locations/me')).json()).selfAvatarUrl,'/api/locations/me/avatar/self');
 assert.equal((await call('2','locations/me/avatar/self')).status,200);
 assert.equal((await call('3','locations/me/avatar/self')).status,404);

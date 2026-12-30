@@ -1,7 +1,7 @@
 import {masterPlacement} from './location-placement.ts';
 import {entityRecord} from './entity-config.ts';
 import {changeVisibility} from './location-visibility.ts';
-import {changePersonalPortrait,personalPortrait} from './portrait-media.ts';
+import {changePersonalPortrait,personalPortrait,servePortrait,type Portrait} from './portrait-media.ts';
 import {broadcastStatus,masterBroadcast} from './silph-live.ts';
 import {sceneChanged} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
@@ -89,6 +89,16 @@ for(const path of ['/player/avatar-upload','/player/avatar']){
       sceneChanged(c.env,c.executionCtx,member.campaignId),path==='/player/avatar'),path==='/player/avatar'?200:201);
   });
 }
+locationsRouter.get('/media/admin/portrait/:id',async c=>{
+  const member=c.get('member'),id=c.req.param('id');
+  if(member.role!=='master'||!(/^[1-9]\d{0,14}$/).test(id))return servePortrait(c.env.MEDIA,undefined);
+  const portrait=await c.env.DB.prepare(`SELECT p.object_key,p.mime FROM scene_portraits p
+    JOIN trainers t ON t.campaign=p.campaign AND t.id=p.trainer
+    WHERE p.campaign=? AND p.trainer=? AND NOT EXISTS(
+      SELECT 1 FROM scene_portrait_overrides o WHERE o.campaign=p.campaign AND o.trainer=p.trainer)`)
+    .bind(member.campaignId,Number(id)).first<Pick<Portrait,'object_key'|'mime'>>();
+  return servePortrait(c.env.MEDIA,portrait??undefined);
+});
 locationsRouter.get('/media/portrait/:id',async(c,next)=>{
   const raw=c.req.param('id');
   if(!/^[1-9]\d{0,14}$/.test(raw))return next();

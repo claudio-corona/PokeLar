@@ -160,7 +160,12 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
     db.prepare('SELECT master_view data FROM location_directory WHERE campaign=? ORDER BY sort_order,location DESC')
       .bind(scope).all<{data:string}>(),
     db.prepare('SELECT data FROM scene_maps WHERE campaign=? ORDER BY map').bind(scope).all<{data:string}>(),
-    db.prepare('SELECT id,name,trainerType trainer_type FROM trainers WHERE campaign=? ORDER BY name,id').bind(scope).all(),
+    db.prepare(`SELECT t.id,t.name,t.trainerType trainer_type,
+      CASE WHEN o.asset IS NOT NULL THEN '/api/media/portrait/'||o.asset
+           WHEN o.trainer IS NULL AND p.trainer IS NOT NULL THEN '/api/media/admin/portrait/'||t.id END avatarUrl
+      FROM trainers t LEFT JOIN scene_portraits p ON p.campaign=t.campaign AND p.trainer=t.id
+      LEFT JOIN scene_portrait_overrides o ON o.campaign=t.campaign AND o.trainer=t.id
+      WHERE t.campaign=? ORDER BY t.name,t.id`).bind(scope).all(),
     db.prepare(`SELECT r.id,trainer requester_trainer_id,CASE WHEN loot_id IS NOT NULL THEN 'collect_loot' WHEN pokemon_id IS NOT NULL THEN 'pokemon_command' WHEN link_id IS NOT NULL THEN 'transfer' ELSE 'move' END action_type,
       status,link_id,command,target_location target_location_id,loot_id,l.item_name loot_name,l.quantity loot_quantity,
       target_map target_map_id,target_x,target_y FROM scene_move_receipts r LEFT JOIN scene_loot l ON l.campaign=r.campaign AND l.id=r.loot_id
