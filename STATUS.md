@@ -18,6 +18,8 @@ Procedere autonomamente tra task liberi e indipendenti, registrando presa in car
 
 ## Riscontri sul codice pubblicato e lavoro residuo
 
+- **2.01** · Etichetta Pokémon usa Grazia per scheda e lancio. Prove ordinarie Entità e Master allineate alla decisione B. Conservate le regole specifiche delle ricette.
+
 - **3.05** · CAMERA verifica luogo e autorizzazioni prima di riutilizzare una ricevuta, come in PHP. Smoke Worker superato, collaudo con PG aperto.
 
 - **1.07** · Lettura cataloghi ripresa una volta se invalidata durante la sincronizzazione nella stessa sessione. Resta la verifica con il PG in staging.

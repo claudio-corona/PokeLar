@@ -21,7 +21,7 @@ const skills = {
   stealth: ['Furtività', 'DEX'],
   empathy: ['Empatia', 'INS'],
   charm: ['Fascino', 'CUT', 'allure'],
-  etiquette: ['Etichetta', 'INS', 'galateo'],
+  etiquette: ['Etichetta', 'CUT', 'galateo'],
   intimidate: ['Intimidire', 'STR/TOU', 'intimidazione'],
   perform: ['Esibizione', 'BEA', 'esibirsi', 'intrattenere'],
   crafts: ['Artigianato', 'INS', 'craft', 'meccanica & craft'],
