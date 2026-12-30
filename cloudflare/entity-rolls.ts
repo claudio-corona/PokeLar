@@ -101,7 +101,8 @@ export function entityTestRoll(input:unknown,profile:RollProfile,trainerId:strin
   const useWill=roll.pushFate===true;
   if(useWill&&(!(vitals.hpCurrent>0)||!(vitals.willCurrent>0)))fail(409,'WILL_UNAVAILABLE','Volontà insufficiente.');
   const successes=raw+(useWill?1:0);
-  const outcome=successes>=difficulty?'success':difficulty-successes>=3?'critical_failure':'failure';
+  const critical=successes===0&&roll.mode!=='successes'&&dice.includes(1);
+  const outcome=successes>=difficulty?'success':critical?'critical_failure':'failure';
   const will=useWill?{before:vitals.willCurrent,after:vitals.willCurrent-1,spent:1,automatic:1,
     protected:true,trainerId:Number(trainerId),pokemonId:host?.id??null}:null;
   return {pool,difficulty,label,formula,dice,successes,outcome,rollMode:roll.mode,

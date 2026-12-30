@@ -31,10 +31,10 @@ TODO disponibile anche se parziale · IN_PROGRESS preso in carico · IMPLEMENTED
 
 | ID | Task e obiettivo | Dipende da | Stato | Criterio di completamento |
 | --- | --- | --- | --- | --- |
-| 2.01 | Validare interpretazioni e cataloghi Pokérole | — | TODO | Decisioni A–E approvate in docs/GAME_RULES.md. Verificare applicazione e cataloghi. Scostamenti classificati in GAME_RULES |
+| 2.01 | Validare interpretazioni e cataloghi Pokérole | — | IN_PROGRESS | Decisioni A–E approvate in docs/GAME_RULES.md. Regola B verificata su prove Entità e area privata Master. Restano gli altri chiamanti e i cataloghi. Scostamenti classificati in GAME_RULES |
 | 2.02 | Collegare Torre di Comando e abilità di forma | — | IMPLEMENTED | Torre di Comando collegata al Worker. Chiavi forma e risoluzione per numero Pokédex disponibili (0081). Pancialterna collegata a fine round. Accendilotta con scelta Master, statistiche e PS condivisi verificata localmente. Gelofaccia verificata in SQLite. Stato Zen verificato localmente per le due varianti. Banco verificato localmente per attesa, arrivo e annullamento. Sciamefusione verificata su due incontri. Restano selvatici e collaudo D1. Confrontati i due planner. Abbinamento singolo e multiplo, bonus, danno, vincolo e rilascio atomici senza dati altrui |
 | 2.03 | Verificare danni, reazioni e automazioni | — | IMPLEMENTED | Precisione, quattro danni, difese, area progressiva, Volontà, rinuncia, fine round e registro concordano nei casi approvati |
-| 2.04 | Completare risoluzione e persistenza delle battaglie | 2.01, 2.02, 2.03 | TODO | A04 e A05 verificati isolatamente, integrazione nei flussi Worker da completare. Profili richiesti per mosse, abilità, strumenti, condizioni, cattura e Mega risolti dal Worker. Rientro, doppia conferma e fine scena preservano schede e inventari Verificare effetti con più bersagli, contrasti e immunità. |
+| 2.04 | Completare risoluzione e persistenza delle battaglie | 2.01, 2.02, 2.03 | IN_PROGRESS | A04 e A05 verificati isolatamente, integrazione nei flussi Worker da completare. Profili richiesti per mosse, abilità, strumenti, condizioni, cattura e Mega risolti dal Worker. Rientro, doppia conferma e fine scena preservano schede e inventari. Verificati localmente effetti Master multi-bersaglio, immunità, attrazione, Piedisvelti e recupero Volontà. Restano contrasti con effetti Master e collaudo D1. |
 
 ## 3.00 — Completamento e stabilizzazione delle funzionalità esistenti
 

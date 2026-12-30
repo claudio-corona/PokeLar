@@ -143,6 +143,8 @@ type PendingAction={
   roll?:BattleRoll;actionKey?:string;actionCost?:number;countsAction?:boolean;
   move?:BattleMove;
   hooks?:MoveHook[];
+  hookDamage?:number;
+  hookEligible?:boolean;
   masterDefinedEffects?:boolean;
   serverDerivedBerry?:boolean;
   berryInventory?:number;
@@ -3724,6 +3726,17 @@ async function addCapturedPokemonToRoster(
   return newDbId;
 }
 
+function isPerTargetHook(h:MoveHook){
+  switch(h.kind){
+    case 'drain': case 'heal-block': case 'psychic-noise': case 'pursuit': case 'spit-up': case 'pain-split':
+      return true;
+    case 'heal-percent': case 'wish': case 'healing-wish': case 'lunar-dance': case 'purify':
+    case 'stat-stage': case 'apply-condition': case 'clear-condition':
+      return h.target==='target';
+    default: return false;
+  }
+}
+
 async function executeMoveHooks(
   db:D1Database,
   campaign:string,
@@ -4113,8 +4126,8 @@ export async function mutateBattle(
     const values=liveTraits(state,p,pokemon.values) as unknown as Record<string,unknown>;
     const stats={...(values.stats??{}) as Record<string,number>};
     if(state.conditions[key]?.paralysis&&!battleConditionImmune(p,'paralysis',null,false)){
-      if(p.abilities?.some(a=>['quick-feet','piedisvelti'].includes(a)))fail(501,'CONDITION_RECOVERY_MODIFIERS_NOT_MIGRATED');
-      if(typeof stats.dex==='number')stats.dex=Math.max(0,stats.dex-2);
+      const quickFeet=!gasSuppressed.has(p)&&!!p.abilities?.some(a=>['quick-feet','piedisvelti'].includes(a));
+      if(typeof stats.dex==='number'&&!quickFeet)stats.dex=Math.max(0,stats.dex-2);
     }
     const formula=kind==='sleep'?'Percezione':kind==='attraction'?'Lealtà o Percezione':'Destrezza + Atletica';
     const pool=battleFormulaPool(formula,{...values,stats});
@@ -4818,7 +4831,6 @@ export async function mutateBattle(
       }
       if(loaded&&p.trainerId)rosterChanges.set(p.trainerId,loaded);
     }
-    if(kind==='move'&&targets.length>1&&hooks.length)fail(501,'MULTI_TARGET_HOOKS_NOT_MIGRATED');
     const parent=typeof body.reactionTo==='string'?state.pending[body.reactionTo]:undefined;
     if(isClash(kind)&&(!parent?.roll||!p.trainerId||!p.pokemonId))fail(409,'CLASH_REQUIRES_POKEMON');
     const defense=!!parent?.roll&&isDefense(kind);
@@ -5149,7 +5161,6 @@ export async function mutateBattle(
     if(pending.kind==='move'&&decision!=='cancel'&&(pending.targets.length||body.targetKey!==undefined)){
       const selected=body.targetKey===undefined?pending.targets[0]:body.targetKey;
       if(typeof selected!=='string'||!pending.targets.includes(selected))fail(404,'TARGET_NOT_FOUND');
-      if(pending.targets.length>1&&pending.hooks?.length)fail(501,'MULTI_TARGET_HOOKS_NOT_MIGRATED');
       if(pending.move?.id&&!pending.roll)fail(409,'ACCURACY_REQUIRED');
       resolutionTargets=[selected];
     }
@@ -5284,7 +5295,7 @@ export async function mutateBattle(
       await consumeBagItem(db,campaign,pending.trainerId,pending.inventoryId,itemFx.maxUses);
       if(itemFx.hpDelta&&itemFx.hpDelta>0){
         const heal=await allowedHealAmount(db,campaign,target,state,itemFx.hpDelta);
-        if(heal>0)appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,state,target,heal,itemFx.willDelta??0);
+        if(heal>0||itemFx.willDelta)appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,state,target,heal,itemFx.willDelta??0);
         else appliedByTarget[target.key]={delta:0,blocked:true};
       }else if(itemFx.willDelta){
         appliedByTarget[target.key]=await applyParticipantHpDelta(db,campaign,state,target,0,itemFx.willDelta);
@@ -5519,6 +5530,7 @@ export async function mutateBattle(
       }
       const shields=new Map(resolutionTargets.map(k=>[k,shieldAgainst(state,pending,k)]));
       let totalDamageDealt=0;
+      let hookEligible=resolutionTargets.length===0;
 
       for(const tkey of resolutionTargets){
         const target=state.participants[tkey];
@@ -5614,7 +5626,7 @@ export async function mutateBattle(
           continue;
         }
         const infatuated=!!source&&battleInfatuated(state,source.key,tkey);
-        if(infatuated&&pending.hooks?.length)fail(501,'INFATUATION_EFFECTS_NOT_MIGRATED');
+        if(!infatuated)hookEligible=true;
         const hadDecoy=(tfx?.decoyHp??0)>0;
         let remainingDmg=infatuated?Math.floor(calc.damage/2):calc.damage;
         if(remainingDmg>0&&tfx?.decoyHp&&tfx.decoyHp>0){
@@ -5642,7 +5654,8 @@ export async function mutateBattle(
         }
         if(remainingDmg>0){
           const applied=await applyParticipantHpDelta(db,campaign,state,target,-remainingDmg,0);
-          totalDamageDealt+=Math.abs(applied.redirected?.delta??applied.delta);
+          const dealt=Math.abs(applied.redirected?.delta??applied.delta);
+          totalDamageDealt+=dealt;
           appliedByTarget[tkey]={...applied,typeMod:calc.typeMod,weatherMod:calc.weatherMod,screenMod:calc.screenMod,...(staged?.damageRule?{damageRule:staged.damageRule}:{}),...(focusSashSaved?{focusSash:true}:{})};
           if(heldBonus(heldCarrier(target),'consumeHeld')&&target.trainerId&&target.pokemonId){
             await consumeEquippedHeld(db,campaign,state,target);
@@ -5710,11 +5723,28 @@ export async function mutateBattle(
         await executeMoveHooks(db,campaign,state,source,state.participants[resolutionTargets[0]],
           [{kind:'drain',ratio:0.5}],totalDamageDealt,newEvents);
       }
-      if(pending.hooks?.length&&!shields.get(resolutionTargets[0])?.negate){
-        const firstTarget=resolutionTargets.length?state.participants[resolutionTargets[0]]:undefined;
-        if(immuneTargets.size>0)fail(501,'IMMUNE_TARGET_HOOKS_NOT_MIGRATED');
-        await executeMoveHooks(db,campaign,state,source,firstTarget,pending.hooks,totalDamageDealt,newEvents);
+      if(pending.hooks?.length){
+        // A resolve request handles one target. Carry only the aggregate to the last request.
+        const target=state.participants[resolutionTargets[0]];
+        const eligible=hookEligible&&!shields.get(resolutionTargets[0])?.negate;
+        if((pending.originalTargets??pending.targets).length<=1){
+          const ordered=eligible?pending.hooks:pending.hooks.filter(h=>h.kind==='recoil'&&totalDamageDealt>0);
+          if(ordered.length)await executeMoveHooks(db,campaign,state,source,target,ordered,totalDamageDealt,newEvents);
+        }else{
+          pending.hookDamage=(pending.hookDamage??0)+totalDamageDealt;
+          pending.hookEligible ||= eligible;
+          const each=pending.hooks.filter(isPerTargetHook);
+          if(eligible&&target&&each.length)
+            await executeMoveHooks(db,campaign,state,source,target,each,totalDamageDealt,newEvents);
+        }
       }
+    }
+
+    // Finalize even when the last target evades or is immune.
+    if(pending.kind==='move'&&pending.hooks?.length&&pending.hookDamage!==undefined&&decision!=='cancel'&&pending.targets.length<=1){
+      const once=pending.hooks.filter(h=>!isPerTargetHook(h)&&
+        (h.kind==='recoil'?(pending.hookDamage??0)>0:pending.hookEligible));
+      if(once.length)await executeMoveHooks(db,campaign,state,source,undefined,once,pending.hookDamage??0,newEvents);
     }
 
     // An area move pays its single sacrifice only after all targets have been resolved.

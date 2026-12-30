@@ -1,4 +1,7 @@
 import './screensaver-upload.smoke.mjs';
+import './ordinary-roll-rules.smoke.mjs';
+import './battle-items-quickfeet.smoke.mjs';
+import './battle-hooks-multi-immune.smoke.mjs';
 import './skill-roll.smoke.mjs';
 import './crafting-flow.smoke.mjs';
 import './progression-planner.smoke.mjs';

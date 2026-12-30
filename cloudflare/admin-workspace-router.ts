@@ -71,7 +71,7 @@ function rollResult(input:ReturnType<typeof rollInput>,dice:number[]):Roll{
  const chance=dice.includes(6);
  const outcome=input.mode==='chance'?(chance?'triggered':'not_triggered')
   :input.mode==='damage'?'raw_successes'
-  :successes>=input.difficulty?'success':input.difficulty-successes>=3?'critical_failure':'failure';
+  :successes>=input.difficulty?'success':successes===0&&dice.includes(1)?'critical_failure':'failure';
  return {...input,pool:input.base+input.modifier,dice,successes,chanceTriggered:chance,outcome,
   createdAt:new Date().toISOString().replace(/\.\d{3}Z$/,'+00:00')};
 }

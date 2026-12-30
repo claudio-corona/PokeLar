@@ -92,7 +92,7 @@ assert.equal(r1.ok,true);
   assert.equal(roll.dice.length,4);
   assert.ok(roll.dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6));
   assert.equal(roll.successes,roll.dice.filter(d=>d>=4).length);
-  assert.equal(roll.outcome,roll.successes>=4?'success':(4-roll.successes>=3?'critical_failure':'failure'));
+  assert.equal(roll.outcome,roll.successes>=4?'success':(roll.successes===0&&roll.dice.includes(1)?'critical_failure':'failure'));
   assert.match(roll.createdAt,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/);
   assert.equal(r1.rolls.length,1);
   assert.deepEqual(r1.rolls[0],roll);

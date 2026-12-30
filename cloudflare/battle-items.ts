@@ -17,6 +17,8 @@ export async function battleItemPayload(db:D1Database,itemId:number|null|undefin
       fail(501,'BATTLE_ITEM_PROFILE_NOT_MIGRATED');
     if(effect.type==='healing'&&Number.isSafeInteger(effect.amount)&&Number(effect.amount)>0)
       payload.hpDelta=(payload.hpDelta??0)+effect.amount!;
+    else if(effect.type==='will'&&Number.isSafeInteger(effect.amount)&&Number(effect.amount)>0)
+      payload.willDelta=(payload.willDelta??0)+effect.amount!;
     else if(effect.type==='cure'&&typeof effect.condition==='string'&&!payload.cureCondition)
       payload.cureCondition=effect.condition;
     else fail(501,'BATTLE_ITEM_PROFILE_NOT_MIGRATED','Effetto strumento da migrare nel combattimento.');
