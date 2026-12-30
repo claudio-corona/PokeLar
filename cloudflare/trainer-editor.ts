@@ -6,6 +6,7 @@ import {rankIndex} from './battle-catalog-moves.ts';
 import {socialKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 import {personalPortraitUrl} from './portrait-media.ts';
+import {personalScreensaverUrl} from './screensaver-media.ts';
 import type {State} from './roster.ts';
 
 type Fields=Record<string,unknown>;
@@ -76,14 +77,15 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
   const body=object(await req.json()),form=skillsOnly?body:object(body.trainerStatus??body);
   const c=m.campaignId,n=Number(id);
   const row=await db.prepare(`SELECT s.master_sheet,s.player_sheet,t.name,t.trnrCode,t.trainerType,t.rank,
-    g.profile,b.pokedollars,o.asset,o.trainer override FROM trainer_sheets s
+    g.profile,b.pokedollars,o.asset,o.trainer override,sv.preset screensaver_preset,sv.asset screensaver_asset,sv.trainer screensaver_override FROM trainer_sheets s
     JOIN trainers t ON t.campaign=s.campaign AND t.id=s.trainer
     JOIN item_progression g ON g.campaign=s.campaign AND g.subject=s.trainer AND g.kind='trainer'
     JOIN trainer_balances b ON b.campaign=s.campaign AND b.trainer=s.trainer
     LEFT JOIN scene_portrait_overrides o ON o.campaign=s.campaign AND o.trainer=s.trainer
+    LEFT JOIN scene_screensaver_overrides sv ON sv.campaign=s.campaign AND sv.trainer=s.trainer
     WHERE s.campaign=? AND s.trainer=? AND s.player_sheet IS NOT NULL AND EXISTS(SELECT 1 FROM imports WHERE name='trainerSheets')`)
     .bind(c,n).first<{master_sheet:string;player_sheet:string;name:string;trnrCode:string|null;trainerType:string;
-      rank:string|null;profile:string;pokedollars:number;asset:number|null;override:number|null}>();
+      rank:string|null;profile:string;pokedollars:number;asset:number|null;override:number|null;screensaver_preset:string|null;screensaver_asset:number|null;screensaver_override:number|null}>();
   if(!row)fail(503,'TRAINER_IMPORT_REQUIRED');
   const master=JSON.parse(row.master_sheet),player=JSON.parse(row.player_sheet);
   const old=master.trainerStatus,patch:Fields={};
@@ -113,10 +115,12 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
     if('publicNotes' in patch)state.trainer.publicNotes=patch.publicNotes as string|null;
     if('masterNotes' in form)master.trainerStatus.masterNotes=text(form.masterNotes)||null;
     for(const k of ['imageUrl','screensaverUrl'])if(k in form){
-      const before=k==='imageUrl'&&row.override!==null?(row.asset===null?null:personalPortraitUrl(row.asset)):old[k]||null;
+      const before=k==='imageUrl'&&row.override!==null?(row.asset===null?null:personalPortraitUrl(row.asset))
+        :k==='screensaverUrl'&&row.screensaver_override!==null?(row.screensaver_asset===null?row.screensaver_preset:personalScreensaverUrl(row.screensaver_asset))
+        :old[k]||null;
       const next=text(form[k],2048)||null;
       if(next===before)continue;
-      if(next!==null||k==='imageUrl'&&row.asset!==null)fail(409,'INVALID_PERSONAL_MEDIA','Usa la gestione dei media personali per cambiare immagine.');
+      if(next!==null||k==='imageUrl'&&row.asset!==null||k==='screensaverUrl'&&row.screensaver_asset!==null)fail(409,'INVALID_PERSONAL_MEDIA','Usa la gestione dei media personali per cambiare immagine.');
       patch[k]=null;
     }
   }

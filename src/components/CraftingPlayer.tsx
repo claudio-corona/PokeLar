@@ -84,7 +84,7 @@ function savePending(key:string,value:string|null){
 }
 // UI-only archive: store opaque identifiers, never requests, notes or tokens.
 function readArchived(key:string):string[]{
-  try{const v:unknown=JSON.parse(localStorage.getItem(key)??'[]');return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'&&/^(review|invite):[0-9]+$/.test(x)).slice(-500):[];}catch{return [];}
+  try{const v:unknown=JSON.parse(localStorage.getItem(key)??'[]');return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'&&/^(?:review:(?:[a-f0-9-]{36}|[0-9]+)|invite:(?:c:)?[0-9]+)$/.test(x)).slice(-500):[];}catch{return [];}
 }
 function obsoleteReview(r:Review,day:Day|undefined):boolean{
   if(!day||day.day===null)return false;
@@ -321,7 +321,7 @@ export function CraftingPlayer({client,membership,onChanged,requestedKind}:{clie
         {(!data.readOnly||foragingDigital||craftingDigital)&&prepVisible&&<div className={kind==='crafting'?'silph-container':'space-y-2'}>
         {kind==='crafting'&&<div className="silph-titolo-container"><h6 className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-orange-400"><SlidersHorizontal className="size-4"/>Opzioni aggiuntive</h6></div>}
         {kind==='foraging'?<EntitySegments label="Modulo facoltativo" value={module} options={[["","Nessuno"],...data.modules.filter(x=>x==='SCAN'||x==='REPAIR'&&['recovery','recycling'].includes(activity)).map(x=>[x,x] as [string,string])]} disabled={busy} onChange={v=>{clear();setModule(v);}}/>:<label className="block text-xs">Modulo facoltativo<select aria-label="Modulo facoltativo" className={masterField} value={module} disabled={busy} onChange={e=>{clear();setModule(e.target.value);}}><option value="">Nessuno</option>{data.modules.filter(x=>kind==='crafting'?r?.mode==='digital'&&x===r.module:x==='SCAN'||(x==='REPAIR'&&['recovery','recycling'].includes(activity))).map(x=><option key={x} value={x}>{x}</option>)}</select></label>}
-        {(foragingDigital||craftingDigital&&r?.mode==='digital')&&<label className="flex gap-2 text-xs"><input type="checkbox" checked={pushFate}
+        {((!data.readOnly&&(kind==='foraging'||r?.mode==='digital'))||foragingDigital||craftingDigital&&r?.mode==='digital')&&<label className="flex gap-2 text-xs"><input type="checkbox" checked={pushFate}
           disabled={busy||data.willCurrent===0&&!pushFate} onChange={event=>{setPushFate(event.target.checked);setPreview(null);}}/>
           Pushing Fate · 1 WP allenatore · +1 successo protetto</label>}
         {kind==='foraging'&&<button className={silphAction} disabled={!canPreview} onClick={()=>void run(requestPreview)}>Calcola anteprima</button>}

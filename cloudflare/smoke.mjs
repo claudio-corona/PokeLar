@@ -1,3 +1,6 @@
+import './screensaver-upload.smoke.mjs';
+import './skill-roll.smoke.mjs';
+import './crafting-flow.smoke.mjs';
 import './progression-planner.smoke.mjs';
 import './repair.smoke.mjs';
 import './audio-reconcile.smoke.mjs';
@@ -1693,7 +1696,7 @@ sql.exec(`INSERT INTO activity_windows
   INSERT INTO activity_budgets
   SELECT campaign,3,CAST(hour/24 AS INTEGER),1,8,2,7 FROM campaign_clock WHERE campaign='master';`);
 const forage=await (await call('3','activities/cf')).json();
-assert.equal(forage.readOnly,true,JSON.stringify(forage));
+assert.equal(forage.readOnly,false,JSON.stringify(forage));
 assert.equal(forage.day.trainerId,3);
 assert.equal(forage.day.available,true);
 assert.equal(forage.day.budget.remainingUT,6);

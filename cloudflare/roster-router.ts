@@ -8,8 +8,22 @@ import {gift,slots,masterTransfer} from './team.ts';
 import {adminPokemon,speciesMoves} from './admin-pokemon.ts';
 import {createTrainer} from './trainer-editor.ts';
 import {roster,sheet} from './roster.ts';
+import {changePersonalScreensaver,personalScreensaver} from './screensaver-media.ts';
 
 export const rosterRouter=new Hono<ApiEnv>();
+for(const path of ['/player/screensaver-upload','/player/screensaver']){
+  rosterRouter.all(path,async c=>{
+    const member=c.get('member');
+    const remove=path==='/player/screensaver';
+    return ok(await changePersonalScreensaver(c.env,member,c.get('session').account.id,c.req.raw,
+      ()=>notifyCampaign(c,'inventory')(['master',...(member.trainerId?[member.trainerId]:[])]),remove),remove?200:201);
+  });
+}
+rosterRouter.get('/media/screensaver/:id',async(c,next)=>{
+  const raw=c.req.param('id');
+  if(!/^[1-9]\d{0,14}$/.test(raw))return next();
+  return personalScreensaver(c.env,c.get('member'),Number(raw));
+});
 
 rosterRouter.get('/admin/trainers',async c=>ok(await trainerIndex(c.env.DB,c.get('member'))));
 for(const path of ['/admin/trainers','/admin/trainers/:source{[1-9][0-9]*}/duplicate']){

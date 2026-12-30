@@ -3,6 +3,7 @@ import {saveTrainer,deriveTrainer} from './trainer-editor.ts';
 import {saveTrainerDex} from './trainer-sheets.ts';
 import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 import {personalPortraitUrl} from './portrait-media.ts';
+import {changePersonalScreensaver,personalScreensaverUrl} from './screensaver-media.ts';
 import {projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {defenseModeJoin,isDefensiveTrait,projectDefense,type DefensiveTraits} from './defensive-traits.ts';
 import {config,type Module} from './devices.ts';
@@ -210,7 +211,7 @@ export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:n
     AND EXISTS(SELECT 1 FROM imports WHERE name='trainerSheets')`).bind(m.campaignId,id).first<Record<string,string>>();
   if(!base?.[column])fail(503,'TRAINER_IMPORT_REQUIRED');
   const trainer=JSON.parse(base[column]) as {trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}};
-  const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance,portrait]=await Promise.all([
+  const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance,portrait,screensaver]=await Promise.all([
     bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
     env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
     env.DB.prepare(`${rosterEffectsSQL}
@@ -227,13 +228,16 @@ export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:n
     env.DB.prepare('SELECT pokedollars FROM trainer_balances WHERE campaign=? AND trainer=?')
       .bind(m.campaignId,id).first<number>('pokedollars'),
     env.DB.prepare('SELECT asset FROM scene_portrait_overrides WHERE campaign=? AND trainer=?')
-      .bind(m.campaignId,id).first<{asset:number|null}>()
+      .bind(m.campaignId,id).first<{asset:number|null}>(),
+    env.DB.prepare('SELECT asset,preset FROM scene_screensaver_overrides WHERE campaign=? AND trainer=?')
+      .bind(m.campaignId,id).first<{asset:number|null;preset:string|null}>()
   ]);
   Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
   trainer.trainerStatus.batteryPercent=base.charge===null?null:Number(base.charge);
   if(balance!==null)trainer.trainerStatus.pokedollars=balance;
   if(portrait)trainer.trainerStatus.imageUrl=portrait.asset===null?null:personalPortraitUrl(portrait.asset);
+  if(screensaver)trainer.trainerStatus.screensaverUrl=screensaver.asset===null?screensaver.preset:personalScreensaverUrl(screensaver.asset);
   trainer.pokelarConfig=config(state.modules);
   trainer.members=await members(env.DB,m,id,state,inventory);
   projectRoster(trainer.trainerStatus,trainer.members,clock,effects.results,defenses.results,progressions.results);
@@ -336,6 +340,8 @@ export async function roster(env:Env,m:Member,account:string,req:Request,path:st
     }
   }else if((req.method==='POST'&&path==='/trainers/me/sync')||(req.method==='PATCH'&&path==='/trainers/me/vitals')){
     const data=await req.json<Fields>();
+    if(path.endsWith('/sync')&&data&&Object.keys(data).length===1&&'screensaverUrl' in data)
+      return changePersonalScreensaver(env,m,account,req,()=>notify(id,false),true,data.screensaverUrl);
     trainer(state,data,path.endsWith('/sync'),id);
     if('borsaItems' in data)layout=await reorder(env.DB,m.campaignId,id,data);
   }else fail(501,'NOT_MIGRATED');

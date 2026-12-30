@@ -6,6 +6,10 @@ type Loss={mode:string;items?:{slug:string;quantity:number}[]};
 export type OutcomeRecipe=Recipe&{
   consume_on_failure:Loss;consume_on_critical_failure:Loss;
 };
+export type CraftingRollOverride={
+  mode:'manual'|'successes';
+  evidence:number|number[];
+};
 
 function die(){
   const limit=4294967292;
@@ -14,11 +18,27 @@ function die(){
   return buffer[0]%6+1;
 }
 
-export function craftingOutcome(recipe:OutcomeRecipe,inputs:Record<string,number>,pool:number|null,pushFate:boolean){
-  if(pool!==null&&(!Number.isSafeInteger(pool)||pool<0||pool>1000)||pool===null&&pushFate)
+export function craftingOutcome(
+  recipe:OutcomeRecipe,
+  inputs:Record<string,number>,
+  pool:number|null,
+  pushFate:boolean,
+  options?:{rollOverride?:CraftingRollOverride;extraDice?:number}
+){
+  const extraDice=options?.extraDice??0;
+  const rollOverride=options?.rollOverride;
+  if(pool!==null&&(!Number.isSafeInteger(pool)||pool<0||pool>1000)||pool===null&&(pushFate||rollOverride||extraDice>0))
     fail(409,'CRAFTING_INVALID_POOL');
-  const dice=pool===null?null:Array.from({length:pool},die);
-  const rawSuccesses=dice?countActivitySuccesses(dice):null;
+  if(!Number.isSafeInteger(extraDice)||extraDice<0||extraDice>1)
+    fail(409,'CRAFTING_INVALID_POOL');
+  const rollMode=pool===null?'no_roll':rollOverride?.mode??'digital';
+  const dice=pool===null?null
+    :rollOverride?.mode==='manual'?rollOverride.evidence as number[]
+    :rollOverride?.mode==='successes'?null
+    :Array.from({length:pool+extraDice},die);
+  const rawSuccesses=pool===null?null
+    :rollOverride?.mode==='successes'?rollOverride.evidence as number
+    :countActivitySuccesses(dice!);
   const successes=rawSuccesses===null?null:rawSuccesses+Number(pushFate);
   const threshold=successes??recipe.roll_policy.automatic_outcome_threshold;
   if(threshold===undefined||!Number.isSafeInteger(threshold)||threshold<0)fail(409,'CRAFTING_INVALID_OUTCOME');
@@ -42,5 +62,5 @@ export function craftingOutcome(recipe:OutcomeRecipe,inputs:Record<string,number
     fail(409,'CRAFTING_INVALID_LOSS');
   return {status:produced?'succeeded':'failed',critical,outputs,consumed,
     automaticThreshold:pool===null?threshold:null,
-    roll:{mode:pool===null?'no_roll':'digital',dice,successes,...(pushFate?{rawSuccesses,automatic:1,willFate:true}:{})}};
+    roll:{mode:rollMode,dice,successes,...(pushFate?{rawSuccesses,automatic:1,willFate:true}:{})}};
 }

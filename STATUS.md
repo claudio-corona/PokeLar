@@ -1,6 +1,6 @@
 # PokeLar · Stato della migrazione Cloudflare
 
-Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`. Nessun deploy o intervento sui dati.
+Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`. Collaudo in corso su Cloudflare staging.
 
 ## Lavori in corso
 
@@ -13,7 +13,7 @@ Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qua
 
 ## Riscontri sul codice pubblicato e lavoro residuo
 
-- **1.08 e 2.01** · [Guida di staging](docs/COLLAUDO_CLOUDFLARE.md) su base `07212fd`. Verificare disponibilità del workflow sul ramo predefinito prima del primo avvio. Staging pubblicato con run 52718773679. Corretto il 503 di login riprodotto su workerd (redirect non supportato). Fix 503 pubblicato (b8d24cb). D1 di staging ha restituito revisioni con suffisso .0. Migrazione 0084 e import corretto, login e refresh verificati con client reale e Google simulato. Resta verifica sullo staging con account reale. Decisioni A–E registrate in [GAME_RULES](docs/GAME_RULES.md). Da controllare anche la gestione dei soli successi dichiarati senza facce.
+- **1.08 e 2.01** · [Guida di staging](docs/COLLAUDO_CLOUDFLARE.md) su base `07212fd`. Staging pubblicato con run 52718773679. Corretto il 503 di login riprodotto su workerd (redirect non supportato). Fix 503 pubblicato (b8d24cb). D1 di staging ha restituito revisioni con suffisso .0. Migrazione 0084 e import corretto, login e refresh verificati con client reale e Google simulato. Accesso Google reale confermato in staging dopo 35cce92. Restano refresh e prove multiutente reali. Decisioni A–E registrate in [GAME_RULES](docs/GAME_RULES.md). Da controllare anche la gestione dei soli successi dichiarati senza facce.
 
 - **1.06** · Presa in carico rilasciata alla consegna: parità amministrativa residua pubblicata su `cloudflare` (`933d844` + fix `78e07af`, CI staging verde) — CRUD cataloghi Master, rifiuto 409 delle vecchie operazioni per nome di magazzino e mensa, scritture inventario (`PATCH/DELETE /api/admin/inventory/:id`), private workspace (`POST /admin/private-workspace/roll` + note, migrazione 0083) e pulizia campagna (`POST /admin/campaign/cleanup`: conferma, ambiti, transizioni di reset, guardie di ritenzione PHP riprodotte e isolamento), tutti con smoke dedicati nel Worker. Famiglie Luoghi/Entità rimandate a 3.04. Restano verifica media e collaudo D1 su staging.
 
@@ -36,9 +36,9 @@ Gap veri (viste montate raggiungibili → 501), per task proprietario:
 
 - **1.06** parità amministrativa (residuo): chiusi anche `PATCH/DELETE /api/admin/inventory/:id`, `POST /api/admin/private-workspace/roll` + `PUT .../notes` (migrazione 0083) e `POST /api/admin/campaign/cleanup` (conferma, ambiti, transizioni di reset, guardie di ritenzione PHP riprodotte come NOT EXISTS statici e isolamento, con smoke dedicato). Famiglie Luoghi/Entità (`POST /api/admin/locations`, `PUT/DELETE /api/admin/locations/:id`, `DELETE /api/admin/location-loot/:id`, `GET /api/admin/requests`) rimandate a 3.04. Chiusi in precedenza: CRUD Master `{abilities,items,moves,move-properties,natures,species}` (+`/:id`) e `POST /api/warehouse/withdraw` / `POST /api/mensa/purchase` (contratto di distribuzione a nome dismessa).
 - **3.01** progressione: `GET/POST /api/progression/{me,pokemon/:id,trainer/:id}` (registrato solo `/rules`).
-- **3.02** · Catalogo giocatore e Master, configurazione, anteprima, avvio, conclusione e riconciliazione REPAIR su 0082. Verificati in SQLite replay, addebito UT, isolamento, sospensione e revisione Master obsoleta. Il blocco per attività in corso riguarda solo REPAIR. Resta `POST /api/activities/skill/roll`. Per questa rotta e 3.01 è disponibile il modulo puro `cloudflare/progression-planner.ts` con smoke, da collegare alle rotte di competenza di Qwen per la progressione.
+- **3.02** · Catalogo giocatore e Master, configurazione, anteprima, avvio, conclusione e riconciliazione REPAIR su 0082. Verificati in SQLite replay, addebito UT, isolamento, sospensione e revisione Master obsoleta. Il blocco per attività in corso riguarda solo REPAIR. Su 0085 il tiro con Volontà usa progression-planner, con registro e ricevuta atomici. Su 0087 crafting e raccolta condividono le viste di inviti e revisioni Master. Il numero 0084 era già assegnato alla revisione campagna. Da collaudare in staging con due PG e Master.
 - **3.04** luoghi e terminali: `PATCH /api/admin/location-live/requests/:id` — la rotta è registrata solo come `PUT` (mismatch di metodo); `GET /api/admin/location-preview/:viewer`; `GET/POST /api/rocket/terminal` (RocketTouchScreen).
-- **Da assegnare**: `POST /api/player/screensaver-upload` (screensaver personalizzato, `PokelarChassis`).
+- **1.07** · Screensaver personale su 0086. Upload su R2, lettura autenticata per PG proprietario e Master della campagna, ripristino e preset da PokelarChassis. Da verificare sul dispositivo dopo refresh.
 
 Codice morto nel client (funzioni senza uso nei componenti montati → non percorsi necessari): import-csv, CRUD admin warehouse/mensa (+movimenti/transazioni), diagnostics e migrazioni additive, transfer inventario, update/save loot, `fetchRocketTerminal`.
 

@@ -12,7 +12,7 @@ export type Recipe={
   recipe_id:string;recipe_revision?:string;name:string;category:string;visibility:string;time_ut:number;
   station:{specialization:string;min_level:number;extra_capabilities:string[]};
   ingredients:Ingredient[];main_item:{slug:string;name:string};outcomes:{min_successes:number;outputs:Output[]}[];
-  roll_policy:{mode:string;automatic_outcome_threshold?:number};attribute_key:'insight'|'dexterity'|'clever';skill_key:string;
+  roll_policy:{mode:string;automatic_min_skill?:number;automatic_outcome_threshold?:number};attribute_key:'insight'|'dexterity'|'clever';skill_key:string;
   difficulty:number;module_bonus_dice:number;is_recycling:boolean;master_review_required?:boolean;module_id:string|null;
   _recipeRefs?:Reference[];
 };

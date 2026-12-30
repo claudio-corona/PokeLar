@@ -1,8 +1,9 @@
 import {craftingReceipt,resolveCrafting} from './crafting-resolve.ts';
-import {prepareCrafting} from './crafting-preview.ts';
 import {saveCraftingRecipe,saveCraftingStation} from './crafting-editor.ts';
 import {masterCraftingRecipes,playerCraftingCatalogue} from './crafting-catalogue.ts';
 import {foragingCooperation,foragingInviteHistory,inviteForaging,updateForagingInvite} from './foraging-invites.ts';
+import {craftingInviteRows,inviteCrafting,isCraftingInviteId,updateCraftingInvite} from './crafting-invites.ts';
+import {authorizedCrafting,decideCraftingReview,hasCraftingReview,listCraftingReviews,requestCraftingReview} from './crafting-reviews.ts';
 import {activityHistory} from './activity-history.ts';
 import {foragingReceipt,resolveForaging} from './foraging-resolve.ts';
 import {foragingSupport} from './foraging-preview.ts';
@@ -29,18 +30,43 @@ for(const master of [false,true]){
 
 activitiesRouter.post('/activities/cf/preview',async c=>{
   const body=await c.req.json<{kind?:unknown;command?:unknown}>().catch(()=>null);
-  if(body?.kind==='crafting')return ok((await prepareCrafting(c.env.DB,c.get('member'),c.get('session').account.id,body.command)).summary);
+  if(body?.kind==='crafting'){
+    const {plan}=await authorizedCrafting(c.env.DB,c.get('member'),c.get('session').account.id,body.kind,body.command);
+    return ok(plan.summary);
+  }
   const {plan}=await authorizedForaging(c.env.DB,c.get('member'),c.get('session').account.id,body?.kind,body?.command);
   return ok(plan.summary);
 });
-activitiesRouter.get('/activities/cf/reviews',async c=>ok(await listForagingReviews(
+const mergedReviews=async(db:D1Database,member:Parameters<typeof listForagingReviews>[1],account:string,master:boolean)=>{
+  const [foraging,crafting]=await Promise.all([
+    listForagingReviews(db,member,account,master),
+    listCraftingReviews(db,member,account,master),
+  ]);
+  const reviews=[...foraging.reviews,...crafting].sort((a,b)=>{
+    const ap=a.status==='pending'?0:1,bp=b.status==='pending'?0:1;
+    if(ap!==bp)return ap-bp;
+    return b.id.localeCompare(a.id);
+  }).slice(0,100);
+  return {ready:true,writable:foraging.writable,reviews};
+};
+activitiesRouter.get('/activities/cf/reviews',async c=>ok(await mergedReviews(
   c.env.DB,c.get('member'),c.get('session').account.id,false)));
-activitiesRouter.get('/admin/activities/cf/reviews',async c=>ok(await listForagingReviews(
+activitiesRouter.get('/admin/activities/cf/reviews',async c=>ok(await mergedReviews(
   c.env.DB,c.get('member'),c.get('session').account.id,true)));
-activitiesRouter.post('/activities/cf/request-review',async c=>ok(await requestForagingReview(
-  c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
-activitiesRouter.post('/admin/activities/cf/decide-review',async c=>ok(await decideForagingReview(
-  c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
+activitiesRouter.post('/activities/cf/request-review',async c=>{
+  const body=await c.req.json<{kind?:unknown}>().catch(()=>null);
+  return ok(body?.kind==='crafting'
+    ?await requestCraftingReview(c.env.DB,c.get('member'),c.get('session').account.id,body)
+    :await requestForagingReview(c.env.DB,c.get('member'),c.get('session').account.id,body));
+});
+activitiesRouter.post('/admin/activities/cf/decide-review',async c=>{
+  const body=await c.req.json<{id?:unknown}>().catch(()=>null);
+  const member=c.get('member');
+  if(await hasCraftingReview(c.env.DB,member.campaignId,body?.id)){
+    return ok(await decideCraftingReview(c.env.DB,member,c.get('session').account.id,body));
+  }
+  return ok(await decideForagingReview(c.env.DB,member,c.get('session').account.id,body));
+});
 for(const cooperative of [false,true]){
   activitiesRouter.post('/activities/cf/'+(cooperative?'execute-invite':'resolve'),async c=>{
     const member=c.get('member');
@@ -48,24 +74,49 @@ for(const cooperative of [false,true]){
     const notify=(helper?:string)=>notifyCampaign(c,'inventory')([
       'master',...(member.trainerId?[member.trainerId]:[]),...(helper?[helper]:[])
     ]);
-    if(!cooperative&&body?.kind==='crafting')return ok(await resolveCrafting(
-      c.env.DB,member,c.get('session').account,body,notify));
+    if((!cooperative&&body?.kind==='crafting')||(cooperative&&isCraftingInviteId(body?.id)))
+      return ok(await resolveCrafting(c.env.DB,member,c.get('session').account,body,notify,cooperative));
     return ok(await resolveForaging(c.env.DB,member,c.get('session').account,body,notify,cooperative));
   });
 }
-activitiesRouter.get('/activities/cf/collaboration',async c=>ok(await foragingCooperation(
-  c.env.DB,c.get('member'),c.get('session').account.id)));
-activitiesRouter.post('/activities/cf/invite',async c=>ok(await inviteForaging(
-  c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
+activitiesRouter.get('/activities/cf/collaboration',async c=>{
+  const member=c.get('member'),account=c.get('session').account.id;
+  const [foraging,crafting]=await Promise.all([
+    foragingCooperation(c.env.DB,member,account),
+    craftingInviteRows(c.env.DB,member,account,false),
+  ]);
+  return ok({...foraging,proposals:[...foraging.proposals,...crafting]});
+});
+activitiesRouter.post('/activities/cf/invite',async c=>{
+  const body=await c.req.json<{kind?:unknown}>().catch(()=>null);
+  return ok(body?.kind==='crafting'
+    ?await inviteCrafting(c.env.DB,c.get('member'),c.get('session').account.id,body)
+    :await inviteForaging(c.env.DB,c.get('member'),c.get('session').account.id,body));
+});
 for(const cancel of [false,true]){
-  activitiesRouter.post('/activities/cf/'+(cancel?'cancel-invite':'decide-invite'),async c=>ok(await updateForagingInvite(
-    c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null),cancel)));
+  activitiesRouter.post('/activities/cf/'+(cancel?'cancel-invite':'decide-invite'),async c=>{
+    const body=await c.req.json<{id?:unknown}>().catch(()=>null);
+    return ok(isCraftingInviteId(body?.id)
+      ?await updateCraftingInvite(c.env.DB,c.get('member'),c.get('session').account.id,body,cancel)
+      :await updateForagingInvite(c.env.DB,c.get('member'),c.get('session').account.id,body,cancel));
+  });
 }
 for(const master of [false,true]){
   const path=(master?'/admin':'')+'/activities/invites';
-  activitiesRouter.get(path,async c=>ok(await foragingInviteHistory(c.env.DB,c.get('member'),c.get('session').account.id,master)));
-  activitiesRouter.get(path+'/:before',async c=>ok(await foragingInviteHistory(
-    c.env.DB,c.get('member'),c.get('session').account.id,master,c.req.param('before'))));
+  activitiesRouter.get(path+'/:before?',async c=>{
+    const member=c.get('member'),account=c.get('session').account.id;
+    const before=c.req.param('before');
+    // Keep independent cursors when both histories have more pages.
+    const pair=before?.match(/^([1-9]\d{0,14})~(c:[1-9]\d{0,14})$/);
+    const f=pair?.[1]??(isCraftingInviteId(before)?undefined:before);
+    const k=pair?.[2]??(isCraftingInviteId(before)?before:undefined);
+    const [foraging,crafting]=await Promise.all([
+      before&&!f?{rows:[],nextBefore:null}:foragingInviteHistory(c.env.DB,member,account,master,f),
+      before&&!k?[]:craftingInviteRows(c.env.DB,member,account,master,k),
+    ]);
+    const next=[foraging.nextBefore,crafting.length>20?crafting[19].id:null].filter(Boolean).join('~');
+    return ok({ready:true,rows:[...foraging.rows,...crafting.slice(0,20)],nextBefore:next||null});
+  });
 }
 activitiesRouter.get('/activities/cf/receipt/:key',async c=>{
   const args=[c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('key')] as const;
@@ -223,7 +274,7 @@ activitiesRouter.get('/activities/cf',async c=>{
   const equipped=JSON.parse(state.equipped_modules??'[]') as Module[];
   const modules=state.powered&&!state.suspended?['SCAN','REPAIR','MED'].filter(id=>equippedModuleLevel(equipped,id)):[];
   const crafting=current&&!state.suspended?await playerCraftingCatalogue(db,member,current.locationId):null;
-  return ok({ready:true,readOnly:true,foragingDigital:true,craftingDigital:true,willCurrent:state.will_current??0,
+  return ok({ready:true,readOnly:false,willCurrent:state.will_current??0,
     day,current,foragingLocations,suspended:!!state.suspended,
     resources:foragingLocations.find(location=>location.locationId===current?.locationId)??null,
     recipes:crafting?.recipes??[],stations:crafting?.stations??[],portable:crafting?.portable??[],
@@ -235,4 +286,12 @@ activitiesRouter.get('/activities/cf/cover/:location/:asset',async c=>{
   const {location,asset}=c.req.param();
   if(![location,asset].every(id=>/^[1-9]\d{0,14}$/.test(id)))fail(404,'MEDIA_NOT_AVAILABLE');
   return locationCover(c.env.DB,c.env.MEDIA,c.get('member'),Number(location),Number(asset),true);
+});
+
+activitiesRouter.post('/activities/skill/roll',async c=>{
+  const {performSkillRoll}=await import('./skill-roll.ts');
+  const member=c.get('member');
+  const result=await performSkillRoll(c.env.DB,member,c.get('session').account,await c.req.json().catch(()=>null));
+  notifyCampaign(c,'inventory')(['master',...(member.trainerId?[member.trainerId]:[])]);
+  return ok(result);
 });
