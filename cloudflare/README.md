@@ -2,6 +2,8 @@
 
 Prima di procedere controllare [stato](../STATUS.md), [importazione e salvaguardie](../docs/DATABASE.md) e [workflow](../.github/workflows/cloudflare.yml). I comandi locali sono nel [README](../README.md).
 
+Prima del primo avvio seguire la [guida al collaudo](../docs/COLLAUDO_CLOUDFLARE.md), compreso il controllo del workflow sul ramo predefinito.
+
 ## Pubblicazione su GitHub Actions
 
 Ogni push su `cloudflare` esegue build, smoke, dry run e verifica di conversione su MariaDB temporanea isolata a partire dal blob SQL verificato per hash. Il token Cloudflare è disponibile solo nel passo remoto manuale.

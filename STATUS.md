@@ -13,6 +13,8 @@ Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qua
 
 ## Riscontri sul codice pubblicato e lavoro residuo
 
+- **1.08 e 2.01** · [Guida di staging](docs/COLLAUDO_CLOUDFLARE.md) su base `07212fd`. Verificare disponibilità del workflow sul ramo predefinito prima del primo avvio. Nessuna pubblicazione remota del Worker. Decisioni A–E registrate in [GAME_RULES](docs/GAME_RULES.md). Da controllare anche la gestione dei soli successi dichiarati senza facce.
+
 - **1.06** · Presa in carico rilasciata alla consegna: parità amministrativa residua pubblicata su `cloudflare` (`933d844` + fix `78e07af`, CI staging verde) — CRUD cataloghi Master, rifiuto 409 delle vecchie operazioni per nome di magazzino e mensa, scritture inventario (`PATCH/DELETE /api/admin/inventory/:id`), private workspace (`POST /admin/private-workspace/roll` + note, migrazione 0083) e pulizia campagna (`POST /admin/campaign/cleanup`: conferma, ambiti, transizioni di reset, guardie di ritenzione PHP riprodotte e isolamento), tutti con smoke dedicati nel Worker. Famiglie Luoghi/Entità rimandate a 3.04. Restano verifica media e collaudo D1 su staging.
 
 - **1.05, 2.02–2.04, 3.02** · Integrate le quattro patch su base `fdabe77`. I 14 smoke sono inclusi nella suite Worker. A04 e A05 aggiungono 12 moduli puri, senza sostituire i gestori delle forme già attivi. Riparazioni con schema `0082_repair.sql` e vincolo di campagna, sette rotte Hono registrate e verificate localmente. Gli strumenti di recupero audio restano disponibili come riferimento facoltativo.

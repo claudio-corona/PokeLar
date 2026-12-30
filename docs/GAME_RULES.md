@@ -17,6 +17,16 @@ In caso di dubbio confrontare fonte autorizzata, decisione del proprietario, PHP
 | Forza il destino | 1 Volontà per un successo nei momenti ammessi. Proposta solo se determinante, con modalità su prenotazione. Mai spendere senza scelta |
 | Console | Mostrare i limiti sulla scheda. Consentire al Master eccezioni per PNG e Pokémon. Centro Pokémon ripristina la salute dei Pokémon dei PG lasciando invariata la Volontà |
 
+### Decisioni 2.01 approvate per la migrazione
+
+- A. Etichetta usa Grazia + Etichetta anche per i Pokémon.
+- B. Nelle prove ordinarie zero successi e almeno un dado con faccia 1 producono un fallimento critico. Zero successi senza 1 sono un fallimento normale. Se vengono dichiarati solo i successi, lo zero da solo non dimostra la presenza di un 1.
+- C. Cambio senza riserva valida. L'azione si consuma, danni e malus restano, nessun cambio e nessun consumo del limite dei cambi.
+- D. Evoluzioni con soglie ambigue. La decisione spetta al Master. Nessuna soglia universale aggiunta.
+- E. Mosse narrative o particolari. Automatizzare i calcoli determinabili e sottoporre al Master solo le decisioni residue.
+
+Queste sono decisioni del proprietario. La loro approvazione non certifica la parità del codice.
+
 ## Comportamento osservato nel codice e verifiche aperte
 
 | Area | Implementazione | Verifica da chiudere |
