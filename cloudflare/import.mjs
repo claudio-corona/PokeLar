@@ -9,7 +9,7 @@ import {groups,migrate} from './schema.mjs';
 const stock=Object.values(groups).flat();
 let pending=Object.keys(groups);
 const [, ,dir,mode='--check']=process.argv;
-if(!dir||!['--check','--audit-staging','--audit-audio','--apply-staging','--append-media','--stock'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
+if(!dir||!['--content','--check','--audit-staging','--audit-audio','--apply-staging','--append-media','--stock'].includes(mode))throw Error('Indica la directory e --check o --apply-staging');
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const rawRows=readFileSync(join(dir,'rows.jsonl'),'utf8').trim();
 const rows=rawRows?rawRows.split('\n').filter(Boolean).map(line=>JSON.parse(line)):[];
@@ -111,6 +111,17 @@ async function checkPrivateBucket(){
   const custom=await (await api('/r2/buckets/'+bucket+'/domains/custom')).json();
   if(managed.result?.enabled!==false||!Array.isArray(custom.result?.domains)||custom.result.domains.some(d=>d.enabled!==false))
     throw Error('Verificare che il bucket R2 sia privato');
+}
+if(mode==='--content'){
+  await checkPrivateBucket();
+  const baseline=readFileSync(process.argv[4],'utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const {syncContent}=await import('./staging-content.mjs');
+  await syncContent(db,baseline,query,async key=>{
+    const path='/r2/buckets/'+bucket+'/objects/'+key;
+    await api(path,'PUT',bytes(key));
+    if(hash(Buffer.from(await (await api(path)).arrayBuffer()))!==key.slice(-64))throw Error('Verifica R2 fallita');
+  });
+  process.exit(0);
 }
 if(mode==='--audit-staging'){
   await checkPrivateBucket();

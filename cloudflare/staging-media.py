@@ -46,6 +46,11 @@ if __name__ == '__main__':
     if json.loads(get('domains/managed'))['result']['enabled'] is not False or any(
         item['enabled'] is not False for item in json.loads(get('domains/custom'))['result']['domains']):
         raise ValueError('Bucket non privato')
+    if len(sys.argv)>2 and sys.argv[2]=='content':
+        dump = get('objects/database-3.0.sql', 3000000)
+        if hashlib.sha256(dump).hexdigest() != '753eb7dffed4d8559ed94cc161d3e3fb89439c7e49033114dd714c7730346112':
+            raise ValueError('Dump diverso dalla copia verificata')
+        (root / 'source.sql').write_bytes(dump)
     archive = root / 'uploads.zip'
     archive.write_bytes(get('objects/uploads.zip', 160000000))
     unpack(archive, root / 'uploads')
