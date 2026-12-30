@@ -2,24 +2,24 @@
 
 Principio fondamentale: **fallo com'era prima, ma che funzioni su Cloudflare.**
 PokeLar è un'applicazione già esistente: non progettiamo un nuovo prodotto, migriamo l'originale.
-Il codice originale è la specifica funzionale della migrazione.
+Il codice PHP originale è il riferimento funzionale della migrazione. La priorità è un'applicazione funzionante, non un'architettura perfetta: se una funzionalità funzionava nel vecchio PokeLar, deve funzionare allo stesso modo nel nuovo.
 
 ## Perimetro
 
 - Lavora esclusivamente sul branch `cloudflare`; allinea con `origin/cloudflare` prima di iniziare.
 - Priorità alle fasi 0.00–3.00. Le espansioni dalla fase 4.00 sono congelate: nessun agente può prenderle in carico senza sblocco esplicito del proprietario.
-- Mantieni funzionalità, comportamento, interfaccia e regole di gioco originali, salvo modifiche esplicitamente approvate. Conserva la UI quando basta intervenire sul backend.
+- Mantieni il comportamento originale e i contratti API esistenti, con frontend e regole di gioco invariati salvo modifiche esplicitamente approvate. Conserva la UI quando basta intervenire sul backend.
 - Adatta direttamente il codice a Workers, D1 e R2 e riutilizza il codice Cloudflare già funzionante (router Hono, helper, smoke e controlli esistenti).
 - Non riprogettare funzionalità esistenti senza necessità tecnica concreta. Correggi i problemi reali che riscontri; non ampliare il prodotto.
 
 ## Metodo
 
 - Privilegia l'implementazione rispetto all'analisi prolungata. Evita riletture ripetitive degli stessi file.
-- Non produrre documenti intermedi, specifiche, planner o astrazioni se non strettamente necessari.
+- Non produrre documenti intermedi, specifiche, planner, astrazioni o test ridondanti se non strettamente necessari.
 - Confronta il contratto con il PHP di riferimento senza modificarlo; mantieni ID e chiavi tecniche e i testi per gli utenti in italiano così come nell'originale.
 - Usa [GAME_RULES](docs/GAME_RULES.md): nessuna regola inventata.
 - Esegui verifiche proporzionate a complessità e rischi: smoke locali e TypeScript quando cambiano codice o rotte, `php -l` solo sui file PHP modificati, dati sintetici isolati nei test.
-- Privilegia il collaudo funzionale in staging rispetto all'accumulo di verifiche teoriche.
+- Privilegia il collaudo funzionale in staging rispetto all'accumulo di verifiche teoriche e verifica che la funzionalità sia realmente utilizzabile.
 - Aggiorna ROADMAP e STATUS in modo sintetico: registra la presa in carico all'inizio e aggiorna solo la tua sezione alla consegna.
 
 ## Coordinamento
