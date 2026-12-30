@@ -13,6 +13,8 @@ import {activityDay,updateActivityDay} from './activity-day.ts';
 import {trainingCatalog} from './training-catalog.ts';
 import {trainingRequest,trainingSessionStart,trainingRoll,trainingDecide,trainingReconcile} from './training.ts';
 import {TRAINING_ERRORS} from './training-types.ts';
+import {repairCatalog,repairConfigure,repairPreview,repairStart,repairFinish,repairReconcile} from './repair.ts';
+import {sceneChanged} from './sync.ts';
 import {Hono} from 'hono';
 import {fail} from './auth.ts';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
@@ -143,6 +145,31 @@ activitiesRouter.post('/admin/activities/training/reconcile',async c=>{
   return ok(await trainingReconcile(c.env.DB,c.get('member'),c.get('session').account.id,body.sessionId,body.requestKey,body.command));
 });
 
+
+activitiesRouter.get('/activities/repair',async c=>ok(await repairCatalog(
+  c.env.DB,c.get('member'),c.get('session').account.id,false)));
+activitiesRouter.get('/admin/activities/repair',async c=>ok(await repairCatalog(
+  c.env.DB,c.get('member'),c.get('session').account.id,true)));
+activitiesRouter.put('/admin/activities/repair/config',async c=>ok(await repairConfigure(
+  c.env.DB,c.get('member'),c.get('session').account.id,await c.req.json().catch(()=>null))));
+activitiesRouter.post('/activities/repair/preview',async c=>ok(await repairPreview(
+  c.env.DB,c.get('member'),await c.req.json().catch(()=>null))));
+activitiesRouter.post('/activities/repair/start',async c=>{
+  const member=c.get('member');
+  const notify=(trainerId:string)=>notifyCampaign(c,'inventory')(['master',trainerId]);
+  return ok(await repairStart(c.env.DB,member,c.get('session').account.id,await c.req.json().catch(()=>null),notify));
+});
+activitiesRouter.post('/admin/activities/repair/finish',async c=>{
+  const member=c.get('member');
+  const notify=(trainerId:string)=>notifyCampaign(c,'inventory')(['master',trainerId]);
+  return ok(await repairFinish(c.env.DB,member,c.get('session').account.id,await c.req.json().catch(()=>null),
+    notify,sceneChanged(c.env,c.executionCtx,member.campaignId)));
+});
+activitiesRouter.post('/admin/activities/repair/reconcile',async c=>{
+  const member=c.get('member');
+  const notify=(trainerId:string)=>notifyCampaign(c,'inventory')(['master',trainerId]);
+  return ok(await repairReconcile(c.env.DB,member,c.get('session').account.id,await c.req.json().catch(()=>null),notify));
+});
 
 activitiesRouter.get('/activities/cf',async c=>{
   const member=c.get('member');

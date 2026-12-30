@@ -1,3 +1,5 @@
+import './progression-planner.smoke.mjs';
+import './repair.smoke.mjs';
 import './audio-reconcile.smoke.mjs';
 import './battle-charges-and-cover.smoke.mjs';
 import './battle-form-transition-planner.smoke.mjs';
