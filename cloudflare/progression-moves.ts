@@ -25,7 +25,7 @@ function isPlainObject(value:unknown):value is Fields{
   return value!==null&&typeof value==='object'&&!Array.isArray(value);
 }
 
-async function speciesProfile(db:D1Database,speciesId:number):Promise<Fields|null>{
+export async function speciesProfile(db:D1Database,speciesId:number):Promise<Fields|null>{
   const row=await db.prepare('SELECT profile FROM dex_species WHERE species=?')
     .bind(speciesId).first<{profile:string|null}>();
   if(!row||!row.profile)return null;
@@ -61,7 +61,7 @@ async function linkSpeciesIds(db:D1Database,links:readonly EvolutionLink[]):Prom
 }
 
 /** Catalogue move by IT/EN name or slug (admin-catalog-router.ts lookup idiom). */
-async function catalogMove(db:D1Database,name:string):Promise<MoveCatalogEntry|null>{
+export async function catalogMove(db:D1Database,name:string):Promise<MoveCatalogEntry|null>{
   const row=await db.prepare(`SELECT id,record FROM battle_move_catalog
     WHERE record->>'$.name_en'=? COLLATE NOCASE OR record->>'$.name_it'=? COLLATE NOCASE OR record->>'$.slug'=? COLLATE NOCASE
     ORDER BY id LIMIT 1`)

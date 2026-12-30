@@ -49,6 +49,7 @@ import {
   type ProgressionState,
 } from './progression-planner.ts';
 import {pokemonMoveOptions,technicalMoveList} from './progression-moves.ts';
+import {evolutionBattleBlock} from './progression-evolutions.ts';
 
 type Fields=Record<string,unknown>;
 type Bucket='attributes'|'social'|'skills';
@@ -261,33 +262,10 @@ export async function runProgressionAction(db:D1Database,args:{
   if(typeof action!=='string'||!ALLOWED_ACTIONS.includes(action))fail(503,'CAM_ROUTE_NOT_READY',CAM_DENY);
 
   // (5) Evolution battle block, pokemon only (progression.php:862;
-  // pokemon_evolution.php:220-234). Participants is a record keyed by member.
+  // pokemon_evolution.php:220-234). Shared with the GET payload (spec B.3).
   if(isPokemon){
-    const form=asObject(asObject(card?.battleProfile).battlePersistentForm);
-    if(Object.keys(form).length>0){
-      const expiresAt=asInt(form.expiresAt);
-      if(expiresAt===null||expiresAt>Math.floor(Date.now()/1000))
-        fail(409,'EVOLUTION_BATTLE_BLOCK','Attendi la fine della trasformazione temporanea.');
-    }
-    const owner=args.owner;
-    if(owner!==null){
-      const encounters=await db.prepare(
-        `SELECT b.state_json FROM battle_encounters b
-         JOIN battle_memberships m ON m.battle=b.id
-         WHERE m.campaign=? AND m.trainer=? AND b.campaign=? AND b.status IN ('draft','active','paused')`)
-      .bind(campaign,owner,campaign).all<{state_json:string}>();
-      for(const row of encounters.results){
-        let participants:Fields={};
-        try{
-          const parsed=asObject(JSON.parse(row.state_json));
-          if(isPlainObject(parsed.participants))participants=parsed.participants;
-        }catch{continue;}
-        for(const member of Object.values(asObject(participants))){
-          if(asInt(asObject(member).pokemonId)===targetId)
-            fail(409,'EVOLUTION_BATTLE_BLOCK','Rimuovi il Pokémon dalla lotta in preparazione o concludi l\u2019incontro.');
-        }
-      }
-    }
+    const block=await evolutionBattleBlock(db,{campaign,owner:args.owner,targetId,card:card??null});
+    if(block!==null)fail(409,'EVOLUTION_BATTLE_BLOCK',block);
   }
 
   // (6) preview_mega (progression.php:864-869) sits before the master gate in PHP;

@@ -22,9 +22,17 @@ import {
 import {itemAttributeKeys,socialKeys} from './item-progression.ts';
 import {planPokemonSkillCleanup} from './battle-pokemon-skill-cleanup.ts';
 import {parseSpeciesEvolution} from './battle-evolution-helpers.ts';
-import {isMegaDeviceName} from './battle-mega-helpers.ts';
+import {isMegaDeviceName,stripMegaPreviewCard} from './battle-mega-helpers.ts';
 import {bag} from './inventory.ts';
 import {pokemonMoveOptions,technicalMoveList} from './progression-moves.ts';
+import {
+  buildMegaPreviewCard,
+  evolutionBattleBlock,
+  megaCatalog,
+  megaSheetSummary,
+  megaSpeciesOptions,
+  planMegaProfile,
+} from './progression-evolutions.ts';
 
 // PHP progression.php:64–68 skill-key gating.
 export const POKEMON_SKILL_BLOCK=new Set(['throw','weapon','crafts','lore','science','cooking','empathy','medicine']);
@@ -46,6 +54,9 @@ export function asRecord(value:unknown):Record<string,number>{
 }
 export function asInt(value:unknown):number|null{
   return typeof value==='number'&&Number.isSafeInteger(value)?value:null;
+}
+export function asString(value:unknown):string|null{
+  return typeof value==='string'?value:null;
 }
 export function rankName(index:number|null):string|null{
   return index===null||index<0||index>=POKELAR_RANKS.length?null:POKELAR_RANKS[index].name;
@@ -293,6 +304,49 @@ export async function pokemonProgressionPayload(
   const happy=parseRelationshipValue(card.happiness);
   const loyal=parseRelationshipValue(card.loyalty);
 
+  // Mega sheet (spec B.2/B.3): catalog → options → GET previews. The evolution
+  // candidates (B.6) stay empty until the next iteration.
+  const megaLinks=await megaCatalog(db,speciesProfile);
+  const megaOptions=rankIndex===null||rank===null?[]:await megaSpeciesOptions(db,{
+    species:speciesProfile,state,rankIndex,rankLabel:rank,catalog:megaLinks,
+  });
+  const megaForms=megaOptions.map((option)=>{
+    const rest:Fields={...option};
+    delete rest._species;
+    const saved=option.saved;
+    let preview:Fields|null=null;
+    let profileError:string|undefined;
+    if(saved!==null&&rank!==null&&asString(saved.rank)===rank){
+      const planned=planMegaProfile(option,saved);
+      if(planned.ok)preview=buildMegaPreviewCard(card,option,planned,mode);
+      else profileError=planned.error;
+    }
+    return profileError===undefined?{...rest,preview}:{...rest,preview,profileError};
+  });
+  const megaNormal=megaForms.length>0?stripMegaPreviewCard({
+    name:asString(card.name)??'',
+    species:asString(card.species)??asString(speciesProfile.name)??'',
+    dexNumber:card.dexNumber??null,
+    spriteUrl:asString(card.spriteUrl),
+    types:asString(card.types)??'',
+    stats:asRecord(card.stats),
+    socialStats:asRecord(card.socialStats),
+    skills,
+    hpMax:derived.maxHp,
+    willMax:derived.maxWill,
+    abilities:Array.isArray(card.abilities)?card.abilities:[],
+    moves:Array.isArray(card.moves)?card.moves:[],
+  }):null;
+  const megaSaveBlock=megaForms.length>0
+    ?await evolutionBattleBlock(db,{campaign,owner,targetId:pokemonId,card})
+    :null;
+  const megaDevices=owner===null?[]:await megaDeviceOptions(db,campaign,owner);
+  const ownerMegaDevice=asInt(ownerState===null?null:ownerState.megaDevice);
+  const megaDevice=ownerMegaDevice!==null&&megaDevices.some((d)=>d.id===ownerMegaDevice)?ownerMegaDevice:null;
+  const megaSummary=rankIndex===null||rank===null?null:await megaSheetSummary(db,{
+    campaign,owner,pokemonId,state,options:megaOptions,devices:megaDevices,
+  });
+
   return {
     rank,
     promotion:promotionPreview(rankIndex),
@@ -328,12 +382,12 @@ export async function pokemonProgressionPayload(
     evolutions:[], // B.6 candidates: next iteration
     readyEvolution:state.readyEvolution,
     technicalMoves,
-    megaForms:[], // next iteration
-    megaNormal:null,
-    megaSaveBlock:null,
-    megaSummary:null,
-    megaDevices:[],
-    megaDevice:null,
+    megaForms,
+    megaNormal,
+    megaSaveBlock,
+    megaSummary,
+    megaDevices,
+    megaDevice,
     megaTrainerId:owner,
     training:null,
     trainingRequest:null,
