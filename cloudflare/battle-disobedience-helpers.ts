@@ -1,6 +1,8 @@
 // Pure TypeScript port of the validation & planning core of public/api/battle_disobedience.php.
 // Zero DB/PDO/network/RNG access and zero input mutation.
 
+import {ledgerKind} from './battle-routes-helpers.ts';
+
 export function disobedienceLevel(rank:number|null,owner:number|null){
   if(rank===null||owner===null)return null;
   return rank<=owner?'none':rank===owner+1?'low':'high';
@@ -221,7 +223,7 @@ export function planDisobedienceDecision(opts:{
         countsAction:true,
         actionKey:participant.key,
         actionCost:1,
-        actionKind:pending.disobedience.requestedKind,
+        actionKind:ledgerKind(pending.disobedience.requestedKind),
         actionMoveId:pending.move?.id??null,
         actionTargets:[...(pending.targets??[])],
         actionTurn:state.turnSequence??0,

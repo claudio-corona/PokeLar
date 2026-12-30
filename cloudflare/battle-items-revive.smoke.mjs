@@ -174,6 +174,10 @@ sql.prepare("UPDATE bags SET items=? WHERE campaign='c1' AND trainer=10").run(JS
   {dbId:61,itemId:2,name:'Revitalizzante Max',quantity:1,availableQuantity:1,equippedTo:[],units:[],usedCount:0,maxUses:null,isStackable:true,consumable:true,section:'BORSA',slotIndex:2,cellLocation:'DB #2'},
   {dbId:62,itemId:4,name:'Pozione Cosciente',quantity:1,availableQuantity:1,equippedTo:[],units:[],usedCount:0,maxUses:null,isStackable:true,consumable:true,section:'BORSA',slotIndex:3,cellLocation:'DB #3'},
 ]));
+// One counted action per turn per payer (battle_routes.php:284-286): advance the
+// turn so the trainer can use the next item.
+const adv1=await call('/battle/1','POST',{action:'advance_turn'});
+assert.equal(adv1.status,200,JSON.stringify(adv1.json));
 const revOneSub=await call('/battle/1','POST',{action:'submit',key:'t:10',kind:'item',inventoryId:60,targets:['p:801']});
 assert.equal(revOneSub.status,200,JSON.stringify(revOneSub.json));
 const revOneRes=await call('/battle/1','POST',{action:'resolve',id:revOneSub.json.pendingId,decision:'apply'});
@@ -184,6 +188,8 @@ assert.equal(readMon(801).potionStabilized,false);
 
 // Revive (fullHp) brings fainted Pokémon to full hpMax (10) and hpPercent 100
 setRosterHp(801,0);
+const adv2=await call('/battle/1','POST',{action:'advance_turn'});
+assert.equal(adv2.status,200,JSON.stringify(adv2.json));
 const revMaxSub=await call('/battle/1','POST',{action:'submit',key:'t:10',kind:'item',inventoryId:61,targets:['p:801']});
 assert.equal(revMaxSub.status,200,JSON.stringify(revMaxSub.json));
 const revMaxRes=await call('/battle/1','POST',{action:'resolve',id:revMaxSub.json.pendingId,decision:'apply'});
@@ -192,6 +198,8 @@ assert.equal(readMon(801).hpCurrent,10);
 assert.equal(readMon(801).hpPercent,100);
 
 // requireConscious healing on injured conscious Pokémon succeeds
+const adv3=await call('/battle/1','POST',{action:'advance_turn'});
+assert.equal(adv3.status,200,JSON.stringify(adv3.json));
 const okHealSub=await call('/battle/1','POST',{action:'submit',key:'t:10',kind:'item',inventoryId:62,targets:['p:802']});
 assert.equal(okHealSub.status,200,JSON.stringify(okHealSub.json));
 const okHealRes=await call('/battle/1','POST',{action:'resolve',id:okHealSub.json.pendingId,decision:'apply'});

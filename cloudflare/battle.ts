@@ -51,9 +51,11 @@ import {rankIndex,catalogDamagePool,piercesBattleProtection} from './battle-cata
 import {computeMechanicDamageDice,type MechanicRule,type MechanicParticipant} from './battle-move-mechanics.ts';
 import {chooseEquipment,equipment as heldCarrier,equipmentChoices,equippedMove,equippedTraits,readEquipment} from './battle-equipment.ts';
 import {applyHeldAddedGroups,hasMoveProperty,heldBlocksAdded,heldBonus} from './battle-held-passives.ts';
-import {battleIsClosePhysical,bypassesProtection} from './battle-protection.ts';
+import {battleIsClosePhysical,bypassesProtection,type ProtectionMechanic} from './battle-protection.ts';
 import {computeBattleHpRoom} from './battle-wounds.ts';
 import {manualRangeAccess} from './battle-move-timing.ts';
+import {planCheckMoveUsage,type MoveUsageRules,type MoveUsageState} from './battle-move-usage-planner.ts';
+import {ledgerKind} from './battle-routes-helpers.ts';
 import {fieldChoices,fieldWeatherSlug} from './battle-field-profiles.ts';
 import {battleTypeList,checkExtensionUser} from './battle-move-extensions.ts';
 import {planV6Wishes,planV6InheritWish,type V6WishEntry} from './battle-v6-lifecycle.ts';
@@ -1236,6 +1238,25 @@ function activeWeather(state:BattleState):string|null{
     if(eff.kind==='weather')return fieldWeatherSlug(eff.presetId??statusSlug(eff.name));
   }
   return null;
+}
+// Mirrors pokelar_battle_move_rules (battle_routes.php:1991-2009) for the fields the
+// move-usage planner consumes: slug, properties_text (catalogMove override included)
+// and the mechanics profile from mechanics_json.
+function moveUsageRulesFromRecord(record:Record<string,unknown>):MoveUsageRules{
+  let profile:Record<string,unknown>|null=null;
+  if(record.mechanics_json!=null&&record.mechanics_json!==''){
+    try{profile=(typeof record.mechanics_json==='string'?JSON.parse(record.mechanics_json):record.mechanics_json) as Record<string,unknown>|null;}
+    catch{profile=null;}
+  }
+  const mechanics=Array.isArray(profile?.mechanics)?profile?.mechanics as readonly ProtectionMechanic[]:[];
+  const catalog=mechanics.find(m=>m.kind==='catalogMove');
+  const properties=typeof catalog?.properties==='string'?catalog.properties:
+    typeof record.properties_text==='string'?record.properties_text:'';
+  return {
+    ...(typeof record.slug==='string'&&record.slug?{slug:record.slug}:{}),
+    properties_text:properties,
+    ...(mechanics.length?{mechanicsProfile:{mechanics}}:{})
+  };
 }
 function activeTerrain(state:BattleState):string|null{
   for(const eff of Object.values(state.effects)){
@@ -4720,6 +4741,7 @@ export async function mutateBattle(
     let danceCopy:PendingAction['danceCopy'];
     let effectProfile:PendingAction['effectProfile'],accuracyPenalty=0,accuracyModifier=0;
     let move=kind==='move'&&body.move&&typeof body.move==='object'?body.move as BattleMove:undefined;
+    let usageRules:MoveUsageRules|undefined;
     if(kind==='move'&&body.moveId===undefined&&p.pokemonId){
       const restriction=state.closeout?.[p.pokemonId];
       if(!master&&((restriction?.supportUntil??0)>=state.round||(restriction?.previousRoundUntil??0)>=state.round||
@@ -4748,6 +4770,7 @@ export async function mutateBattle(
         if(book){
           tx.catalogueReads.set(move.moveId,book);
           const record=JSON.parse(book);
+          usageRules=moveUsageRulesFromRecord(record);
           ruleTarget=cleanText(record.target,100);
           mode=targetMode(record.target,record.slug);
           const {groups,mechanic:serverRule,shieldContact,shieldRule,closeoutHit,drain,optionalEffect,sceneRule,advancedMove,...metadata}=battleCatalogueMetadata(record);
@@ -4905,6 +4928,7 @@ export async function mutateBattle(
             if(!book)fail(409,'CLASH_MOVE_MISSING');
             tx.catalogueReads.set(known.moveId,book);
             const record=JSON.parse(book);
+            usageRules=moveUsageRulesFromRecord(record);
             const metadata:BattleMove&{sceneRule?:SceneRule}=battleCatalogueMetadata(record);
             move={id:known.id,moveId:known.moveId,name:known.name,type:metadata.type??known.type,
               category:metadata.category??known.category,targetMode:targetMode(record.target,record.slug)};
@@ -4921,6 +4945,31 @@ export async function mutateBattle(
           inputRoll={...input,pool,formula,difficulty,chanceDie:false,automatic:0};
         }
       }
+    }
+    // A04/A05: port of pokelar_battle_check_move_usage (battle_routes.php:214-291),
+    // called for the same kinds as PHP (battle_routes.php:2451,2480,2646 and
+    // battle_maneuvers.php:77). Item/capture pay through the participant ledger key,
+    // as in the Worker's single-payer ledger.
+    const usageKinds=new Set(['move','evade','clash','specialClash','react','item','capture','flee','grapple','stabilize','help','cover']);
+    if(usageKinds.has(kind)){
+      const chargePayer=kind==='item'||kind==='capture';
+      const eventRows=await db.prepare('SELECT data_json FROM battle_events WHERE campaign=? AND battle=? AND round_number=? ORDER BY id')
+        .bind(campaign,battleId,state.round).all<Record<string,unknown>>();
+      const roundEvents=eventRows.results.map(row=>{
+        try{return JSON.parse(String(row.data_json)) as Record<string,unknown>;}catch{return {};}
+      });
+      const usage=planCheckMoveUsage({
+        state:{round:state.round,weather:activeWeather(state),closeout:state.closeout,
+          // Worker combat effects don't track gorillaMove/charge yet; the planner treats
+          // missing fields as unset, matching PHP when those effects are absent.
+          combatEffects:state.combatEffects as unknown as MoveUsageState['combatEffects'],
+          participants:state.participants,pending:state.pending,moduleRules:state.moduleRules,turnSequence:state.turnSequence},
+        roundEvents,key,kind:ledgerKind(kind),move,rules:usageRules??null,
+        pokemon:{dbId:p.pokemonId,abilities:p.abilities},
+        reactionTo:chargePayer?null:typeof body.reactionTo==='string'?body.reactionTo:null,
+        targets:chargePayer?[]:targets
+      });
+      if(!usage.ok)fail(409,'MOVE_USAGE_BLOCKED',usage.error.message);
     }
     const useWillFate=body.willFate===true;
     let roll:BattleRoll|undefined;
@@ -5859,6 +5908,9 @@ export async function mutateBattle(
       if(pending.kind==='move'&&decision!=='cancel')await offerDance(db,campaign,state,pending);
     }
     newEvents.push({kind:'resolve',label:`Risolta: ${pending.label}`,key:pending.key,decision,countsAction:counts,actionKey:pending.actionKey??pending.key,actionCost:cost,
+      actionKind:ledgerKind(pending.kind),actionMoveId:pending.move?.id??null,
+      actionReaction:pending.reactionTo??null,actionTargets:pending.originalTargets??pending.targets??[],
+      actionTurn:state.turnSequence??0,
       details:addedEffects.length?{...appliedByTarget,addedEffects}:appliedByTarget});
     responsePayload={applied:appliedByTarget,...(addedEffects.length?{addedEffects}:{}),...responsePayload};
   }else if(action==='obedience'){

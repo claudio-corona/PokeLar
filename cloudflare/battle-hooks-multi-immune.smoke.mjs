@@ -109,6 +109,9 @@ for(const both of [false,true]){
 const initial=JSON.parse(sql.prepare('SELECT state_json FROM battle_encounters WHERE id=1').get().state_json);
 if(both)initial.participants['npc:ground'].types='Water';
 sql.prepare('UPDATE battle_encounters SET state_json=? WHERE id=1').run(JSON.stringify(initial));
+// The action ledger keeps per-round events; resetting the state resets the scenario,
+// so drop the previous events too (a real battle never rewinds like this).
+sql.prepare('DELETE FROM battle_events WHERE battle=1').run();
 // 2. Multi-target (1 immune Ground + 1 vulnerable Water) with target hook + recoil -> 200 (no 501!)
 const sub2=await call('/battle/1','POST',{
   action:'submit',key:'p:701',kind:'move',label:'Onda Shock',targets:['npc:ground','npc:water'],
@@ -158,6 +161,7 @@ cur.pursuitMarks={};
 cur.participants['p:701'].hpCurrent=10;
 cur.participants['npc:water'].hpCurrent=10;
 sql.prepare('UPDATE battle_encounters SET state_json=?,revision=revision+1 WHERE id=1').run(JSON.stringify(cur));
+sql.prepare('DELETE FROM battle_events WHERE battle=1').run();
 const ros=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='c1' AND trainer=10").get().state);
 ros.pokemon[0].values.hpCurrent=10;
 sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='c1' AND trainer=10").run(JSON.stringify(ros));

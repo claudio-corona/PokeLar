@@ -155,6 +155,10 @@ const resetBattle=()=>{
   sql.prepare('UPDATE battle_encounters SET state_json=?,revision=revision+1 WHERE id=1').run(JSON.stringify(makeState()));
   sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='c1' AND trainer=10").run(baseRoster());
   sql.prepare("UPDATE roster SET state=?,revision=revision+1 WHERE campaign='c1' AND trainer=11").run(betaRoster());
+  // Rewinding the battle also rewinds its action ledger: the move-usage check reads
+  // battle_events per round, so stale events from the previous scenario would block
+  // the new scenario exactly as they would in PHP.
+  sql.prepare('DELETE FROM battle_events WHERE battle=1').run();
 };
 
 // 1. Single-target Clash with Master hooks (Fire vs Grass deals 2 dmg; counter Azione deals 1 dmg; hooks apply!)

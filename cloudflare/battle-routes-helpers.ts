@@ -54,6 +54,15 @@ export type RouteCountState={
   switcherBudgets?:{round?:number;groups?:Readonly<Record<string,string>>}|null;
 };
 
+/**
+ * Worker-only glue: the action ledger (battle_events.actionKind) and the move-usage
+ * planner speak the PHP kind names, while Worker pending actions use short names.
+ * PHP pending kinds are already ledger names, so this is an identity map there.
+ */
+export function ledgerKind(kind:string):string{
+  return kind==='stabilize'?'stabilize-an-ally':kind==='help'?'help-another':kind==='cover'?'cover-an-ally':kind;
+}
+
 /** Pure mirror of pokelar_battle_count_resolution (battle_routes.php:90-100). */
 export function countBattleResolution(
   counts:Readonly<Record<string,number>>,

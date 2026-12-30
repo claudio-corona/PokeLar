@@ -1,7 +1,7 @@
 # TRAINING_IMPLEMENTATION_STATUS — modulo Training (S01 Pokémon Training)
 
 Porting da PHP/MariaDB a TypeScript / Cloudflare Workers / Hono / D1.
-Backend-only: niente modifiche a PHP, MariaDB o presentazione (AGENTS.md punti 2, 9, 10).
+Backend-only: niente modifiche a PHP, MariaDB o presentazione (vedi AGENTS.md, sezione Perimetro).
 Ultimo aggiornamento: task 3–5 (validazione subject/unused, training pool e session engine) completati.
 
 ## 1. File già implementati
