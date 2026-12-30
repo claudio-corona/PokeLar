@@ -6,7 +6,6 @@ Branch `cloudflare` · base della revisione `b29db11`. Base Gelofaccia `ff7f105`
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
-| 3.02 | Codex | Riservata 0089 per indice del registro sessioni allenamento e REPAIR. |
 | 3.01 | Qwen locale | Presa in carico: rotte `/api/progression/{me,pokemon/:id,trainer/:id}` (GET payload + POST azioni) da `pokelar_progression_service`, adattate allo schema D1 (`item_progression`). POST con 13 azioni core, gate, ricevute e CAS verificati con smoke Worker locale. Sheet Mega nel payload GET completata in `cloudflare/progression-evolutions.ts` (catalogo → opzioni → validazione profilo → anteprima → riepilogo, blocco lotta condiviso), azioni POST `preview_mega` e `configure_mega` sulla stessa pipeline (opzione verificata, profilo validato, anteprima pura, salvataggio in `megaProfiles`), candidati di evoluzione (B.6) nel payload GET in `cloudflare/progression-evolution-options.ts` (contratto PHP `pokemon_evolution.php`: opzioni, requisiti, piano, anteprima e token), azioni POST `prepare_evolution`, `cancel_evolution` e `evolve` sulla stessa pipeline (ramo con token anteprima, costo TP, richiesta in attesa e rimborso, consumo strumento con CAS borsa, record proiettato e abilità sostituite), TypeScript e suite smoke completa (114 file) verdi. Fixture di evoluzione nello smoke `cloudflare/progression.smoke.mjs` (candidati GET, gate ramo/token/costo/Master, prepare/pending/cancel senza rimborso, evolve con errore strumento, consumo pietra con CAS borsa, record proiettato, abilità sostituite e storico); in `planEvolutionRequirements` le chiavi condizioni assenti ora rendono stringa vuota (prima `undefined` generava un requisito mossa spurio). Resta il collaudo D1 su staging. |
 
 Codex, Google AI Studio e Qwen locale possono lavorare contemporaneamente su qualsiasi task libero delle fasi 0.00–3.00. Registrare qui solo prese in carico effettive e preservare quelle altrui. Nessun ordine tra macrofasi. Vedi [AGENTS](AGENTS.md) e [ROADMAP](ROADMAP.md). Tutti gli sviluppi futuri sono DEFERRED fino a sblocco esplicito del proprietario.
@@ -18,6 +17,8 @@ Seguire [AGENTS](AGENTS.md): migrazione fedele a `main` salvo modifiche e regole
 Procedere autonomamente tra task liberi e indipendenti, registrando presa in carico e consegna senza chiedere conferme ordinarie; se bloccati, annotare il motivo e passare oltre. Prima di introdurre migrazioni D1, riservare qui numero e ambito dopo verifica su GitHub. Restano valide le autorizzazioni separate per pubblicazione e operazioni sensibili.
 
 ## Riscontri sul codice pubblicato e lavoro residuo
+
+- **3.02** · 0089 indicizza le sessioni pregresse e nuove di allenamento e REPAIR. Registro sessioni in corso e storico filtrati per campagna e partecipante, con UT, Volontà e sospensioni. Da verificare con Master e PG in staging.
 
 - **3.07** · Monitor Master disattivato rispettato anche aprendo il volume personale. Le letture superate da un salvataggio non silenziano la riproduzione. Da verificare ascolto e riconnessione su due dispositivi.
 

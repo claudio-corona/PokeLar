@@ -22,10 +22,10 @@ import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {locationCover,roomAllowed,trainerInBattle} from './locations.ts';
 
 export const activitiesRouter=new Hono<ApiEnv>();
-for(const master of [false,true]){
-  const path=(master?'/admin':'')+'/activities/history';
-  activitiesRouter.get(path,async c=>ok(await activityHistory(c.env.DB,c.get('member'),master)));
-  activitiesRouter.get(path+'/:before',async c=>ok(await activityHistory(c.env.DB,c.get('member'),master,c.req.param('before'))));
+for(const master of [false,true])for(const mode of ['history','sessions']){
+  const path=(master?'/admin':'')+'/activities/'+mode;
+  activitiesRouter.get(path+'/:before?',async c=>ok(await activityHistory(
+    c.env.DB,c.get('member'),master,c.req.param('before'),mode==='sessions')));
 }
 
 activitiesRouter.post('/activities/cf/preview',async c=>{
