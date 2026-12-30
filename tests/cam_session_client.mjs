@@ -76,3 +76,44 @@ c.logout();assert.equal(c.snapshot().session,null);
 let finish;const late=c.login(()=>new Promise(r=>finish=r));const lateRejected=assert.rejects(late,{name:'StaleCampaignResponse'});c.logout();finish('late');await lateRejected;assert.equal(c.snapshot().session,null);
 await assert.rejects(c.media('https://evil.invalid/api/media/asset/1'));
 console.log('CAM-D6 client: selector, scoped headers, stale read/write, revoked membership, archived gate, media URL revocation, bound callback invalidation A/B/A and archived revision, and logout race PASS');
+
+// An offline tab must not wait for the backoff or accept a stale ticket on resume.
+const syncBuild=await build({entryPoints:['src/services/cloudflareSync.ts'],bundle:true,write:false,platform:'node',format:'esm'});
+const {connectCampaign}=await import('data:text/javascript;base64,'+Buffer.from(syncBuild.outputFiles[0].text).toString('base64'));
+globalThis.window=Object.assign(new EventTarget(),{setTimeout,clearTimeout});
+globalThis.document=Object.assign(new EventTarget(),{hidden:false});
+globalThis.location=new URL('https://example.test');
+Object.defineProperty(globalThis,'navigator',{value:{onLine:true},configurable:true});
+const sockets=[],tickets=[];
+globalThis.WebSocket=class {
+  constructor(url,protocols){this.protocols=protocols;sockets.push(this);}
+  close(){this.closed=true;}
+};
+const stop=connectCampaign(()=>new Promise(resolve=>tickets.push(resolve)));
+function network(online){
+  navigator.onLine=online;
+  window.dispatchEvent(new Event(online?'online':'offline'));
+}
+network(false);
+network(true);
+document.dispatchEvent(new Event('visibilitychange'));
+assert.equal(tickets.length,2);
+tickets.shift()({ticket:'obsolete'});
+tickets.shift()({ticket:'current'});
+await Promise.resolve();
+assert.deepEqual(sockets.map(s=>s.protocols),[['pokelar','current']]);
+sockets[0].onopen();
+network(false);
+assert.ok(sockets[0].closed);
+network(true);
+sockets[0].onclose();
+tickets.shift()({ticket:'resumed'});
+await Promise.resolve();
+assert.equal(sockets.length,2);
+sockets[1].onopen();
+stop();
+network(false);
+network(true);
+assert.equal(tickets.length,0);
+assert.ok(sockets[1].closed);
+console.log('Campaign sync: immediate reconnect, stale ticket, late close and cleanup PASS');

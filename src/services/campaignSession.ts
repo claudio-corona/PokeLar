@@ -276,6 +276,8 @@ export class CampaignSessionClient {
       (path==='/api/player/avatar-upload'&&kind==='trainer_avatar')||
       (path==='/api/player/screensaver-upload'&&kind==='screensaver');
     if(!valid||!this.token)throw new Error('Upload non consentito.');
+    if(kind==='trainer_avatar'&&!(file.type?/^image\/(png|jpeg|webp|gif)$/i.test(file.type):/\.(png|jpe?g|webp|gif)$/i.test(file.name)))
+      throw new Error('Formato avatar non supportato. Usa PNG, JPEG, WebP o GIF.');
     this.invalidateReads();
     const req=this.context.begin(true),token=this.token;
     try{

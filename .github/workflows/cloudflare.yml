@@ -35,6 +35,7 @@ jobs:
           npm ci --prefix cloudflare
           npm run lint
           npx tsc -p cloudflare
+          node tests/cam_session_client.mjs
           node cloudflare/smoke.mjs
           php -l cloudflare/export.php
           npm run build:cloudflare
@@ -53,3 +54,28 @@ jobs:
           PUBLISH_WORKER: ${{ inputs.publish_worker && 'yes' || 'no' }}
           IMPORT_INITIAL_DATA: ${{ vars.POKELAR_CF_INITIAL_IMPORT || 'no' }}
         run: bash cloudflare/staging.sh
+      - name: Verify staging health and anonymous access
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_worker
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const get=path=>fetch('https://pokelar-staging.pokelar.workers.dev/api/'+path,{
+            redirect:'manual',signal:AbortSignal.timeout(10000)
+          });
+          const response=await get('health');
+          if(response.headers.get('location')?.includes('.cloudflareaccess.com/')){
+            console.log('::warning::Cloudflare Access active. Verify health from an authorized profile.');
+          }else{
+            assert.equal(response.status,200);
+            const health=await response.json();
+            assert.equal(health.runtime,'cloudflare');
+            assert.ok(health.dbConnected&&health.schemaReady);
+            for(const path of ['auth/me','sync/ticket','locations/silph-live','media/asset/1']){
+              const res=await get(path);
+              assert.equal(res.status,401,path);
+              assert.match(res.headers.get('cache-control')??'',/no-store/);
+              await res.body?.cancel();
+            }
+            console.log('Worker, D1 and anonymous access checks passed');
+          }
+          JS
