@@ -12,7 +12,7 @@ foreach($stations as $station){
     if($station['legacy_source']!==null)$legacySources[$station['legacy_source']]=true;
 }
 $stock=$db->prepare('SELECT s.id,s.campaign_id,s.entity_id,s.item_id,s.legacy_source,s.stock_qty,
-    s.available,s.buy_price,s.sell_price,s.delivery,s.revision
+    s.available,s.buy_price,s.sell_price,s.delivery,s.revision,s.legacy_id,s.legacy_snapshot_json,s.legacy_fingerprint
     FROM distribution_stock s JOIN items i ON i.id=s.item_id WHERE s.campaign_id=? ORDER BY s.id');
 $stock->execute([$scope]);
 foreach($stock as $entry)row('scene_distribution_stock',$entry);
