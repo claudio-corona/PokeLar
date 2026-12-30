@@ -250,15 +250,23 @@ assert.equal((await call('','progression/me')).status,401);
   assert.equal((await json(r)).error,'Distribuzione non valida.');
 }
 
-// Deferred mega/evolution actions: 501 NOT_MIGRATED.
+// Mega preview/configure: this species has no verified mega association.
 {
   const r=await call('1','progression/pokemon/101','POST',{action:'preview_mega',requestId:'req_preview_mega_01'});
-  assert.equal(r.status,501);
+  assert.equal(r.status,409);
   const b=await json(r);
-  assert.equal(b.code,'NOT_MIGRATED');
-  assert.equal(b.error,'Funzione non ancora disponibile nella versione Cloudflare.');
-  const r2=await call('1','progression/pokemon/101','POST',{action:'configure_mega',requestId:'req_config_mega_01'});
-  assert.equal(r2.status,501);
+  assert.equal(b.code,'MEGA_PREVIEW_INVALID');
+  assert.equal(b.error,'Seleziona una forma Mega.');
+  const r2=await call('1','progression/pokemon/101','POST',{action:'preview_mega',speciesId:999999,requestId:'req_preview_mega_02'});
+  assert.equal(r2.status,409);
+  const b2=await json(r2);
+  assert.equal(b2.code,'MEGA_FORM_INVALID');
+  assert.equal(b2.error,'Forma Mega priva di associazione verificata.');
+  const r3=await call('1','progression/pokemon/101','POST',{action:'configure_mega',requestId:'req_config_mega_01'});
+  assert.equal(r3.status,409);
+  const b3=await json(r3);
+  assert.equal(b3.code,'MEGA_FORM_INVALID');
+  assert.equal(b3.error,'Forma Mega priva di associazione verificata.');
 }
 
 // equip_mega_device on a trainer without a bag: incompatible device list.

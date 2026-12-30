@@ -49,7 +49,14 @@ import {
   type ProgressionState,
 } from './progression-planner.ts';
 import {pokemonMoveOptions,technicalMoveList} from './progression-moves.ts';
-import {evolutionBattleBlock} from './progression-evolutions.ts';
+import {
+  buildMegaPreviewCard,
+  evolutionBattleBlock,
+  megaCatalog,
+  megaSpeciesOptions,
+  planMegaProfile,
+  type MegaOption,
+} from './progression-evolutions.ts';
 
 type Fields=Record<string,unknown>;
 type Bucket='attributes'|'social'|'skills';
@@ -168,7 +175,24 @@ async function planDeviceConsumption(db:D1Database,campaign:string,trainer:numbe
   return {trainer:String(trainer),token:current.token,newItems:snap.items,newToken:snap.token};
 }
 
-export type ProgressionResult={delta:number}|{alreadySaved:true};
+/** PHP pokelar_mega_options (pokemon_mega.php:36-105) lookup shared by
+ *  preview_mega and configure_mega: the verified mega form of this species at
+ *  the current rank, or null when no association exists. */
+async function findMegaOption(db:D1Database,state:ProgressionState,rankIndex:number|null,card:Fields|null,speciesId:number|null):Promise<MegaOption|null>{
+  if(speciesId===null||rankIndex===null)return null;
+  const rankLabel=rankName(rankIndex);
+  if(rankLabel===null)return null;
+  const speciesRow=await db.prepare('SELECT profile FROM dex_species WHERE species=?')
+    .bind(asInt(card?.speciesId)??-1).first<{profile:string|null}>();
+  const speciesProfile=speciesRow?.profile?asObject(JSON.parse(speciesRow.profile)):{};
+  const catalog=await megaCatalog(db,speciesProfile);
+  const options=await megaSpeciesOptions(db,{
+    species:speciesProfile,state,rankIndex,rankLabel,catalog,
+  });
+  return options.find((option)=>option.id===speciesId)??null;
+}
+
+export type ProgressionResult={delta:number}|{alreadySaved:true}|{preview:Fields|null};
 
 export async function runProgressionAction(db:D1Database,args:{
   campaign:string;
@@ -268,9 +292,21 @@ export async function runProgressionAction(db:D1Database,args:{
     if(block!==null)fail(409,'EVOLUTION_BATTLE_BLOCK',block);
   }
 
-  // (6) preview_mega (progression.php:864-869) sits before the master gate in PHP;
-  // the mega preview pipeline is not migrated, so it answers 501 here.
-  if(action==='preview_mega')fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.');
+  // (6) preview_mega (progression.php:864-869): read-only preview, before the
+  // master gate and the receipt (no requestId, no write). PHP rebuilds the card
+  // through the full admin fetch pipeline; here the preview is the pure
+  // projection of the validated profile (buildMegaPreviewCard, documented
+  // deviation — no roster materialization).
+  if(action==='preview_mega'){
+    const speciesId=isPokemon?asInt(body.speciesId):null;
+    if(speciesId===null)fail(409,'MEGA_PREVIEW_INVALID','Seleziona una forma Mega.');
+    const option=await findMegaOption(db,state,rankIndex,card,speciesId);
+    if(!option)fail(409,'MEGA_FORM_INVALID','Forma Mega priva di associazione verificata.');
+    const profile=planMegaProfile(option,body);
+    if(!profile.ok)fail(409,'MEGA_PROFILE_INVALID',profile.error);
+    const mode=await loadDefenseMode(db,campaign);
+    return {preview:buildMegaPreviewCard(card??{},option,profile,mode)};
+  }
 
   // (7) Master gate + route gates (progression.php:871-874).
   if(MASTER_ACTIONS.has(action)&&!args.isMaster)fail(403,'MASTER_ONLY','Operazione riservata al Master.');
@@ -592,11 +628,25 @@ export async function runProgressionAction(db:D1Database,args:{
       }
       break;
     }
-    case 'configure_mega':
+    case 'configure_mega':{
+      // PHP pokemon_mega.php:172-181: verify the association, validate the
+      // profile, store {allocation,abilityId,moveIds,rank} under megaProfiles.
+      // The battle block already ran at step (5). Delta stays 0; the detail
+      // rides the receipt history.
+      const option=await findMegaOption(db,state,rankIndex,card,asInt(body.speciesId));
+      if(!option)fail(409,'MEGA_FORM_INVALID','Forma Mega priva di associazione verificata.');
+      const profile=planMegaProfile(option,body);
+      if(!profile.ok)fail(409,'MEGA_PROFILE_INVALID',profile.error);
+      const profiles:Fields={...asObject(next.megaProfiles)};
+      profiles[String(option.id)]={allocation:profile.allocation,abilityId:profile.abilityId,moveIds:profile.moveIds,rank:profile.rank};
+      next.megaProfiles=profiles;
+      detail.speciesId=option.id;
+      break;
+    }
     case 'prepare_evolution':
     case 'cancel_evolution':
     case 'evolve':
-      // PHP :1007-1014 — the mega/evolution pipeline is not migrated.
+      // PHP pokemon_evolution.php — the evolution pipeline is not migrated yet.
       fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.');
       break;
     default:
