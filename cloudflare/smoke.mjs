@@ -113,6 +113,7 @@ import {escalateCondition,progressiveDamageRoll} from './battle-rules.ts';
 import {craftingOutcome} from './crafting-outcome.ts';
 import {damageEnvironment,computeDamageWithWeather,conditionBlockedByField,damageAfterType,typeModifier} from './battle-rules.ts';
 import {mock} from 'node:test';
+import {readFileSync as readMigration} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {migrate} from './schema.mjs';
 import assert from 'node:assert/strict';
@@ -351,6 +352,11 @@ assert.equal(await (await call('2','media/asset/2')).text(),'test');
 assert.notEqual((await call('3','media/asset/2')).status,200);
 {
   sql.exec('SAVEPOINT auth_check');
+  // Simulate REAL bound to a TEXT revision on the original single-campaign import.
+  sql.exec("UPDATE campaigns SET revision=1.0 WHERE id='master'");
+  const fix=readMigration(new URL('./migrations/0084_campaign_revision.sql',import.meta.url),'utf8');
+  assert.equal(sql.prepare(fix).run().changes,1);
+  assert.equal(sql.prepare(fix).run().changes,0);
   let redirectProfile=true;
   const google=mock.method(globalThis,'fetch',async (url,options)=>{
     assert.equal(options.redirect,'manual');
@@ -367,9 +373,11 @@ assert.notEqual((await call('3','media/asset/2')).status,200);
     assert.equal((await api('auth/google',{},'POST','other')).status,401);
     assert.equal((await api('auth/google',{},'POST')).status,401);
     redirectProfile=false;
-    const {sessionToken}=await (await api('auth/google',{},'POST')).json();
+    const {sessionToken,campaigns}=await (await api('auth/google',{},'POST')).json();
+    assert.equal(campaigns.find(c=>c.campaignId==='master').revision,'1:1:1');
     const auth={Authorization:'Bearer '+sessionToken};
     const me=await (await api('auth/me',auth)).json();
+    assert.deepEqual(me.campaigns,campaigns);
     assert.equal(me.account.id,'2');assert.equal(me.sessionToken,undefined);
     const context={...auth,'X-Pokelar-Campaign':'master','X-Pokelar-Context-Revision':'1:1:1'};
     sql.exec("INSERT INTO campaigns VALUES ('other','Other','active','1'); INSERT INTO members(campaign,account,role,trainer,revision) VALUES ('other','2','master',NULL,'1')");

@@ -39,6 +39,7 @@ function grantFile(array $ctx,string $path,array|string $data,string $mime='appl
 if(!$audioOnly){
 foreach($db->query("SELECT id,dex_number,name,catalog_name,form_name,catalog_form_key='',gen FROM pokemon_species") as $species)row('species',$species);
 foreach($db->query("SELECT id,campaign_name,status,lifecycle_revision FROM campaign_config WHERE status IN ('active','archived')") as $c){
+    $c['lifecycle_revision']=(string)$c['lifecycle_revision'];
     row('campaigns',$c);
     $scope=$c['id'];
     foreach(pokelar_cam_http_peers($db,['campaignId'=>$scope]) as $t)

@@ -28,6 +28,11 @@ migrate(db);
 const commands=[];
 for(const [table,params] of rows){
   if(!tables.includes(table)||!Array.isArray(params))throw Error('Tabella o campi non validi');
+  // Older exports serialized the campaign revision as a JSON number.
+  if(table==='campaigns'&&typeof params[3]==='number'){
+    if(!Number.isSafeInteger(params[3])||params[3]<0)throw Error('Revisione campagna non valida');
+    params[3]=String(params[3]);
+  }
   if(audioOnly){
     if(table!=='audio_files')throw Error('Pacchetto audio non valido');
     db.prepare("INSERT OR IGNORE INTO campaigns VALUES (?,'Audio','active','1')").run(params[0]);
