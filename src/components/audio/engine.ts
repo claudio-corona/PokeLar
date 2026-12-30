@@ -36,7 +36,7 @@ export class AudioDesk {
 
   refresh?: () => void;
   get active() {
-    return !!this.ctx;
+    return !!this.monitor;
   }
   silence() {
     this.latest = undefined;

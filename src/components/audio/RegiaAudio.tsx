@@ -168,7 +168,7 @@ export function AudioProvider({
           }
         }
       } catch {
-        if (live) {
+        if (live && seq.current === id) {
           engine.silence();
           warn('Sincronizzazione audio interrotta. Nuovo tentativo in corso.');
         }
@@ -198,6 +198,7 @@ export function AudioProvider({
       desk.current?.silence();
       desk.current?.refresh?.();
     }
+    desk.current?.setVolume(personal / 100);
     desk.current?.unlock();
     on(true);
   };
@@ -292,10 +293,8 @@ export function PersonalAudio() {
         aria-label="Audio campagna"
         onClick={() => {
           toggle(!open);
-          if (!open) {
-            a.volume(a.personal);
-            a.enable();
-          }
+          // Opening the mixer must respect the Master's monitor switch.
+          if (!open && !a.data.people) a.enable();
         }}
       >
         <Music2 size={16} />
@@ -312,11 +311,15 @@ export function PersonalAudio() {
           <button
             className={btn}
             onClick={() => {
-              a.enable();
-              a.volume(a.personal ? 0 : 80);
+              if (a.enabled && a.personal) {
+                a.volume(0);
+              } else {
+                a.enable();
+                if (!a.personal) a.volume(80);
+              }
             }}
           >
-            {a.personal ? 'Silenzia campagna' : 'Riattiva audio'}
+            {a.enabled && a.personal ? 'Silenzia campagna' : 'Riattiva audio'}
           </button>
           {a.error}
         </div>

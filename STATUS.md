@@ -19,6 +19,8 @@ Procedere autonomamente tra task liberi e indipendenti, registrando presa in car
 
 ## Riscontri sul codice pubblicato e lavoro residuo
 
+- **3.07** · Monitor Master disattivato rispettato anche aprendo il volume personale. Le letture superate da un salvataggio non silenziano la riproduzione. Da verificare ascolto e riconnessione su due dispositivi.
+
 - **2.01** · Etichetta Pokémon usa Grazia per scheda e lancio. Prove ordinarie Entità e Master allineate alla decisione B. Conservate le regole specifiche delle ricette.
 
 - **3.05** · CAMERA verifica luogo e autorizzazioni prima di riutilizzare una ricevuta, come in PHP. Smoke Worker superato, collaudo con PG aperto.
