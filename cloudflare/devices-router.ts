@@ -1,3 +1,4 @@
+import {fail} from './auth.ts';
 import {Hono} from 'hono';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {devices,devicePath,projection} from './devices.ts';
@@ -16,4 +17,13 @@ devicesRouter.get('/master/modules/:module',async(c,next)=>{
   const moduleId=c.req.path.slice('/master/modules/'.length).toUpperCase();
   const {moduleResponses}=await projection(c.env.DB,c.get('member'),moduleId);
   return ok({moduleId,...moduleResponses[moduleId]??{tiers:{},lastUpdated:''}});
+});
+
+// As in campaign_modules.php, NERO must use the terminal selected in the current scene.
+devicesRouter.on(['GET','POST'],'/rocket/terminal',async c=>{
+  const member=c.get('member');
+  if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
+  if(!await c.env.DB.prepare('SELECT 1 FROM trainers WHERE campaign=? AND id=? AND powered=1')
+    .bind(member.campaignId,member.trainerId).first())fail(403,'DEVICE_OFF');
+  fail(409,'TERMINAL_REQUIRED','Seleziona un terminale presente tramite NERO.');
 });

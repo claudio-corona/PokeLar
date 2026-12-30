@@ -7,7 +7,7 @@ import {sceneChanged} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
 import {Hono} from 'hono';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
-import {broadcastProjection,locationCover,locationDirectory,masterScene,physicalPortrait,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
+import {broadcastProjection,locationCover,locationDirectory,locationPreview,masterScene,physicalPortrait,playerLocation,playerMapRoute,playerMove,resolveMove,setMovementMode} from './locations.ts';
 
 export const locationsRouter=new Hono<ApiEnv>();
 for(const path of ['/locations/published','/admin/locations']){
@@ -19,6 +19,14 @@ locationsRouter.all('/admin/location-editor',async c=>{
   if(c.req.method==='POST')sceneChanged(c.env,c.executionCtx,member.campaignId)();
   return ok(result);
 });
+for(const path of ['/admin/location-preview/:viewer','/admin/location-preview/:viewer/image',
+  '/admin/location-preview/:viewer/avatar/:key']){
+  locationsRouter.get(path,async c=>{
+    const result=await locationPreview(c.env.DB,c.env.MEDIA,c.get('member'),c.req.raw,c.req.param('viewer')!,
+      path.endsWith('/image')?'image':path.endsWith('/:key')?'avatar/'+c.req.param('key'):undefined);
+    return result instanceof Response?result:ok(result);
+  });
+}
 locationsRouter.all('/locations/me',async c=>ok(await playerLocation(c.env.DB,c.get('member'),c.req.raw)));
 locationsRouter.all('/locations/actions',async c=>{
   const member=c.get('member');

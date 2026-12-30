@@ -45,14 +45,17 @@ function useMedia(client:BoundCampaignClient,path:string|null,refreshKey?:number
  },[client,path,refreshKey]);
  return media?.path===path&&media?.refreshKey===refreshKey?media.url:null;
 }
+type PreviewScene=Pick<PlayerScene,'location'|'map'|'movementMode'|'presences'|'pois'|'links'|'selfAvatarUrl'>&{
+ current:Omit<NonNullable<PlayerScene['current']>,'positionRevision'>|null;
+};
 function Preview({client,viewer,revision}:{client:BoundCampaignClient;viewer:number;revision:number}){
- const [dto,setDto]=useState<Omit<PlayerScene,'version'>|null>(null),[error,setError]=useState('');
+ const [dto,setDto]=useState<PreviewScene|null>(null),[error,setError]=useState('');
  useEffect(()=>{setDto(null);},[client,viewer]);
- useEffect(()=>{let live=true;setError('');void client.scoped<Omit<PlayerScene,'version'>>('/api/admin/location-preview/'+viewer).then(v=>{if(live)setDto(v);}).catch(e=>{if(live){setDto(null);setError(String(e));}});return()=>{live=false;};},[client,viewer,revision]);
+ useEffect(()=>{let live=true;setError('');void client.scoped<PreviewScene>('/api/admin/location-preview/'+viewer).then(v=>{if(live)setDto(v);}).catch(e=>{if(live){setDto(null);setError(String(e));}});return()=>{live=false;};},[client,viewer,revision]);
  // Keep the viewport mounted while the same authorized map refreshes.
  return <section className="silph-container space-y-2" aria-label="Anteprima PG"><h3 className="silph-titolo-container">Anteprima PG · proiezione server</h3>{error&&<p role="alert">{error}</p>}{dto?.map?.obscured&&<p className="rounded border border-amber-500/30 p-3 text-xs text-amber-300">La copia PG è interamente oscurata. Verifica in Luoghi → Mappe la copertura iniziale e, in Visibilità e identità, rivela al PG il luogo e gli ambienti/poligoni previsti. Il movimento nelle parti oscurate viene rifiutato.</p>}{dto&&<PreviewImage key={viewer+':'+(dto.map?.id??'none')} client={client} dto={dto} revision={revision}/>}</section>;
 }
-function PreviewImage({client,dto,revision}:{client:BoundCampaignClient;dto:Omit<PlayerScene,'version'>;revision:number}){
+function PreviewImage({client,dto,revision}:{client:BoundCampaignClient;dto:PreviewScene;revision:number}){
  const image=useMedia(client,dto.map?.imageUrl??null,revision);
  const markers:MapMarker[]=[];
  for(const p of dto.presences)if(p.x!=null&&p.y!=null)markers.push({key:p.publicKey,point:{x:p.x,y:p.y},label:p.label,kind:'presence',...(p.visibility==='identified'?{avatarUrl:p.avatarUrl,subjectKind:p.subjectKind}:{})});

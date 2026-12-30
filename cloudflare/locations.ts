@@ -151,6 +151,35 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   };
 }
 
+// Regia uses the PG projection for each request, including the redacted image and portraits.
+export async function locationPreview(db:D1Database,bucket:R2Bucket,member:Member,request:Request,trainerId:string,media?:string){
+  if(member.role!=='master')fail(403,'MASTER_ONLY');
+  if(request.method!=='GET')fail(405,'METHOD');
+  if(!/^[1-9]\d{0,14}$/.test(trainerId)||!await db.prepare(
+    "SELECT 1 FROM trainers WHERE campaign=? AND id=? AND trainerType='PG'"
+  ).bind(member.campaignId,trainerId).first())fail(404,'TRAINER_NOT_FOUND');
+  const viewer:Member={...member,role:'trainer',trainerId};
+  if(media==='image'){
+    const map=await currentPlayerMap(db,viewer);
+    const plan=map&&scenePlan(map);
+    if(!map||!plan)fail(404,'MAP_NOT_AVAILABLE');
+    return renderPlayerMap(bucket,map,plan);
+  }
+  if(media!==undefined){
+    const key=/^avatar\/(self|[a-f0-9-]{36})$/.exec(media)?.[1];
+    if(!key)fail(404,'MEDIA_NOT_AVAILABLE');
+    return physicalPortrait(db,bucket,viewer,key);
+  }
+  const {location,current,map,movementMode,presences,pois,links,selfAvatarUrl}=await playerLocation(db,viewer,request);
+  const base='/api/admin/location-preview/'+trainerId;
+  return {location,movementMode,pois,links,
+    current:current&&{locationId:current.locationId,mapId:current.mapId,x:current.x,y:current.y},
+    map:map&&{...map,imageUrl:base+'/image'},
+    selfAvatarUrl:selfAvatarUrl?base+'/avatar/self':undefined,
+    presences:presences.map(marker=>({...marker,avatarUrl:'avatarUrl' in marker&&marker.avatarUrl
+      ?base+'/avatar/'+marker.publicKey:undefined}))};
+}
+
 export async function masterScene(db:D1Database,member:Member,request:Request){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   if(request.method!=='GET')fail(501,'LOCATION_WRITE_UNAVAILABLE');
