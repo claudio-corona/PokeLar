@@ -978,6 +978,11 @@ export async function runProgressionAction(db:D1Database,args:{
       AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)`)
       .bind(nextRank,campaign,targetId,rankName(rankOld),campaign,targetId,profileText));
     checks.push(statements.length-1);
+    // Lo specchio master (editor Master) segue la promotion, come trainer-archive.ts.
+    statements.push(db.prepare(`UPDATE trainer_sheets SET master_sheet=json_set(master_sheet,'$.trainerStatus.rank',?)
+      WHERE campaign=? AND trainer=?
+      AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)`)
+      .bind(nextRank,campaign,targetId,campaign,targetId,profileText));
   }
   statements.push(db.prepare(`INSERT INTO audit(campaign,account,action)
     SELECT ?,?,?
