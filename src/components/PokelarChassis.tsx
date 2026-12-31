@@ -558,21 +558,36 @@ export function PokelarChassis({
   }, [selectedSquadPokemonId, visibleSquadPokemonId]);
 
   const [inPokelarIds, setInPokelarIds] = useState<string[]>([]);
-  useEffect(() => { setInPokelarIds(trainerStatus?.porygonInsideIds ?? []); }, [trainerStatus]);
+  // Mirror sincronico dell'intent di hosting: azioni rapide di ingresso/uscita (o un
+  // trasferimento che estrae il Pokémon) devono comporsi, mentre lo stato React si
+  // aggiorna solo dopo la risposta del server — come per gli slot dello chassis.
+  const inPokelarIntent = useRef<string[]>([]);
+  const inPokelarSyncTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const ids = trainerStatus?.porygonInsideIds ?? [];
+    inPokelarIntent.current = ids;
+    setInPokelarIds(ids);
+  }, [trainerStatus]);
   const hostedPorygons = activeSquad.filter((pokemon) => isPorygonEvolution(pokemon) && inPokelarIds.includes(pokemon.id));
-  const saveHosted = async (ids: string[]) => {
-    try {
-      await syncMyTrainerToCloudDb({ porygonInsideIds: ids });
-      setInPokelarIds(ids);
-    } catch (error) { setPkmnTransferSuccess(String(error)); }
+  const saveHosted = (ids: string[]) => {
+    inPokelarIntent.current = ids;
+    setInPokelarIds(ids);
+    // Coalesce a burst into one sync: concurrent roster writes collide on the
+    // revision (ROSTER_STALE) and only the last would survive.
+    if (inPokelarSyncTimer.current !== undefined) clearTimeout(inPokelarSyncTimer.current);
+    inPokelarSyncTimer.current = window.setTimeout(() => {
+      inPokelarSyncTimer.current = undefined;
+      syncMyTrainerToCloudDb({ porygonInsideIds: inPokelarIntent.current })
+        .catch((error) => { setPkmnTransferSuccess(String(error)); });
+    }, 0);
   };
   const handleEnterPokelar = (pokemon: PokemonMember) => {
     pokelarAudio.playInsertModule();
-    void saveHosted([...new Set([...inPokelarIds, pokemon.id])]);
+    saveHosted([...new Set([...inPokelarIntent.current, pokemon.id])]);
   };
   const handleExitPokelar = (id: string) => {
     pokelarAudio.playEjectModule();
-    void saveHosted(inPokelarIds.filter((current) => current !== id));
+    saveHosted(inPokelarIntent.current.filter((current) => current !== id));
   };
 
   const savePokemonVital = async (pokemon: PokemonMember, field: 'hp' | 'will', delta: -1 | 1) => {
@@ -652,7 +667,7 @@ export function PokelarChassis({
     try {
       await transferMyPokemonToTrainer(transferPkmn.dbId, Number(selectedPkmnTargetFolderId), selectedTargetSlotNum);
       pokelarAudio.playSuccessChirp();
-      if (inPokelarIds.includes(transferPkmn.id)) handleExitPokelar(transferPkmn.id);
+      if (inPokelarIntent.current.includes(transferPkmn.id)) handleExitPokelar(transferPkmn.id);
       onPokemonTransferred?.(transferPkmn.id);
       setPkmnTransferSuccess('Trasferimento Pokémon salvato.');
       setTransferPkmn(null);
