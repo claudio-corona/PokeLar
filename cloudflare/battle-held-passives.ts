@@ -97,6 +97,7 @@ export type HeldMoveRef={
 };
 
 export type HeldChoice={
+  chargeMove?:number;
   move?:number|string|null;
   stat?:string|null;
   confirmReactionOverride?:boolean;

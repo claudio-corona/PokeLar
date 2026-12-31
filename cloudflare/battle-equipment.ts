@@ -24,6 +24,7 @@ export function chooseEquipment(state:State,p:Member,ability:string,value:unknow
   state.heldChoices??={};
   const current=state.heldChoices[ctx.identity]??={};
   if(ability==='held-move'){current.move=Number(value);current.confirmReactionOverride=true;}
+  else if(ability==='held-charge')current.chargeMove=Number(value);
   else current.stat=String(value);
   return option.label;
 }
@@ -63,6 +64,10 @@ export async function readEquipment(db:D1Database,campaign:string,state:State,tx
     if(resolved.status==='decision_needed')ctx.missing=resolved.choices[0].message;
     else carrier.heldEffects=resolved.effects;
     for(const e of resolved.effects){
+      if(e.kind==='skipCharge'){
+        const options=Object.fromEntries((carrier.moves??[]).filter(m=>m.id&&m.isLearned).map(m=>[m.id,m.name??String(m.id)]));
+        if(Object.keys(options).length)ctx.choices['held-charge']={label:item.name+' · scegli la mossa a carica',options};
+      }
       if(e.kind==='chosenStat'){
         const labels={...traitLabels,tough:'Grinta',cool:'Classe',beauty:'Bellezza',cute:'Grazia',clever:'Acume'};
         const available={...card.stats,...card.socialStats,...card.derived};

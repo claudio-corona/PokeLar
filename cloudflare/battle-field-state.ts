@@ -82,14 +82,14 @@ export type FieldStateFull={
 };
 
 function effectTypeOf(record:FieldStateEffectRecord):string{
-  if(record.fieldRule?.kind==='leechSeed')return 'leechSeed';
+  if(record.seed||record.fieldRule?.kind==='leechSeed')return 'leechSeed';
   if(typeof record.fieldRule?.effect==='string'&&record.fieldRule.effect!==''){
     return record.fieldRule.effect;
   }
   switch(record.kind){
-    case 'Barriera': return 'forceField';
+    case 'screen': case 'Barriera': return 'forceField';
     case 'Pericolo': return 'entryHazard';
-    case 'Terreno': return 'terrain';
+    case 'terrain': case 'Terreno': return 'terrain';
     case 'Sostituto': return 'substitute';
     default: return '';
   }

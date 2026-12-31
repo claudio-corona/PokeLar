@@ -73,7 +73,7 @@ const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCos
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{masterMove?:string;healRule?:MechanicRule;heldLoss?:'lost'|'destroyed';recharge?:boolean;forcedCritical?:boolean;shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{timingRule?:import('./battle-protection.ts').ProtectionMechanic;chargeRule?:import('./battle-protection.ts').ProtectionMechanic;masterMove?:string;healRule?:MechanicRule;fieldRule?:import('./battle-protection.ts').ProtectionMechanic;heldLoss?:'lost'|'destroyed';recharge?:boolean;forcedCritical?:boolean;shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -127,6 +127,11 @@ export function cataloguePreview(record:Record<string,unknown>){
       flags.drain=first.targetSelection?'one':'each';
     }else if(p.mechanics.length===1&&first?.kind==='heal'&&validateHealMechanic(first).ok){
       flags.healRule=first;
+    }else if(p.mechanics.length===1&&first?.kind==='fieldEffect'&&
+      ['weather','terrain','initiativeReverse','forceField','entryHazard'].includes(String(first.effect))){
+      flags.fieldRule={...first,kind:'fieldEffect'};
+    }else if(p.mechanics.length===1&&first?.kind==='fieldRemove'&&Array.isArray(first.remove)){
+      flags.fieldRule={...first,kind:'fieldRemove'};
     }else if(p.mechanics.length===1&&first?.kind==='heldLoss'&&first.holder==='resolved_target'&&
       (first.disposition==='lost'||first.disposition==='destroyed')){
       flags.heldLoss=first.disposition;
@@ -135,6 +140,13 @@ export function cataloguePreview(record:Record<string,unknown>){
     }else if(p.mechanics.length===1&&first?.kind==='recharge'&&first.actions===1&&first.due==='next_round'&&
       first.trigger==='successful_direct_hit'&&first.persistsOnRecall===true){
       flags.recharge=true;
+    }else if(p.mechanics.length===1&&first?.kind==='charge'&&first.chargeActions===1&&first.releaseActions===1){
+      flags.chargeRule={...first,kind:'charge'};
+    }else if(p.mechanics.length===1&&first?.kind==='ongoingDamage'&&first.tick==='end_round'&&
+      first.stackPolicy==='first_source'&&first.ignoreDefense===true&&first.dice===2&&first.durationRounds===4){
+      flags.timingRule={...first,kind:'ongoingDamage'};
+    }else if(p.mechanics.length===1&&first?.kind==='sceneBlock'&&validateMoveExtension(first).status==='ok'){
+      flags.timingRule={...first,kind:'sceneBlock'};
     }else if(p.mechanics.length===1&&first&&damageRule(first)){
       flags.mechanic=first;
     }else if(p.mechanics.length===1&&first?.kind==='forbidUserType'&&validateMoveExtension(first).status==='ok'){
