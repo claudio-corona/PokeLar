@@ -190,7 +190,7 @@ export class CampaignSessionClient {
   }
   async scoped<T>(path:string,method='GET',body?:unknown):Promise<T>{
     const [pathname]=path.split('?');
-    if(!/^\/api\/(?!auth\/|platform\/)[a-zA-Z0-9_/.:-]+$/.test(pathname)||pathname.includes('..')||path.includes('#')||/[\r\n]/.test(path))throw new Error('Rotta di campagna non valida.');
+    if(!/^\/api\/(?!auth\/|platform\/)[a-zA-Z0-9_/.:+-]+$/.test(pathname)||pathname.includes('..')||path.includes('#')||/[\r\n]/.test(path))throw new Error('Rotta di campagna non valida.');
     if(!this.token)throw new Error('Sessione assente.');
     const mutation=method!=='GET',req=this.context.begin(mutation),token=this.token;
     try{
