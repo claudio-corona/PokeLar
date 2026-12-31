@@ -21,6 +21,7 @@ function shieldRule(rule:Record<string,unknown>|undefined){
 
 // The planner knows additional modes whose decisions or lifecycle are not wired yet.
 const activeHits=new Set<CloseoutHitMode>([
+  'conversion2','extraDodges','clearEvade','minimize','electrify','glaive','rage','uproar','powder',
   'willOne','willThree','growth','strengthKo','halfHpPower','halfHpAll','statPenalty','autotomize',
   'grounded','airborne','noDodge','airborneNoDodge','fireWeakness','freezeDry','foresight','miracleEye',
   'chargeElectric','normalElectric','laserFocus','present','sacrifice','lifeDew','perish','upperHand',
@@ -39,7 +40,7 @@ function supportedSceneRule(rule:Record<string,unknown>|undefined):rule is Scene
   switch(rule.kind){
     case 'moveRestriction':return true;
     case 'sceneStatExchange':return rule.mode!=='stealIncreases';
-    case 'sceneAbility':return rule.mode!=='conditionalSuppress';
+    case 'sceneAbility':return true;
     case 'sceneTypeExchange':return true;
     default:return false;
   }
@@ -122,6 +123,13 @@ export function cataloguePreview(record:Record<string,unknown>){
       flags.immunityBypass=a.mode;
       if(b?.kind==='masterMove')flags.masterMove=String(b.instruction);
       if(b?.kind==='unrestrictedReach')flags.unrestrictedReach=true;
+    }else if(combination==='closeoutPool+masterMove'&&a.mode==='superEffective'&&record.slug==='hidden-power'&&validateCloseoutRule(b).status==='ok'){
+      flags.masterMove=String(b.instruction);
+    }else if(phase&&parts.length===1&&a.move==='moonlight')flags.healRule=a;
+    else if(combination==='closeoutHit+usageWindow'&&a.mode==='destiny'&&validateCatalogMoveRule(b).ok){
+      flags.closeoutHit='destiny';extra(b);
+    }else if(combination==='closeoutHit+requiresCondition'&&a.mode==='nightmare'&&b.condition==='sleep'&&b.recipient==='resolved_target'){
+      flags.closeoutHit='nightmare';extra(b);
     }else if(combination==='closeoutHit+immunityBypass'&&a.mode==='grounded'&&b.mode==='type'){
       flags.closeoutHit='grounded';flags.immunityBypass='type';
     }else if(combination==='damageDice+damageReceivedThisTurn'&&damageRule(a)&&b.amount===2&&b.source==='resolved_target'){
