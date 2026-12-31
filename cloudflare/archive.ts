@@ -1,6 +1,6 @@
 import {uploadLocationMap} from './location-map-upload.ts';
 import {uploadMachinery} from './machinery-media.ts';
-import {fail,type Member,type Env} from './auth.ts';
+import {fail,membershipSQL,type Member,type Env} from './auth.ts';
 
 type Doc={id:number;metadata:string;permissions:string;file_ref:string|null;rev:number};
 type Data=Record<string,unknown>;
@@ -149,21 +149,35 @@ export async function upload(env:Env,m:Member,account:string,req:Request){
   const form=await req.formData(),file=form.get('file') as unknown;
   if(file instanceof File&&form.get('assetType')==='machinery_image')return uploadMachinery(env,m,account,file);
   if(file instanceof File&&form.get('assetType')==='location_image')return uploadLocationMap(env,m,account,file);
-  if(form.get('assetType')!=='archive_doc')fail(501,'NOT_MIGRATED');
+  const icon=form.get('assetType')==='item_icon';
+  if(!icon&&form.get('assetType')!=='archive_doc')fail(501,'NOT_MIGRATED');
   if(!(file instanceof File)||!file.size||file.size>max)fail(400,'INVALID_FILE');
-  const h=new Uint8Array((await file.arrayBuffer()),0,Math.min(file.size,16));
+  const h=new Uint8Array(await file.slice(0,16).arrayBuffer());
   const head=String.fromCharCode(...h);
   let mime=head.startsWith('%PDF-')?'application/pdf':head.startsWith('\x89PNG\r\n\x1a\n')?'image/png':
     head.startsWith('\xff\xd8\xff')?'image/jpeg':/^GIF8[79]a/.test(head)?'image/gif':
     head.startsWith('RIFF')&&head.slice(8,12)==='WEBP'?'image/webp':'';
-  if(!mime&&/\.txt$/i.test(file.name)){
+  if(!icon&&!mime&&/\.txt$/i.test(file.name)){
     try{new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(await file.arrayBuffer());mime='text/plain';}
     catch{fail(400,'INVALID_TEXT');}
   }
-  if(!mime)fail(400,'UNSUPPORTED_FORMAT');
-  const key='pokelar/archive/'+crypto.randomUUID();
+  if(!mime||(icon&&!mime.startsWith('image/')))fail(400,'UNSUPPORTED_FORMAT');
+  const key=(icon?'pokelar/item-icons/':'pokelar/archive/')+crypto.randomUUID();
   const filename=file.name.replace(/[\x00-\x1f/\\]/g,'_').slice(0,255);
   await env.MEDIA.put(key,file.stream(),{httpMetadata:{contentType:mime}});
+  if(icon){
+    try{
+      const id=await env.DB.prepare(`INSERT INTO uploads(id,campaign,owner,kind,filename,size,object_key,mime)
+        SELECT (SELECT max(coalesce(max(id),0),1000000000)+1 FROM uploads),NULL,?,'item_icon',?,?,?,?
+        WHERE EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
+        RETURNING id`).bind(account,filename,file.size,key,mime,m.campaignId,account,m.revision).first<number>('id');
+      if(!id)fail(403,'MASTER_REQUIRED');
+      return {asset:{id,assetType:'item_icon',url:'/api/media/item/'+id,originalFilename:filename,mimeType:mime,sizeBytes:file.size}};
+    }catch(error){
+      await env.MEDIA.delete(key);
+      throw error;
+    }
+  }
   const [saved]=await env.DB.batch<{id:number}>([
     env.DB.prepare("INSERT INTO uploads(id,campaign,owner,kind,filename,size,object_key,mime) SELECT coalesce(max(id),1000000000)+1,?,?,'archive_doc',?,?,?,? FROM uploads RETURNING id")
       .bind(m.campaignId,account,filename,file.size,key,mime),
@@ -171,4 +185,16 @@ export async function upload(env:Env,m:Member,account:string,req:Request){
   ]);
   const id=saved.results[0].id;
   return {asset:{id,assetType:'archive_doc',url:'/api/media/admin/attachment/'+id,storagePath:key,originalFilename:filename,mimeType:mime,sizeBytes:file.size}};
+}
+
+// Icons belong to the shared item catalogue. Only the uploader may preview an unpublished icon.
+export async function itemIcon(db:D1Database,m:Member,account:string,url:string){
+  const id=/^\/api\/media\/item\/([1-9]\d{0,14})$/.exec(url)?.[1];
+  if(!id)fail(404,'NOT_FOUND');
+  const file=await db.prepare(`SELECT object_key,mime FROM uploads WHERE id=? AND campaign IS NULL AND kind='item_icon'
+    AND object_key GLOB 'pokelar/item-icons/*' AND ((?='master' AND owner=?) OR EXISTS(
+      SELECT 1 FROM catalog_metadata WHERE kind='items' AND record->>'$.imageUrl'=?))`)
+    .bind(Number(id),m.role,account,url).first<{object_key:string;mime:string}>();
+  if(!file)fail(404,'NOT_FOUND');
+  return file;
 }

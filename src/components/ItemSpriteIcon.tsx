@@ -1,3 +1,4 @@
+import {ProtectedImage} from './ProtectedImage';
 import {useState} from 'react';
 import {Package} from 'lucide-react';
 import {resolveMergedItemImageUrl} from '../services/pokeApiItemService';
@@ -15,7 +16,7 @@ export function ItemSpriteIcon({ src, alt }: { src?: string; alt: string }) {
   const isArtwork = url.startsWith('/assets/aistudio/');
 
   return (
-    <img
+    <ProtectedImage
       src={url}
       alt={alt}
       referrerPolicy="no-referrer"

@@ -108,6 +108,11 @@ function split(src:Bag,dst:Bag,item:Item,count:number,section:string){
   if(dst.items.some(i=>i.dbId===dbId))stale();
   const moved={...item,id:'db-inv-'+dbId,dbId,section,quantity:count,availableQuantity:count,equippedTo:[],units:item.units.splice(0,count)};
   position(moved,slot);
+  // A split changes both the source ledger and the identity of the moved copy.
+  if(item.useRevision!=null){
+    moved.useRevision=crypto.randomUUID();
+    item.useRevision=crypto.randomUUID();
+  }
   update(moved,count);
   update(item,item.quantity-count);
   if(!item.quantity)src.items.splice(src.items.indexOf(item),1);
@@ -453,7 +458,11 @@ export async function adminInventory(db:D1Database,m:Member,account:string,id:st
   }
   // availableQuantity is derived on every read (bag()); refresh it on both
   // PATCH paths so the stored item never contradicts quantity and assignments.
-  if(req.method!=='DELETE')item.availableQuantity=Math.max(0,item.quantity-item.equippedTo.length-held);
+  if(req.method!=='DELETE'){
+    item.availableQuantity=Math.max(0,item.quantity-item.equippedTo.length-held);
+    if(item.useRevision!=null&&('quantityDelta' in body||adminLedgerFields.some(field=>field in body)))
+      item.useRevision=crypto.randomUUID();
+  }
   const next=await snapshot({trainer:found.trainer,token:found.token,items});
   const result=await db.batch([
     db.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND token=?')

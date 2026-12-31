@@ -1,7 +1,7 @@
 import {Hono} from 'hono';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {fail,hash,type Member} from './auth.ts';
-import {archive,upload} from './archive.ts';
+import {archive,upload,itemIcon,stream} from './archive.ts';
 
 export const archiveRouter=new Hono<ApiEnv>();
 
@@ -33,6 +33,7 @@ async function notes(db:D1Database,m:Member,req:Request){
 }
 
 archiveRouter.all('/archive/notes',c=>notes(c.env.DB,c.get('member'),c.req.raw));
+archiveRouter.get('/media/item/:id',async c=>stream(c.env,await itemIcon(c.env.DB,c.get('member'),c.get('session').account.id,'/api/media/item/'+c.req.param('id'))));
 archiveRouter.all('/admin/upload',async c=>ok(await upload(c.env,c.get('member'),c.get('session').account.id,c.req.raw),201));
 for(const path of ['/archive/*','/admin/archive/*','/media/archive/*','/media/admin/archive/*','/media/admin/attachment/*']){
   archiveRouter.all(path,async c=>{

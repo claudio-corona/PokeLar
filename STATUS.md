@@ -17,6 +17,9 @@ Seguire [AGENTS](AGENTS.md): migrazione fedele a `main` salvo modifiche e regole
 Procedere autonomamente tra task liberi e indipendenti, registrando presa in carico e consegna senza chiedere conferme ordinarie; se bloccati, annotare il motivo e passare oltre. Prima di introdurre migrazioni D1, riservare qui numero e ambito dopo verifica su GitHub. Restano valide le autorizzazioni separate per pubblicazione e operazioni sensibili.
 
 ## Riscontri sul codice pubblicato e lavoro residuo
+- **1.06** · Icone strumenti su R2, anteprima riservata e catalogo strumenti aggiornato da D1. Da provare su staging con Master e giocatore.
+
+- **3.03** · Invalidata la revisione di utilizzo degli strumenti dopo divisione, modifica Master e consumo per crafting. Smoke Worker superato.
 
 - **3.02** · 0089 indicizza le sessioni pregresse e nuove di allenamento e REPAIR. Registro sessioni in corso e storico filtrati per campagna e partecipante, con UT, Volontà e sospensioni. Da verificare con Master e PG in staging.
 

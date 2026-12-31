@@ -1,3 +1,4 @@
+import {itemIcon} from './archive.ts';
 import {Hono,type Context} from 'hono';
 import {fail,membershipSQL,type Member} from './auth.ts';
 import {ok,type ApiEnv} from './http.ts';
@@ -420,7 +421,24 @@ export async function itemsPost(c:Ctx){
   
   // Main contract: imageUrl/useProfile/effectDefinitions are persisted from the body;
   // platformItem only carries them over from the previous record.
-  if('imageUrl' in body)item.imageUrl=body.imageUrl??null;
+  if('imageUrl' in body){
+    const url=body.imageUrl||'';
+    // Imported icons are scoped by the original per-user snapshot, never by a submitted asset ID.
+    const legacy=prior&&typeof url==='string'&&/^\/api\/media\/asset\/[1-9]\d*$/.test(url);
+    if(legacy){
+      const key=await db.prepare("SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route='/master/bootstrap'")
+        .bind(m.campaignId,account,m.revision).first<string>('object_key');
+      const snapshot=key?await c.env.MEDIA.get(key):null;
+      const data=await snapshot?.json<{encyclopedias?:{items?:{dbId:number;imageUrl:string}[]}}>();
+      if(!data?.encyclopedias?.items?.some(i=>i.dbId===nextId&&i.imageUrl===url))fail(422,'INVALID_ITEM_IMAGE');
+    }
+    if(url&&!legacy){
+      if(typeof url!=='string')fail(422,'INVALID_ITEM_IMAGE');
+      if(url.startsWith('/api/media/item/'))await itemIcon(db,m,account,url);
+      else if(!/^https?:\/\//i.test(url)&&!url.startsWith('/assets/')&&url!==item.imageUrl)fail(422,'INVALID_ITEM_IMAGE');
+    }
+    item.imageUrl=legacy?null:url;
+  }
   if('useProfile' in body)item.useProfile=body.useProfile??null;
   if('effectDefinitions' in body)item.effectDefinitions=body.effectDefinitions??null;
   

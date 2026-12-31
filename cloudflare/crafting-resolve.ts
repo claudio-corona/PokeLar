@@ -102,6 +102,7 @@ export async function resolveCrafting(
     if(!take)continue;
     const item=stock.inventory.items.find(item=>item.dbId===allocated.id)!;
     item.quantity-=take;item.availableQuantity-=take;
+    if(item.quantity>0&&item.useRevision!=null)item.useRevision=crypto.randomUUID();
     remaining[allocated.slug]-=take;
   }
   if(Object.values(remaining).some(quantity=>quantity!==0))fail(409,'CRAFTING_INVALID_ALLOCATION');

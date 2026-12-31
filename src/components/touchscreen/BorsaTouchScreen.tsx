@@ -1,3 +1,4 @@
+import {ProtectedImage} from '../ProtectedImage';
 import {ItemSpriteIcon} from '../ItemSpriteIcon';
 import {itemThumbnail} from '../../services/itemThumbnail';
 import {DeviceHeaderButton} from '../DeviceHeader';
@@ -814,7 +815,7 @@ export function BorsaTouchScreen({
                         : 'bg-slate-950 border-slate-800'
                     }`}>
                       {item.imageUrl ? (
-                        <img
+                        <ProtectedImage
                           src={itemThumbnail(item.imageUrl)}
                           alt={item.name}
                           className="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]"
@@ -1157,7 +1158,7 @@ export function BorsaTouchScreen({
           </>}>
           <div className={`${silphTransferSummary} flex items-center gap-3`}>
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 p-1">
-              {inventory ? inventory.imageUrl ? <img src={itemThumbnail(inventory.imageUrl)} alt="" className="h-full w-full object-contain" /> : getCategoryIcon(inventory) : <Cpu className="size-5 text-cyan-400" />}
+              {inventory ? inventory.imageUrl ? <ProtectedImage src={itemThumbnail(inventory.imageUrl)} alt="" className="h-full w-full object-contain" /> : getCategoryIcon(inventory) : <Cpu className="size-5 text-cyan-400" />}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
