@@ -493,4 +493,50 @@ const evoCandidates=async()=>{
   assert.deepEqual(await evoCandidates(),[]);
 }
 
+
+// ---------------------------------------------------------------------------
+// Legacy stage fallback from pokemon_templates.evolutionLine when
+// dex_species.profile omits evolution and battle_species.stage is NULL.
+// ---------------------------------------------------------------------------
+{
+  const {speciesStage,pokemonMoveOptions}=await import('./progression-moves.ts');
+  sql.exec(`
+    INSERT INTO battle_move_catalog(id,record) VALUES
+      (901,json('{"name_it":"Radicamento","name_en":"Ingrain","slug":"radicamento"}')),
+      (902,json('{"name_it":"Spora","name_en":"Spore","slug":"spora"}'));
+    INSERT INTO species(id,dex,name,catalog,form,base,gen) VALUES
+      (755,'#755','Morelull','Morelull',NULL,1,7),
+      (756,'#756','Shiinotic','Shiinotic',NULL,1,7),
+      (757,'#755','Morelull','Morelull','Mega',0,7),
+      (758,'#999','CustomNull','CustomNull',NULL,1,7);
+    INSERT INTO battle_form_keys(species,form_key) VALUES (757,'mega');
+    INSERT INTO battle_species(species,custom,stage) VALUES
+      (755,0,NULL),(756,0,2),(757,0,NULL),(758,1,NULL);
+    INSERT INTO dex_species(species,profile) VALUES
+      (755,json('{"name":"Morelull","dexNumber":"#755"}')),
+      (756,json('{"name":"Shiinotic","dexNumber":"#756"}')),
+      (757,json('{"name":"Morelull","formName":"Mega","dexNumber":"#755"}')),
+      (758,json('{"name":"CustomNull","evolution":null}'));
+    INSERT INTO species_moves(species,entries) VALUES
+      (755,'[[901,1],[902,2]]');
+    INSERT INTO pokemon_templates(species,template) VALUES
+      (755,json('{"name":"Morelull","evolutionLine":"To: Shiinotic, level: 24"}')),
+      (756,json('{"name":"Shiinotic","evolutionLine":"To: Test, level: 40"}')),
+      (757,json('{"name":"Morelull","formName":"Mega","evolutionLine":"From: Morelull"}')),
+      (758,json('{"name":"CustomNull","evolutionLine":"To: ShouldStayNull"}'));
+  `);
+  // 1. Legacy D1 row derives stage 1 from evolutionLine and prices Over-Ranking.
+  assert.equal(await speciesStage(env.DB,755,{name:'Morelull'}),1);
+  const opts=await pokemonMoveOptions(env.DB,{
+    speciesId:755,rank:0,pendingAttributes:0,freeMoveRank:null,knownMoves:[],moveLimit:5,bond:7
+  });
+  assert.equal(opts.find(o=>o.name==='Radicamento')?.cost,5);
+  assert.equal(opts.find(o=>o.name==='Spora')?.cost,10);
+  // 2. Imported battle_species.stage takes precedence over template evolutionLine.
+  assert.equal(await speciesStage(env.DB,756,{name:'Shiinotic'}),2);
+  // 3. Temporary form stays null even with From:/To: lines.
+  assert.equal(await speciesStage(env.DB,757,{name:'Morelull',formName:'Mega'}),null);
+  // 4. Explicit evolution:null on dex_species.profile is not overridden by template.
+  assert.equal(await speciesStage(env.DB,758,{name:'CustomNull',evolution:null}),null);
+}
 console.log('progression: OK');

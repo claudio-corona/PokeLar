@@ -104,14 +104,36 @@ async function speciesLearnset(db:D1Database,speciesId:number,profile:Fields|nul
 }
 
 /** Evolution stage for cost maths: profile.evolution first, then the imported
- * battle_species.stage column (evolution_json is not in the export whitelist). */
-async function speciesStage(db:D1Database,speciesId:number,profile:Fields):Promise<number|null>{
+ * battle_species.stage column, then pokemon_templates.evolutionLine for D1 rows
+ * exported before dex.php included evolution and before species-moves.php
+ * derived stage from From/To links. */
+export async function speciesStage(db:D1Database,speciesId:number,profile:Fields):Promise<number|null>{
   const stage=evolutionStage(profile);
   if(stage!==null)return stage;
+  if(!Number.isSafeInteger(speciesId)||speciesId<=0)return null;
   const row=await db.prepare('SELECT stage FROM battle_species WHERE species=?')
     .bind(speciesId).first<{stage:number|null}>();
   const value=row===null?NaN:Number(row.stage);
-  return Number.isSafeInteger(value)&&value>=1&&value<=3?value:null;
+  if(Number.isSafeInteger(value)&&value>=1&&value<=3)return value;
+  if(Object.hasOwn(profile,'evolution'))return null;
+  const fallback=await db.prepare(`SELECT t.template->>'$.evolutionLine' AS evolutionLine,
+      COALESCE(s.name,t.template->>'$.name') AS name,
+      COALESCE(s.form,t.template->>'$.formName') AS form,
+      f.form_key AS formKey
+    FROM pokemon_templates t
+    LEFT JOIN species s ON s.id=t.species
+    LEFT JOIN battle_form_keys f ON f.species=t.species
+    WHERE t.species=?`)
+    .bind(speciesId)
+    .first<{evolutionLine:string|null;name:string|null;form:string|null;formKey:string|null}>();
+  if(!fallback||typeof fallback.evolutionLine!=='string'||!fallback.evolutionLine.trim())return null;
+  const derived=parseSpeciesEvolution({
+    name:fallback.name,
+    form_name:fallback.form,
+    catalog_form_key:fallback.formKey,
+    evolution_json:{description:fallback.evolutionLine},
+  })?.stage;
+  return typeof derived==='number'&&derived>=1&&derived<=3?derived:null;
 }
 
 /** Catalogue move by IT/EN name or slug (admin-catalog-router.ts lookup idiom). */
@@ -241,6 +263,8 @@ export async function pokemonMoveOptions(db:D1Database,opts:{
 
 function evolutionStage(profile:Fields):number|null{
   const stage=parseSpeciesEvolution({
+    name:typeof profile.name==='string'?profile.name:null,
+    form_name:typeof profile.formName==='string'?profile.formName:null,
     evolution_json:typeof profile.evolution==='string'||profile.evolution===undefined
       ?profile.evolution as string|null
       :profile.evolution as Fields,

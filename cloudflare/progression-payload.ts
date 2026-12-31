@@ -24,7 +24,7 @@ import {planPokemonSkillCleanup} from './battle-pokemon-skill-cleanup.ts';
 import {parseSpeciesEvolution} from './battle-evolution-helpers.ts';
 import {isMegaDeviceName,stripMegaPreviewCard} from './battle-mega-helpers.ts';
 import {bag} from './inventory.ts';
-import {pokemonMoveOptions,technicalMoveList} from './progression-moves.ts';
+import {pokemonMoveOptions,speciesStage,technicalMoveList} from './progression-moves.ts';
 import {
   buildMegaPreviewCard,
   evolutionBattleBlock,
@@ -263,6 +263,8 @@ export async function pokemonProgressionPayload(
 
   const evolutionJson=speciesProfile.evolution;
   const speciesEvolution=parseSpeciesEvolution({
+    name:typeof speciesProfile.name==='string'?speciesProfile.name:null,
+    form_name:typeof speciesProfile.formName==='string'?speciesProfile.formName:null,
     evolution_json:typeof evolutionJson==='string'||evolutionJson===undefined?evolutionJson as string|null:asObject(evolutionJson),
   });
   const technicalMoves=await technicalMoveList(db,{
@@ -362,7 +364,7 @@ export async function pokemonProgressionPayload(
     happiness:happy,
     loyalty:loyal,
     disobedience:disobedienceLevelForRanks(rank,ownerRank),
-    stage:speciesEvolution.stage,
+    stage:asInt(card.speciesId)===null?speciesEvolution.stage:await speciesStage(db,asInt(card.speciesId) as number,speciesProfile),
     moves:await pokemonMoveOptions(db,{
       speciesId:asInt(card.speciesId)??0,
       rank:rankIndex,
