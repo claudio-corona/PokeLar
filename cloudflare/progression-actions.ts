@@ -424,6 +424,14 @@ export async function runProgressionAction(db:D1Database,args:{
         const promoted=promoteProgressionState(state,rankIndex!);
         promoted.rank=rankIndex!+1; // trainer rank truth lives in the profile.
         next=promoted;
+        // Lo specchio della scheda (Grado nella schermata stato) segue la promotion.
+        if(sheetRaw!==null){
+          try{
+            const sheet=asObject(JSON.parse(sheetRaw));
+            const status=asObject(sheet.trainerStatus);
+            sheetPatch=JSON.stringify({...sheet,trainerStatus:{...status,rank:rankName(rankIndex!+1)}});
+          }catch{}
+        }
       }
       nextRank=rankName(rankIndex!+1);
       rankChanged=true;
@@ -522,6 +530,10 @@ export async function runProgressionAction(db:D1Database,args:{
         isPokemon,
       });
       if(!plan.ok)fail(409,'PROGRESSION_DISTRIBUTION',plan.error);
+      // La distribuzione consuma i punti tracciati: pending/allocated del planner
+      // viaggiano nel profilo (altrimenti i punti restano assegnabili all'infinito).
+      next.pending=plan.state.pending;
+      next.allocated=plan.state.allocated;
       if(isPokemon){
         const ins=plan.traits.attributes.ins;
         if(typeof ins==='number'&&knownMoves.length>ins+3)
