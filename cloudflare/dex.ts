@@ -57,7 +57,10 @@ export async function dexView(db:D1Database,m:Member,req?:Request,account?:strin
     return {moduleId:'DEX',dexTarget:d,lastUpdated:d?.lastUpdated??''};
   }
   if(!t||m.role!=='trainer')fail(403,'TRAINER_REQUIRED');
-  const b=await req.json<Record<string,unknown>>();
+  // pokelar_read_json_body parity: an empty body reads as {} — the trainer scans
+  // the Master's default target — while malformed JSON still answers 400.
+  const text=await req.text().catch(()=>null);
+  const b:Record<string,unknown>=text!==null&&text.trim()!==''?JSON.parse(text):{};
   if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'INVALID_SCAN');
   const equipment=await dexEquipment(db,m);
   if(!equipment)fail(403,'DEVICE_OFF');
