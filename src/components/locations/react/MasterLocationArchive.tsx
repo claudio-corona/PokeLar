@@ -189,6 +189,9 @@ export function MasterLocationArchive({client,readOnly=false,onDirty,fill=false}
      else if(change.type==='save_area')await mutate('area',change.areaId,change.areaId===null?'create':'patch',Number(change.baseRevision),{locationId:change.locationId,mapId:change.mapId,polygon:change.polygon,defaultVisible:change.defaultVisible});
      else if(change.kind==='poi')await mutate('poi',change.id,'patch',Number(change.baseRevision),{mapId:change.mapId,...change.point});
      else await mutate('link',change.id,'patch',Number(change.baseRevision),{[change.kind==='link_from'?'from':'to']:{mapId:change.mapId,...change.point}});
+   }catch(e){
+     // Lo stato scena può essere cambiato: ricarica per non bloccare i tentativi successivi su una revisione obsoleta.
+     await load().catch(()=>{});throw e;
    }finally{working.current=false;if(alive.current)setBusy(false);}
  };
  const input=(key:string,title:string,multi=false)=><label className="block text-xs">{title}{multi?<textarea className={masterField} value={str(draft?.fields[key])} onChange={e=>update(key,e.target.value)}/>:<input className={masterField} value={str(draft?.fields[key])} onChange={e=>update(key,e.target.value)}/>}</label>;

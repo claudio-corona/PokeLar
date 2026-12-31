@@ -55,7 +55,7 @@ export async function lootEditor(db:D1Database,member:Member,account:string,req:
   if(req.method!=='POST')fail(405,'METHOD');
   const body:unknown=await req.json().catch(()=>null);
   if(!entityRecord(body))fail(400,'INVALID_LOOT');
-  if(body.expectedRevision!==revision)fail(409,'STALE_EDITOR');
+  if(body.expectedRevision!==revision)fail(409,'STALE_EDITOR','La mappa è cambiata. Ricarica lo stato prima di riprovare.');
   if(body.kind==='location')return saveDirectoryLocation(db,member,account,body,scene,revision);
   if(body.kind==='poi')return savePoi(db,member,account,body,scene);
   if(body.kind==='link')return saveLocationLink(db,member,account,body,scene);

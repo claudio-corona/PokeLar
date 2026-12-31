@@ -23,6 +23,7 @@ Procedere autonomamente tra task liberi e indipendenti, registrando presa in car
 - **3.05** · ARCHIVE conserva il divieto di inoltro delle copie anche dopo modifiche Master. Ricontrollo del destinatario e registrazione della copia nella stessa transazione. Da provare con due PG.
 - **1.06** · Il Master può caricare il ritratto di PG e PNG alla creazione o modifica. Associazione al salvataggio, con verifica di campagna e autore. Da verificare in Regia e STATUS su staging.
 - **1.06** · Icone strumenti su R2, anteprima riservata e catalogo strumenti aggiornato da D1. Da provare su staging con Master e giocatore.
+- **3.08** · Editor planimetria Master: ora mostra il motivo reale del salvataggio rifiutato invece del messaggio generico e ricarica lo stato dopo un fallimento, così una revisione obsoleta non blocca i tentativi successivi; `STALE_EDITOR` ha testo esplicito. Da verificare in staging riprova dell'accesso Campo Base ↔ Appartamento Ishmael.
 
 - **3.03** · Invalidata la revisione di utilizzo degli strumenti dopo divisione, modifica Master e consumo per crafting. Smoke Worker superato.
 

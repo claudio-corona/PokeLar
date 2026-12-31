@@ -15,20 +15,21 @@ interface Props {
 /** Master preparation only. Explicit save, no movement API; no automatic scene mutation.
  * Host loads master image via protected route, revokes blob, checks dirty before switching. */
 export function LocationMapEditor(props:Props){return <Editor key={props.map.id} {...props}/>;}
+const reason=(e:unknown,fallback:string)=>e instanceof Error&&e.message?e.message:fallback;
 function Editor({map,imageUrl,imageSize,rooms,onSave,onDirtyChange}:Props){
  const [draft,setDraft]=useState<EditorDraft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[room,setRoom]=useState<number|null>(null);
  const stale=!!draft&&draft.baseRevision!==map.revision;
  const change=(d:EditorDraft|null)=>{setDraft(d);setError('');onDirtyChange?.(d!==null);};
  const attempt=(fn:()=>EditorDraft)=>{try{change(fn());}catch{setError('Modifica non valida.');}};
  const point=(p:Point)=>{if(!busy&&!stale&&draft)attempt(()=>addPoint(draft,p));};
- const save=async()=>{if(!draft||busy||stale)return;let payload:EditorChange;try{payload=buildChange(draft,map);}catch{setError('Completa una geometria valida prima di salvare.');return;}setBusy(true);setError('');try{await onSave(payload);change(null);}catch{setError('Salvataggio non riuscito. Rileggi lo stato prima di riprovare.');}finally{setBusy(false);}};
+ const save=async()=>{if(!draft||busy||stale)return;let payload:EditorChange;try{payload=buildChange(draft,map);}catch{setError('Completa una geometria valida prima di salvare.');return;}setBusy(true);setError('');try{await onSave(payload);change(null);}catch(e){setError(reason(e,'Salvataggio non riuscito. Rileggi lo stato prima di riprovare.'));}finally{setBusy(false);}};
  const deleteArea=async(areaId:Id,locationId:Id)=>{
    if(busy||draft)return;
    const name=rooms.find(r=>r.id===locationId)?.name??String(locationId);
    if(!window.confirm('Eliminare il poligono di '+name+'? Verrà rimossa solo la geometria dalla planimetria, comprese le sue impostazioni di visibilità. Il luogo e i suoi POI e accessi resteranno.'))return;
    setBusy(true);setError('');onDirtyChange?.(true);
    try{await onSave({type:'delete_area',mapId:map.id,areaId,baseRevision:map.revision});}
-   catch{setError('Impossibile eliminare il poligono. Aggiorna i luoghi e riprova.');}
+   catch(e){setError(reason(e,'Impossibile eliminare il poligono. Aggiorna i luoghi e riprova.'));}
    finally{setBusy(false);onDirtyChange?.(false);}
  };
  const shapes:MapPolygon[]=map.areas.filter(a=>!(draft?.kind==='area'&&draft.areaId===a.id)).map(a=>({key:`area-${a.id}`,points:a.polygon}));
