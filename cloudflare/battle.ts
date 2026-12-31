@@ -19,6 +19,8 @@ import {planOfferDance,planApplyDance,planLiquidOoze,planLiquidOozeStrengthSap,t
 import {planChooseAbility} from './battle-ability-choices.ts';
 import {isDanceMove} from './battle-dance-and-maneuvers.ts';
 import {wildIds,wildCards,wildGuard,wildVitals,planWildCapture,requireCapturable,type WildCards} from './battle-wild.ts';
+import {wildEntry} from './team.ts';
+import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 import {appendInventory,type ComponentSnapshot} from './inventory.ts';
 import {parseItemTriggerProfile,computeCaptureSeal,type ItemTriggerProfile} from './battle-item-triggers.ts';
 import {trainerSkillEntries} from '../src/data/pokeroleSkills.ts';
@@ -3759,16 +3761,214 @@ export async function captureBattleDirect(
 ){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   const body=await readJson(req);
-  const battleId=typeof body.battleId==='number'&&Number.isSafeInteger(body.battleId)&&body.battleId>0?body.battleId:0;
-  const key=cleanText(body.key,80);
+  if(body.battleId!==undefined||body.key!==undefined){
+    const battleId=typeof body.battleId==='number'&&Number.isSafeInteger(body.battleId)&&body.battleId>0?body.battleId:0;
+    const key=cleanText(body.key,80);
+    const trainerId=typeof body.trainerId==='number'&&Number.isSafeInteger(body.trainerId)&&body.trainerId>0?body.trainerId:0;
+    if(!battleId||!key||!trainerId)fail(400,'INVALID_CAPTURE_REQUEST');
+    const synthReq=new Request(req.url,{
+      method:'POST',
+      headers:req.headers,
+      body:JSON.stringify({...body,action:'captureDirect',key,trainerId})
+    });
+    return mutateBattle(db,member,accountId,battleId,synthReq,notify,sceneChanged);
+  }
+  return captureStandaloneWild(db,member,accountId,body,notify,sceneChanged);
+}
+
+async function captureStandaloneWild(
+  db:D1Database,
+  member:Member,
+  accountId:string,
+  body:Body,
+  notify:(tags:string[])=>void,
+  sceneChanged:()=>void
+){
+  const pokemonId=typeof body.pokemonId==='number'&&Number.isSafeInteger(body.pokemonId)&&body.pokemonId>0?body.pokemonId:0;
   const trainerId=typeof body.trainerId==='number'&&Number.isSafeInteger(body.trainerId)&&body.trainerId>0?body.trainerId:0;
-  if(!battleId||!key||!trainerId)fail(400,'INVALID_CAPTURE_REQUEST');
-  const synthReq=new Request(req.url,{
-    method:'POST',
-    headers:req.headers,
-    body:JSON.stringify({...body,action:'captureDirect',key,trainerId})
+  if(!pokemonId||!trainerId)fail(400,'INVALID_CAPTURE_REQUEST');
+  if(body.reserve!==undefined&&typeof body.reserve!=='boolean')fail(400,'INVALID_CAPTURE_RESERVE');
+  const reserve=body.reserve===true;
+  let happiness:number|null=null;
+  if(body.happiness!==undefined&&body.happiness!==null){
+    if(typeof body.happiness!=='number'||!Number.isInteger(body.happiness)||body.happiness<0||body.happiness>5)fail(400,'INVALID_CAPTURE_REQUEST');
+    happiness=body.happiness;
+  }
+  let loyalty:number|null=null;
+  if(body.loyalty!==undefined&&body.loyalty!==null){
+    if(typeof body.loyalty!=='number'||!Number.isInteger(body.loyalty)||body.loyalty<0||body.loyalty>5)fail(400,'INVALID_CAPTURE_REQUEST');
+    loyalty=body.loyalty;
+  }
+  let pokeballItemId:number|null=null;
+  if(body.pokeballItemId!==undefined&&body.pokeballItemId!==null){
+    if(typeof body.pokeballItemId!=='number'||!Number.isSafeInteger(body.pokeballItemId)||body.pokeballItemId<1)
+      fail(400,'INVALID_POKEBALL','Seleziona una Poké Ball del catalogo.');
+    pokeballItemId=body.pokeballItemId;
+  }
+  const campaign=member.campaignId;
+  const ready=await db.prepare("SELECT count(*) n FROM imports WHERE name IN ('adminPokemon','wildProfiles')")
+    .first<number>('n');
+  if((ready??0)<2)fail(503,'ROSTER_IMPORT_REQUIRED');
+  const ball=pokeballItemId===null?null:await db.prepare('SELECT item,name,image_url FROM pokeball_catalog WHERE item=?')
+    .bind(pokeballItemId).first<{item:number;name:string;image_url:string|null}>();
+  if(pokeballItemId!==null&&!ball)fail(400,'INVALID_POKEBALL','Seleziona una Poké Ball del catalogo.');
+  const owner=await db.prepare(`SELECT t.name,t.trnrCode,r.revision,r.state,
+      coalesce(CAST(ts.summary->>'$.is_archived' AS INTEGER),0) archived
+    FROM trainers t JOIN roster r ON r.campaign=t.campaign AND r.trainer=t.id
+    LEFT JOIN trainer_sheets ts ON ts.campaign=t.campaign AND ts.trainer=t.id
+    WHERE t.campaign=? AND t.id=?`).bind(campaign,trainerId)
+    .first<{name:string;trnrCode:string|null;revision:number;state:string;archived:number}>();
+  if(!owner)fail(404,'CAPTURE_TRAINER_UNAVAILABLE','Allenatore non disponibile.');
+  if(owner.archived)fail(409,'CAPTURE_TRAINER_UNAVAILABLE','Allenatore archiviato.');
+  const wild=await db.prepare(`SELECT a.card,w.profile,w.rank_index,w.porygon,w.blocked,
+      h.trainer holderTrainer,p.pokemon hasProfile,
+      EXISTS(SELECT 1 FROM pokemon_training_locks l WHERE l.campaign=a.campaign AND l.pokemon=a.pokemon) trainingLocked,
+      EXISTS(SELECT 1 FROM battle_encounters e,json_each(e.state_json,'$.participants') ep
+        WHERE e.campaign=a.campaign
+          AND (e.status IN ('draft','active','paused') OR (e.status='ended' AND json_extract(e.state_json,'$.sceneEnded') IS 0))
+          AND (CAST(ep.value->>'$.pokemonId' AS INTEGER)=a.pokemon
+            OR (ep.value->>'$.kind'='pokemon' AND CAST(ep.value->>'$.sourceId' AS INTEGER)=a.pokemon))) inOpenBattle,
+      EXISTS(SELECT 1 FROM scene_battle_subjects s
+        WHERE s.campaign=a.campaign
+          AND ((s.kind='pokemon' AND s.subject=a.pokemon) OR (s.kind='trainer' AND s.subject=?))) inSceneBattle
+    FROM admin_pokemon a
+    LEFT JOIN wild_profiles w ON w.campaign=a.campaign AND w.pokemon=a.pokemon
+    LEFT JOIN holders h ON h.campaign=a.campaign AND h.pokemon=a.pokemon
+    LEFT JOIN profiles p ON p.campaign=a.campaign AND p.pokemon=a.pokemon
+    WHERE a.campaign=? AND a.pokemon=?`).bind(trainerId,campaign,pokemonId)
+    .first<{card:string;profile:string|null;rank_index:number|null;porygon:number|null;blocked:string|null;
+      holderTrainer:number|null;hasProfile:number|null;trainingLocked:number;inOpenBattle:number;inSceneBattle:number}>();
+  if(!wild)fail(404,'POKEMON_NOT_AVAILABLE','Pokémon non disponibile.');
+  const card=JSON.parse(wild.card) as Record<string,unknown>;
+  if(wild.holderTrainer!==null||wild.hasProfile!==null||card.trainerId!=null)
+    fail(409,'POKEMON_ALREADY_OWNED','Il Pokémon non è più selvatico.');
+  if(!wild.profile||wild.porygon===null)fail(409,'WILD_POKEMON_UNAVAILABLE');
+  requireCapturable({pokemon:pokemonId,profile:wild.profile,card:wild.card,porygon:wild.porygon,blocked:wild.blocked});
+  if(wild.trainingLocked)fail(409,'POKEMON_LOCKED','Scheda temporaneamente bloccata.');
+  if(wild.inOpenBattle||wild.inSceneBattle)fail(409,'BATTLE_SCENE_OPEN','Chiudi la scena di combattimento prima della cattura manuale.');
+  const rosterState=JSON.parse(owner.state) as RosterState;
+  if(rosterState.pokemon.some(p=>p.values.dbId===pokemonId))fail(409,'ROSTER_STALE');
+  const group=rosterState.pokemon.filter(mon=>Boolean(mon.values.isReserve)===reserve);
+  const slotNumber=group.reduce((last,mon)=>Math.max(last,mon.values.slotNumber??0),group.length)+1;
+  if(!Number.isSafeInteger(slotNumber))fail(409,'ROSTER_STALE');
+  if(!reserve&&(group.length>=6||slotNumber>6))fail(409,'TEAM_FULL','Squadra piena. Usa la riserva.');
+  const wildProfile=JSON.parse(wild.profile) as Record<string,unknown>;
+  const pokemonName=String(wildProfile.name||card.name||'Pokémon');
+  const version=crypto.randomUUID();
+  const prevBattleProfile=card.battleProfile&&typeof card.battleProfile==='object'&&!Array.isArray(card.battleProfile)
+    ?card.battleProfile as Record<string,unknown>:{};
+  const nextHappiness=happiness!==null?String(happiness):(card.happiness??null);
+  const nextLoyalty=loyalty!==null?String(loyalty):(card.loyalty??null);
+  const updatedCard:Record<string,unknown>={
+    ...card,
+    trainerId,
+    trainerName:owner.name,
+    trnrCode:owner.trnrCode??null,
+    isReserve:reserve,
+    slotNumber,
+    heldInventoryId:null,
+    heldItemId:null,
+    heldItemName:null,
+    ...(ball?{pokeballItemId:ball.item,pokeballName:ball.name,pokeballImageUrl:ball.image_url??null}:{}),
+    happiness:nextHappiness,
+    loyalty:nextLoyalty,
+    battleProfile:{...prevBattleProfile,state:'catturato'},
+    progressionVersion:version
+  };
+  const profileObj:Record<string,unknown>={...wildProfile,dbId:pokemonId};
+  delete profileObj.masterNotes;
+  delete profileObj.battleProfile;
+  Object.assign(profileObj,{
+    isReserve:reserve,
+    slotNumber,
+    heldInventoryId:null,
+    heldItemId:null,
+    heldItemName:null,
+    ...(ball?{pokeballItemId:ball.item,pokeballName:ball.name,pokeballImageUrl:ball.image_url??null}:{}),
+    ...(nextHappiness!==null?{happiness:nextHappiness}:{}),
+    ...(nextLoyalty!==null?{loyalty:nextLoyalty}:{}),
+    progressionVersion:version
   });
-  return mutateBattle(db,member,accountId,battleId,synthReq,notify,sceneChanged);
+  const entry=wildEntry(wild.profile,!!wild.porygon) as unknown as RosterPokemon;
+  Object.assign(entry.values,{
+    slotNumber,
+    isReserve:reserve,
+    heldInventoryId:null,
+    heldItemId:null,
+    heldItemName:null,
+    heldEquipment:null,
+    ...(ball?{pokeballItemId:ball.item,pokeballName:ball.name,pokeballImageUrl:ball.image_url??null}:{}),
+    ...(happiness!==null?{happiness}:{}),
+    ...(loyalty!==null?{loyalty}:{}),
+    progressionVersion:version
+  });
+  rosterState.pokemon.push(entry);
+  const speciesId=typeof card.speciesId==='number'&&Number.isSafeInteger(card.speciesId)&&card.speciesId>0
+    ?card.speciesId
+    :typeof wildProfile.speciesId==='number'&&Number.isSafeInteger(wildProfile.speciesId)&&wildProfile.speciesId>0
+      ?wildProfile.speciesId:null;
+  const scene=await planTeamScene(db,campaign,[{id:pokemonId,name:pokemonName,trainer:trainerId,reserve}]);
+  const guard="EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)";
+  const guardArgs=[campaign,pokemonId,version];
+  const writes:D1PreparedStatement[]=[
+    db.prepare(`UPDATE admin_pokemon SET card=?
+      WHERE campaign=? AND pokemon=? AND card=?
+        AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND role='master' AND revision=? AND status='active')
+        AND EXISTS(SELECT 1 FROM trainers t JOIN roster r ON r.campaign=t.campaign AND r.trainer=t.id
+          LEFT JOIN trainer_sheets ts ON ts.campaign=t.campaign AND ts.trainer=t.id
+          WHERE t.campaign=? AND t.id=? AND r.revision=? AND coalesce(CAST(ts.summary->>'$.is_archived' AS INTEGER),0)=0)
+        AND EXISTS(SELECT 1 FROM wild_profiles w WHERE w.campaign=? AND w.pokemon=? AND w.profile=? AND w.blocked IS NULL)
+        AND NOT EXISTS(SELECT 1 FROM holders h WHERE h.campaign=? AND h.pokemon=?)
+        AND NOT EXISTS(SELECT 1 FROM profiles p WHERE p.campaign=? AND p.pokemon=?)
+        AND NOT EXISTS(SELECT 1 FROM pokemon_training_locks l WHERE l.campaign=? AND l.pokemon=?)
+        AND NOT EXISTS(SELECT 1 FROM battle_encounters e,json_each(e.state_json,'$.participants') ep
+          WHERE e.campaign=? AND e.status='ended' AND json_extract(e.state_json,'$.sceneEnded') IS 0
+            AND (CAST(ep.value->>'$.pokemonId' AS INTEGER)=?
+              OR (ep.value->>'$.kind'='pokemon' AND CAST(ep.value->>'$.sourceId' AS INTEGER)=?)))
+        AND ${teamUnlockedSQL}
+        AND ${scene.guard}`)
+      .bind(
+        JSON.stringify(updatedCard),campaign,pokemonId,wild.card,
+        accountId,campaign,member.revision,
+        campaign,trainerId,owner.revision,
+        campaign,pokemonId,wild.profile,
+        campaign,pokemonId,
+        campaign,pokemonId,
+        campaign,pokemonId,
+        campaign,pokemonId,pokemonId,
+        ...teamLockArgs(campaign,null,trainerId,pokemonId),
+        ...scene.params
+      ),
+    db.prepare(`INSERT INTO holders(campaign,trainer,pokemon,name,blocked) SELECT ?,?,?,?,NULL WHERE ${guard}`)
+      .bind(campaign,trainerId,pokemonId,pokemonName,...guardArgs),
+    db.prepare(`INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,master_notes) SELECT ?,?,?,?,?,? WHERE ${guard}`)
+      .bind(campaign,pokemonId,wild.rank_index,wild.porygon,JSON.stringify(profileObj),
+        typeof card.masterNotes==='string'?card.masterNotes:null,...guardArgs),
+    db.prepare(`DELETE FROM wild_profiles WHERE campaign=? AND pokemon=? AND ${guard}`)
+      .bind(campaign,pokemonId,...guardArgs),
+    db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+      .bind(JSON.stringify(rosterState),campaign,trainerId,...guardArgs),
+  ];
+  if(happiness!==null){
+    writes.push(db.prepare(`INSERT INTO pokemon_happiness_baseline SELECT ?,?,? WHERE ${guard}
+      ON CONFLICT(campaign,pokemon) DO UPDATE SET score=excluded.score`).bind(campaign,pokemonId,happiness,...guardArgs));
+  }
+  if(speciesId!==null){
+    writes.push(db.prepare(`INSERT INTO pokedex(campaign,trainer,species,seen,caught)
+      SELECT ?,?,id,1,1 FROM species WHERE id=? AND ${guard}
+      ON CONFLICT(campaign,trainer,species) DO UPDATE SET seen=1,caught=1`)
+      .bind(campaign,trainerId,speciesId,...guardArgs));
+  }
+  writes.push(
+    db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${guard}`)
+      .bind(campaign,accountId,`battle_capture/${pokemonId}/${trainerId}`,...guardArgs),
+    ...scene.writes
+  );
+  const [claimed]=await db.batch(writes);
+  if(!claimed.meta.changes)fail(409,'CAPTURE_CONFLICT','Verifica incontri aperti e aggiorna la scheda prima di registrare la cattura.');
+  notify(['master',String(trainerId)]);
+  sceneChanged();
+  return {captured:true,pokemonDbId:pokemonId,trainerId,slotNumber,isReserve:reserve};
 }
 
 async function captureContract(db:D1Database,campaign:string,item:number){

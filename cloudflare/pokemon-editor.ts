@@ -8,6 +8,7 @@ import {typeKey,typeMatchups} from './battle-rules.ts';
 import {itemAttributeKeys,socialKeys,type ItemProgression} from './item-progression.ts';
 import {generateTraits,initialMoves,type RankBudget} from './pokemon-generation.ts';
 import {speciesMoves} from './admin-pokemon.ts';
+import {changeEquipment,snapshot} from './inventory.ts';
 import {wildEntry} from './team.ts';
 import {moveToSlot,type State} from './roster.ts';
 import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
@@ -175,7 +176,7 @@ async function assignments(db:D1Database,kind:'moves'|'abilities',raw:unknown,pr
 
 const strings=['name','nickname','gender','rank','level','nature','types','size','statusCondition','evolutionLine',
   'learnsetSummary','notes','masterNotes','spriteUrl'];
-const editable=[...strings,'speciesId','species','formName','dexNumber','pokeballItemId','moves','abilities','hpCurrent','willCurrent','happiness','loyalty','hungerPercent','slotNumber','isReserve',
+const editable=[...strings,'trainerId','speciesId','species','formName','dexNumber','pokeballItemId','moves','abilities','hpCurrent','willCurrent','happiness','loyalty','hungerPercent','slotNumber','isReserve',
   'stats','attrLimits','socialStats','skills','battleProfile'];
 const dexFields=['speciesId','species','formName','dexNumber','hpBase','willBase','trainingPoints','moves','abilities','name','nickname','gender','rank','level','nature','types','size','hpCurrent','hpMax','derived',
   'willCurrent','willMax','statusCondition','stats','attrLimits','socialStats','skills','evolutionLine','learnsetSummary','spriteUrl','notes'];
@@ -186,6 +187,8 @@ function project(source:Card,profile:string,keys:string[]){
   for(const key of keys)if(Object.hasOwn(source,key))result[key]=source[key];
   if(result.skills)result.skills=filterRemovedPokemonSkills(result.skills);
   if(Object.hasOwn(result,'spriteUrl'))result.spriteUrl=source.spriteUrl;
+  delete result.masterNotes;
+  delete result.battleProfile;
   return JSON.stringify(result);
 }
 
@@ -231,12 +234,66 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
   const keys=Object.keys(body).filter(k=>!['dbId','progressionVersion','expectedSkills'].includes(k));
   if(!keys.length)return [];
   if(keys.some(k=>!editable.includes(k)))fail(501,'POKEMON_FIELD_NOT_MIGRATED','Modifica non ancora disponibile sul Worker.');
+  let nextOwner=owner;
+  if('trainerId' in body){
+    if(body.trainerId===null||body.trainerId==='')nextOwner=null;
+    else{
+      nextOwner=points(body.trainerId,Number.MAX_SAFE_INTEGER);
+      if(nextOwner<1)fail(400,'INVALID_TRAINER');
+    }
+  }
+  const reassigned=nextOwner!==owner;
   const previousHp=card.hpCurrent;
   const previousName=card.name,previousAlpha=!!card.battleProfile?.alpha;
-  const previousReserve=entry?.values.isReserve;
+  const previousReserve=entry?.values.isReserve??Boolean(card.isReserve);
+  const previousHeldInventoryId=((entry?.values as Fields|undefined)?.heldInventoryId as number|null|undefined)??(card.heldInventoryId as number|null|undefined)??null;
   if(entry){
     for(const key of ['hpCurrent','hpMax','willCurrent','willMax','slotNumber','isReserve','hungerPercent','happiness','notes','statusCondition'] as const)
       if(Object.hasOwn(entry.values,key))Object.assign(card,{[key]:entry.values[key]});
+  }
+  let dest:{name:string;trnrCode:string|null;revision:number;state:string;archived:number}|null=null;
+  let destState:State|null=null;
+  let bagToken:string|null=null;
+  let bagSnapshot:{items:string;token:string}|null=null;
+  let activeEntry=entry??null;
+  if(reassigned){
+    const openEnded=await db.prepare(`SELECT 1 FROM battle_encounters e,json_each(e.state_json,'$.participants') ep
+      WHERE e.campaign=? AND e.status='ended' AND json_extract(e.state_json,'$.sceneEnded') IS 0
+        AND (CAST(ep.value->>'$.pokemonId' AS INTEGER)=?
+          OR (ep.value->>'$.kind'='pokemon' AND CAST(ep.value->>'$.sourceId' AS INTEGER)=?)
+          OR CAST(ep.value->>'$.trainerId' AS INTEGER) IN (?,?)
+          OR (ep.value->>'$.kind'='trainer' AND CAST(ep.value->>'$.sourceId' AS INTEGER) IN (?,?))) LIMIT 1`)
+      .bind(c,pid,pid,owner??-1,nextOwner??-1,owner??-1,nextOwner??-1).first();
+    if(openEnded)fail(409,'BATTLE_SCENE_OPEN','Chiudi la scena di combattimento prima di riassegnare il Pokémon.');
+    if(nextOwner!==null){
+      dest=await db.prepare(`SELECT t.name,t.trnrCode,r.revision,r.state,
+          coalesce(CAST(ts.summary->>'$.is_archived' AS INTEGER),0) archived
+        FROM trainers t JOIN roster r ON r.campaign=t.campaign AND r.trainer=t.id
+        LEFT JOIN trainer_sheets ts ON ts.campaign=t.campaign AND ts.trainer=t.id
+        WHERE t.campaign=? AND t.id=?`).bind(c,nextOwner)
+        .first<{name:string;trnrCode:string|null;revision:number;state:string;archived:number}>();
+      if(!dest)fail(404,'TRAINER_NOT_AVAILABLE','Allenatore non disponibile.');
+      if(dest.archived)fail(409,'TRAINER_ARCHIVED','Allenatore archiviato.');
+      destState=JSON.parse(dest.state) as State;
+      if(destState.pokemon.some(p=>p.values.dbId===pid))fail(409,'ROSTER_STALE');
+    }
+    if(owner!==null&&state&&entry){
+      const eq=await changeEquipment(db,c,String(owner),pid,null);
+      bagToken=eq.layout.token;
+      bagSnapshot=await snapshot(eq.layout);
+      Object.assign(entry.values,eq.fields);
+      Object.assign(card,{heldInventoryId:null,heldItemId:null,heldItemName:null});
+      const index=state.pokemon.findIndex(p=>p.values.dbId===pid);
+      if(index<0)fail(409,'ROSTER_STALE');
+      state.pokemon.splice(index,1);
+      state.trainer.porygonInsideIds=(state.trainer.porygonInsideIds??[]).filter(id=>id!=='db-pkmn-'+pid);
+    }else if(owner===null&&nextOwner!==null){
+      activeEntry=wildEntry(row.profile,!!row.porygon);
+      Object.assign(activeEntry.values,{heldInventoryId:null,heldItemId:null,heldItemName:null,heldEquipment:null});
+    }
+    card.trainerId=nextOwner;
+    card.trainerName=dest?dest.name:null;
+    card.trnrCode=dest?(dest.trnrCode??null):null;
   }
   const speciesChanged='speciesId' in body&&body.speciesId!==card.speciesId;
   if(speciesChanged){
@@ -248,14 +305,53 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
     // Changing species never reallocates the individual's training, skills or moves.
     for(const key of ['species','formName','dexNumber','weightKg','types','hpBase','spriteUrl'])card[key]=model[key];
     card.speciesId=body.speciesId;
-    if(entry&&state){
-      entry.porygon=!!isPorygon(card);
-      if(!entry.porygon)state.trainer.porygonInsideIds=(state.trainer.porygonInsideIds??[]).filter(id=>id!=='db-pkmn-'+pid);
+    if(activeEntry){
+      activeEntry.porygon=!!isPorygon(card);
+      if(!activeEntry.porygon&&state&&!reassigned)
+        state.trainer.porygonInsideIds=(state.trainer.porygonInsideIds??[]).filter(id=>id!=='db-pkmn-'+pid);
     }
   }
   for(const key of ['species','formName','dexNumber'])if(key in body&&text(body[key],150)!==String(card[key]??''))
     fail(400,'SPECIES_MISMATCH','Seleziona specie e forma dal catalogo.');
-  if('slotNumber' in body||'isReserve' in body){
+  if(reassigned){
+    let targetReserve=Boolean(card.isReserve);
+    if('isReserve' in body){
+      if(typeof body.isReserve!=='boolean')fail(400,'INVALID_DESTINATION');
+      targetReserve=body.isReserve;
+    }
+    let slot:number;
+    if(nextOwner!==null&&destState){
+      const destGroup=destState.pokemon.filter(p=>Boolean(p.values.isReserve)===targetReserve);
+      if(!targetReserve&&destGroup.length>=6)fail(409,'TEAM_FULL','Squadra piena (max 6 Pokémon attivi).');
+      if('slotNumber' in body&&body.slotNumber!=null){
+        slot=points(body.slotNumber);
+        if(slot<1||(!targetReserve&&slot>12)||destGroup.some(p=>p.values.slotNumber===slot))
+          fail(409,'INVALID_SLOT','Slot non disponibile.');
+      }else{
+        slot=Math.max(0,...destGroup.map(p=>Number(p.values.slotNumber)||0))+1;
+      }
+      if(!activeEntry)fail(409,'ROSTER_STALE');
+      card.slotNumber=slot;
+      card.isReserve=targetReserve;
+      activeEntry.values.slotNumber=slot;
+      activeEntry.values.isReserve=targetReserve;
+      destState.pokemon.push(activeEntry);
+      if(targetReserve)destState.trainer.porygonInsideIds=(destState.trainer.porygonInsideIds??[]).filter(id=>id!=='db-pkmn-'+pid);
+    }else{
+      if('slotNumber' in body&&body.slotNumber!=null){
+        slot=points(body.slotNumber);
+        if(slot<1)fail(409,'INVALID_SLOT','Slot non disponibile.');
+      }else{
+        const maxWild=await db.prepare(`SELECT coalesce(max(CAST(a.card->>'$.slotNumber' AS INTEGER)),0)+1 slot
+          FROM admin_pokemon a LEFT JOIN holders h USING(campaign,pokemon)
+          WHERE a.campaign=? AND h.trainer IS NULL AND a.pokemon<>? AND coalesce(CAST(a.card->>'$.isReserve' AS INTEGER),0)=?`)
+          .bind(c,pid,Number(targetReserve)).first<number>('slot');
+        slot=maxWild??1;
+      }
+      card.slotNumber=slot;
+      card.isReserve=targetReserve;
+    }
+  }else if('slotNumber' in body||'isReserve' in body){
     if(!state||!entry)fail(400,'TRAINER_REQUIRED');
     moveToSlot(state,entry,{slotNumber:'slotNumber' in body?body.slotNumber:card.slotNumber,
       isReserve:'isReserve' in body?body.isReserve:card.isReserve});
@@ -267,7 +363,7 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
   if('spriteUrl' in body&&card.spriteUrl&&!/^\/(?:api\/media\/asset\/\d+|sprites\/[a-zA-Z0-9._/-]+)$/.test(String(card.spriteUrl)))
     fail(400,'INVALID_POKEMON_SPRITE');
   for(const kind of ['moves','abilities'] as const)if(kind in body){
-    const live=entry?.values as Fields|undefined;
+    const live=(reassigned?activeEntry:entry)?.values as Fields|undefined;
     card[kind]=await assignments(db,kind,body[kind],live?.[kind]??card[kind]);
   }
   if('pokeballItemId' in body)await chooseBall(db,card,body.pokeballItemId);
@@ -280,73 +376,165 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
   if('statusCondition' in body&&!card.statusCondition)card.statusCondition='Sano';
   const recalculate=speciesChanged||keys.some(k=>['stats','attrLimits','skills','rank','socialStats'].includes(k))||previousAlpha!==!!card.battleProfile?.alpha;
   const bonus=recalculate?updateTraits(card,progress,body,row.mode):0;
+  const hpCeiling=reassigned?card.hpMax:(entry?.values.hpMax??card.hpMax);
+  const willCeiling=reassigned?card.willMax:(entry?.values.willMax??card.willMax);
   if('hpCurrent' in body){
-    const hp=points(body.hpCurrent,entry?.values.hpMax??card.hpMax);
-    if(entry&&(hp>0)!==(entry.values.hpCurrent>0))entry.values.potionStabilized=false;
+    const hp=points(body.hpCurrent,hpCeiling);
+    if(activeEntry&&(hp>0)!==(activeEntry.values.hpCurrent>0))activeEntry.values.potionStabilized=false;
     card.hpCurrent=hp;
   }
-  if('willCurrent' in body)card.willCurrent=points(body.willCurrent,entry?.values.willMax??card.willMax);
-  if(!entry){
+  if('willCurrent' in body)card.willCurrent=points(body.willCurrent,willCeiling);
+  if(!entry||reassigned){
     card.hpCurrent=Math.min(card.hpMax,card.hpCurrent);
     card.willCurrent=Math.min(card.willMax,card.willCurrent);
   }
   card.hpPercent=Math.round(100*card.hpCurrent/card.hpMax);
-  if(entry){
+  const targetEntry=nextOwner===null?null:activeEntry;
+  if(targetEntry){
     // Leave effective maxima to the roster trigger, which also includes time-limited effects.
-    for(const key of ['hpCurrent','willCurrent','hpPercent','notes','statusCondition','hungerPercent','happiness'] as const)
-      if(key in body||key==='hpPercent')Object.assign(entry.values,{[key]:key==='happiness'&&card[key]!=null?Number(card[key]):card[key]});
-    for(const key of playerFields)if(Object.hasOwn(entry.values,key)&&!['hpMax','willMax','happiness'].includes(key))
-      Object.assign(entry.values,{[key]:card[key]});
+    for(const key of ['hpCurrent','hpMax','willCurrent','willMax','hpPercent','notes','statusCondition','hungerPercent','happiness'] as const){
+      if(!recalculate&&(key==='hpMax'||key==='willMax'))continue;
+      if(reassigned||key in body||key==='hpPercent')Object.assign(targetEntry.values,{[key]:key==='happiness'&&card[key]!=null?Number(card[key]):card[key]});
+    }
+    for(const key of playerFields)if(Object.hasOwn(targetEntry.values,key)&&!['hpMax','willMax','happiness'].includes(key))
+      Object.assign(targetEntry.values,{[key]:card[key]});
   }
-  const scene=previousName!==card.name||entry&&previousReserve!==card.isReserve?
-    await planTeamScene(db,c,[{id:pid,name:card.name,trainer:owner,reserve:owner!==null&&card.isReserve}]):null;
-  const table=owner===null?'wild_profiles':'profiles';
+  const scene=reassigned||previousName!==card.name||nextOwner!==null&&previousReserve!==card.isReserve?
+    await planTeamScene(db,c,[{id:pid,name:card.name,trainer:nextOwner,reserve:Boolean(card.isReserve)}]):null;
+  const sourceTable=owner===null?'wild_profiles':'profiles';
+  const newPorygon=speciesChanged?isPorygon(card):row.porygon;
   // This fresh, server-generated marker gates every statement inside the same atomic batch.
   const version=crypto.randomUUID();
   card.progressionVersion=version;
   const guard="EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)";
   const args=[c,pid,version];
-  const profile=speciesChanged?JSON.stringify({...JSON.parse(row.profile),megaSummary:null,spriteUrl:card.spriteUrl}):row.profile;
-  const writes=[db.prepare(`UPDATE admin_pokemon SET card=? WHERE campaign=? AND pokemon=? AND card=?
-    AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND role='master' AND revision=? AND status='active')
-    AND (SELECT trainer FROM holders WHERE campaign=? AND pokemon=?) IS ?
-    AND (SELECT revision FROM roster WHERE campaign=? AND trainer=?) IS ?
-    AND (SELECT profile FROM ${table} WHERE campaign=? AND pokemon=?)=?
-    AND (SELECT profile FROM item_progression WHERE campaign=? AND kind='pokemon' AND subject=?)=?
-    AND (SELECT profile FROM dex_members WHERE campaign=? AND pokemon=?)=?
-    AND coalesce((SELECT settings->>'$.defenseMode' FROM rules WHERE campaign=?),'tabletop')=?
-    AND (?=0 OR NOT EXISTS(SELECT 1 FROM campaign_clock k,json_each(k.effects) e WHERE k.campaign=?
+  const profileBase=speciesChanged?JSON.stringify({...JSON.parse(row.profile),megaSummary:null,spriteUrl:card.spriteUrl}):row.profile;
+  const nextProfile=project({...card,dbId:pid},profileBase,[...playerFields,'dbId']);
+  const mainGuardParts=[
+    `EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND role='master' AND revision=? AND status='active')`,
+    `(SELECT trainer FROM holders WHERE campaign=? AND pokemon=?) IS ?`,
+    `(SELECT revision FROM roster WHERE campaign=? AND trainer=?) IS ?`,
+    ...(reassigned&&nextOwner!==null&&dest?[
+      `EXISTS(SELECT 1 FROM trainers t JOIN roster r ON r.campaign=t.campaign AND r.trainer=t.id
+        LEFT JOIN trainer_sheets ts ON ts.campaign=t.campaign AND ts.trainer=t.id
+        WHERE t.campaign=? AND t.id=? AND r.revision=? AND coalesce(CAST(ts.summary->>'$.is_archived' AS INTEGER),0)=0)`
+    ]:[]),
+    ...(reassigned&&owner!==null?[
+      `EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?)`,
+      ...(previousHeldInventoryId!==null?[`NOT EXISTS(SELECT 1 FROM reservations WHERE campaign=? AND trainer=? AND inventory=?)`]:[])
+    ]:[]),
+    `(SELECT profile FROM ${sourceTable} WHERE campaign=? AND pokemon=?)=?`,
+    `(SELECT profile FROM item_progression WHERE campaign=? AND kind='pokemon' AND subject=?)=?`,
+    `(SELECT profile FROM dex_members WHERE campaign=? AND pokemon=?)=?`,
+    `coalesce((SELECT settings->>'$.defenseMode' FROM rules WHERE campaign=?),'tabletop')=?`,
+    `(?=0 OR NOT EXISTS(SELECT 1 FROM campaign_clock k,json_each(k.effects) e WHERE k.campaign=?
       AND CAST(e.value->>'$.pokemon_id' AS INTEGER)=? AND e.value->>'$.state'='active'
       AND json_extract(e.value->>'$.effect_json','$.type')='healingBlock'
-      AND (k.hour IS NULL OR CAST(e.value->>'$.expire_hour' AS INTEGER)>k.hour)))
-    AND NOT EXISTS(SELECT 1 FROM pokemon_training_locks WHERE campaign=? AND pokemon=?)
-    AND ${teamUnlockedSQL} AND ${scene?.guard??'1'}`)
-    .bind(JSON.stringify(card),c,pid,row.card,account,c,m.revision,c,pid,owner,c,owner,row.revision,
-      c,pid,row.profile,c,pid,row.progression,c,pid,row.dex,c,row.mode,
-      Number(card.hpCurrent>(entry?.values.hpCurrent??previousHp)),c,pid,c,pid,...teamLockArgs(c,null,owner,pid),...scene?.params??[]),
-    db.prepare(`UPDATE ${table} SET profile=?,rank_index=?,porygon=?${owner===null?'':',master_notes=?'} WHERE campaign=? AND pokemon=? AND ${guard}`)
-      .bind(project(card,profile,playerFields),rankIndex(card.rank),speciesChanged?isPorygon(card):row.porygon,...owner===null?[]:[card.masterNotes??null],c,pid,...args),
+      AND (k.hour IS NULL OR CAST(e.value->>'$.expire_hour' AS INTEGER)>k.hour)))`,
+    `NOT EXISTS(SELECT 1 FROM pokemon_training_locks WHERE campaign=? AND pokemon=?)`,
+    ...(reassigned?[`NOT EXISTS(SELECT 1 FROM battle_encounters e,json_each(e.state_json,'$.participants') ep
+      WHERE e.campaign=? AND e.status='ended' AND json_extract(e.state_json,'$.sceneEnded') IS 0
+        AND (CAST(ep.value->>'$.pokemonId' AS INTEGER)=?
+          OR (ep.value->>'$.kind'='pokemon' AND CAST(ep.value->>'$.sourceId' AS INTEGER)=?)
+          OR CAST(ep.value->>'$.trainerId' AS INTEGER) IN (?,?)
+          OR (ep.value->>'$.kind'='trainer' AND CAST(ep.value->>'$.sourceId' AS INTEGER) IN (?,?))))`]:[]),
+    teamUnlockedSQL,
+    scene?.guard??'1'
+  ];
+  const mainBinds:unknown[]=[
+    JSON.stringify(card),c,pid,row.card,
+    account,c,m.revision,
+    c,pid,owner,
+    c,owner,row.revision,
+    ...(reassigned&&nextOwner!==null&&dest?[c,nextOwner,dest.revision]:[]),
+    ...(reassigned&&owner!==null?[c,owner,bagToken,...(previousHeldInventoryId!==null?[c,owner,previousHeldInventoryId]:[])]:[]),
+    c,pid,row.profile,
+    c,pid,row.progression,
+    c,pid,row.dex,
+    c,row.mode,
+    Number(card.hpCurrent>(entry?.values.hpCurrent??previousHp)),c,pid,
+    c,pid,
+    ...(reassigned?[c,pid,pid,owner??-1,nextOwner??-1,owner??-1,nextOwner??-1]:[]),
+    ...teamLockArgs(c,owner,nextOwner,pid),
+    ...scene?.params??[]
+  ];
+  const writes:D1PreparedStatement[]=[
+    db.prepare(`UPDATE admin_pokemon SET card=? WHERE campaign=? AND pokemon=? AND card=? AND ${mainGuardParts.join(' AND ')}`)
+      .bind(...mainBinds),
+  ];
+  const rosterWrites:D1PreparedStatement[]=[];
+  if(!reassigned){
+    writes.push(
+      db.prepare(`UPDATE ${sourceTable} SET profile=?,rank_index=?,porygon=?${owner===null?'':',master_notes=?'} WHERE campaign=? AND pokemon=? AND ${guard}`)
+        .bind(nextProfile,rankIndex(card.rank),newPorygon,...owner===null?[]:[card.masterNotes??null],c,pid,...args)
+    );
+    if(state){
+      writes.push(db.prepare(`UPDATE holders SET name=? WHERE campaign=? AND pokemon=? AND ${guard}`).bind(card.name,c,pid,...args));
+      rosterWrites.push(db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+        .bind(JSON.stringify(state),c,owner,...args));
+    }
+  }else if(owner===null&&nextOwner!==null&&destState){
+    writes.push(
+      db.prepare(`INSERT INTO holders(campaign,trainer,pokemon,name,blocked) SELECT ?,?,?,?,NULL WHERE ${guard}`)
+        .bind(c,nextOwner,pid,card.name,...args),
+      db.prepare(`INSERT INTO profiles(campaign,pokemon,rank_index,porygon,profile,master_notes) SELECT ?,?,?,?,?,? WHERE ${guard}`)
+        .bind(c,pid,rankIndex(card.rank),newPorygon,nextProfile,card.masterNotes??null,...args),
+      db.prepare(`DELETE FROM wild_profiles WHERE campaign=? AND pokemon=? AND ${guard}`)
+        .bind(c,pid,...args)
+    );
+    rosterWrites.push(db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+      .bind(JSON.stringify(destState),c,nextOwner,...args));
+  }else if(owner!==null&&nextOwner===null&&state&&bagSnapshot){
+    writes.push(
+      // Delete profiles before holders because profiles.pokemon references holders(campaign,pokemon).
+      db.prepare(`DELETE FROM profiles WHERE campaign=? AND pokemon=? AND ${guard}`).bind(c,pid,...args),
+      db.prepare(`DELETE FROM holders WHERE campaign=? AND pokemon=? AND ${guard}`).bind(c,pid,...args),
+      db.prepare(`INSERT INTO wild_profiles(campaign,pokemon,rank_index,porygon,profile,blocked) SELECT ?,?,?,?,?,NULL WHERE ${guard}
+        ON CONFLICT(campaign,pokemon) DO UPDATE SET rank_index=excluded.rank_index,porygon=excluded.porygon,profile=excluded.profile,blocked=NULL`)
+        .bind(c,pid,rankIndex(card.rank),newPorygon,nextProfile,...args),
+      db.prepare(`UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND ${guard}`)
+        .bind(bagSnapshot.items,bagSnapshot.token,c,owner,...args)
+    );
+    rosterWrites.push(db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+      .bind(JSON.stringify(state),c,owner,...args));
+  }else if(owner!==null&&nextOwner!==null&&state&&destState&&bagSnapshot){
+    writes.push(
+      db.prepare(`UPDATE holders SET trainer=?,name=? WHERE campaign=? AND pokemon=? AND ${guard}`)
+        .bind(nextOwner,card.name,c,pid,...args),
+      db.prepare(`UPDATE profiles SET profile=?,rank_index=?,porygon=?,master_notes=? WHERE campaign=? AND pokemon=? AND ${guard}`)
+        .bind(nextProfile,rankIndex(card.rank),newPorygon,card.masterNotes??null,c,pid,...args),
+      db.prepare(`UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND ${guard}`)
+        .bind(bagSnapshot.items,bagSnapshot.token,c,owner,...args)
+    );
+    rosterWrites.push(
+      db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+        .bind(JSON.stringify(state),c,owner,...args),
+      db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+        .bind(JSON.stringify(destState),c,nextOwner,...args)
+    );
+  }else{
+    fail(409,'ROSTER_STALE');
+  }
+  writes.push(
     db.prepare(`UPDATE dex_members SET profile=? WHERE campaign=? AND pokemon=? AND ${guard}`)
-      .bind(project(card,row.dex,dexFields),c,pid,...args)];
+      .bind(project(card,row.dex,dexFields),c,pid,...args)
+  );
   if(recalculate){
     writes.push(db.prepare(`UPDATE item_progression SET profile=? WHERE campaign=? AND kind='pokemon' AND subject=? AND ${guard}`)
       .bind(JSON.stringify(progress),c,pid,...args));
     writes.push(...traitWrites(db,c,pid,card,progress,bonus,guard,args));
   }
+  writes.push(...rosterWrites);
   if('happiness' in body)writes.push(db.prepare(`INSERT INTO pokemon_happiness_baseline SELECT ?,?,? WHERE ${guard}
     ON CONFLICT(campaign,pokemon) DO UPDATE SET score=excluded.score`)
     .bind(c,pid,card.happiness==null?null:Number(card.happiness),...args));
   if('statusCondition' in body)writes.push(db.prepare(`UPDATE battle_condition_state SET revision=revision+1,record='{}'
     WHERE campaign=? AND pokemon=? AND ${guard}`).bind(c,pid,...args));
-  if(state)writes.push(
-    db.prepare(`UPDATE holders SET name=? WHERE campaign=? AND pokemon=? AND ${guard}`).bind(card.name,c,pid,...args),
-    db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
-      .bind(JSON.stringify(state),c,owner,...args));
   writes.push(db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${guard}`)
     .bind(c,account,'update_pokemon/'+pid,...args),...scene?.writes??[]);
   const [result]=await db.batch(writes);
   if(!result.meta.changes)fail(409,'POKEMON_EDIT_CONFLICT','Verifica incontri e allenamenti aperti, poi aggiorna la scheda.');
-  return owner===null?['master']:['master',String(owner)];
+  return [...new Set(['master',...(owner!==null?[String(owner)]:[]),...(nextOwner!==null?[String(nextOwner)]:[])])];
 }
 
 function traitWrites(db:D1Database,c:string,pid:number,card:Card,progress:Progress,bonus:number,guard:string,args:unknown[]){

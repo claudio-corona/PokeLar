@@ -724,6 +724,90 @@ assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available
   assert.notEqual(clone.moves[0].id,edited.moves[0].id);
   assert.equal(clone.hpCurrent,clone.hpMax);
   sql.exec('ROLLBACK TO edit_pokemon; RELEASE edit_pokemon');
+  // Master editor owner reassignment (wild <-> trainer, trainer <-> trainer, held unequip, guards).
+  {
+    sql.exec(`SAVEPOINT edit_owner;
+      INSERT OR IGNORE INTO trainer_sheets VALUES
+        ('master',2,'{"id":2,"name":"PG2","is_archived":0}','{}','{}'),
+        ('master',3,'{"id":3,"name":"PG3","is_archived":0}','{}','{}');
+      INSERT INTO trainers VALUES ('master',99,'Archiviato','PNG','TR-99','Starter',0);
+      INSERT INTO roster VALUES ('master',99,1,'{"trainer":{"hpCurrent":4,"hpMax":4,"willCurrent":2,"willMax":2,"porygonInsideIds":[]},"pokemon":[]}');
+      INSERT INTO trainer_sheets VALUES ('master',99,'{"id":99,"name":"Archiviato","is_archived":1}','{"trainerId":99,"trainerStatus":{"isArchived":true}}',NULL);
+      INSERT OR IGNORE INTO imports(name) VALUES ('pokemonCreation');
+      INSERT OR IGNORE INTO species(id,dex,name) VALUES (799,'#137','Porygon');
+      INSERT OR IGNORE INTO species_moves VALUES (799,'[]');
+      INSERT INTO pokemon_templates VALUES (799,'{"species":"Porygon","dexNumber":"#137","types":"Normale","hpBase":4,"stats":{"str":1,"dex":2,"vit":2,"spe":2,"ins":2},"attrLimits":{},"socialStats":[],"abilities":[]}');
+      INSERT INTO pokeball_catalog VALUES (21,'Premier Ball','/sprites/premier.png');
+      INSERT OR REPLACE INTO rules VALUES ('master','{"defenseMode":"tabletop","ranks":[{"name":"Starter","attributes":1,"social":1,"skills":5,"skillCap":2}]}');`);
+    const createdWildRes=await call('1','admin/pokemon','POST',{
+      speciesId:799,rank:'Starter',name:'WildPory',pokeballItemId:21,loyalty:4,masterNotes:'segreto'
+    });
+    const createdWild=await createdWildRes.json();
+    assert.equal(createdWildRes.status,201,JSON.stringify(createdWild));
+
+    const wId=createdWild.pokemon.dbId;
+    assert.equal(createdWild.pokemon.trainerId,null);
+    const putEdit=(actor,body)=>call(actor,'admin/pokemon/'+wId,'PUT',{dbId:wId,...body});
+    assert.equal((await putEdit('2',{progressionVersion:createdWild.pokemon.progressionVersion,trainerId:2})).status,403);
+    assert.equal((await putEdit('1',{progressionVersion:createdWild.pokemon.progressionVersion,trainerId:0})).status,400);
+    assert.equal((await putEdit('1',{progressionVersion:createdWild.pokemon.progressionVersion,trainerId:99})).status,409);
+    const toTrainer=await putEdit('1',{progressionVersion:createdWild.pokemon.progressionVersion,trainerId:2});
+    assert.equal(toTrainer.status,200);
+    const ownedCard=(await toTrainer.json()).pokemon;
+    assert.equal(ownedCard.trainerId,2);
+    assert.equal(ownedCard.trainerName,'PG2');
+    assert.equal(ownedCard.pokeballItemId,21);
+    assert.equal(ownedCard.loyalty,'4');
+    assert.equal(sql.prepare('SELECT trainer FROM holders WHERE pokemon=?').get(wId).trainer,2);
+    assert.equal(sql.prepare('SELECT count(*) n FROM wild_profiles WHERE pokemon=?').get(wId).n,0);
+    const prof=sql.prepare('SELECT profile,master_notes FROM profiles WHERE pokemon=?').get(wId);
+    assert.equal(prof.master_notes,'segreto');
+    assert.doesNotMatch(prof.profile,/segreto|battleProfile/);
+    // Transfer trainer 2 -> trainer 3 while equipped returns item to trainer 2's bag.
+    sql.exec(`UPDATE bags SET items=json('[{"dbId":881,"id":"db-inv-881","itemId":901,"name":"Condividi Esp.","section":"BORSA","slotIndex":1,"cellLocation":"DB #1","quantity":1,"availableQuantity":0,"equippedTo":[{"pokemonId":${wId},"name":"WildPory"}],"isStackable":true,"units":[],"usedCount":0,"maxUses":null}]'),
+      token='bag-t2-eq' WHERE campaign='master' AND trainer=2`);
+    const r2=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+    const e2=r2.pokemon.find(p=>p.values.dbId===wId);
+    Object.assign(e2.values,{heldInventoryId:881,heldItemId:901,heldItemName:'Condividi Esp.'});
+    r2.trainer.porygonInsideIds=['db-pkmn-'+wId];
+    sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(r2));
+    // Closed scene with sceneEnded=false blocks reassignment.
+    sql.exec(`INSERT INTO battle_encounters (campaign,name,status,state_json)
+      VALUES ('master','Unclosed','ended','{"sceneEnded":false,"participants":{"p:${wId}":{"kind":"pokemon","pokemonId":${wId}}}}')`);
+    assert.equal((await putEdit('1',{progressionVersion:ownedCard.progressionVersion,trainerId:3})).status,409);
+    sql.exec("DELETE FROM battle_encounters WHERE name='Unclosed'");
+    const transferRes=await putEdit('1',{progressionVersion:ownedCard.progressionVersion,trainerId:3});
+    assert.equal(transferRes.status,200);
+    const onThree=(await transferRes.json()).pokemon;
+    assert.equal(onThree.trainerId,3);
+    assert.equal(onThree.heldItemId,null);
+    assert.equal(onThree.heldInventoryId,null);
+    const bagAfter=JSON.parse(sql.prepare("SELECT items FROM bags WHERE campaign='master' AND trainer=2").get().items);
+    assert.equal(bagAfter[0].availableQuantity,1);
+    assert.deepEqual(bagAfter[0].equippedTo,[]);
+    const r2After=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+    assert.equal(r2After.pokemon.some(p=>p.values.dbId===wId),false);
+    assert.equal(r2After.trainer.porygonInsideIds.includes('db-pkmn-'+wId),false);
+    // Release trainer 3 -> wild deletes profile/holder and restores wild_profiles cleanly.
+    const toWild=await putEdit('1',{progressionVersion:onThree.progressionVersion,trainerId:null});
+    assert.equal(toWild.status,200);
+    const releasedCard=(await toWild.json()).pokemon;
+    assert.equal(releasedCard.trainerId,null);
+    assert.equal(sql.prepare('SELECT count(*) n FROM holders WHERE pokemon=?').get(wId).n,0);
+    assert.equal(sql.prepare('SELECT count(*) n FROM profiles WHERE pokemon=?').get(wId).n,0);
+    const wildRow=sql.prepare('SELECT profile FROM wild_profiles WHERE pokemon=?').get(wId);
+    assert.equal(JSON.parse(wildRow.profile).dbId,wId);
+    assert.doesNotMatch(wildRow.profile,/segreto|battleProfile/);
+    // Team-full rejection when destination already has 6 active Pokémon.
+    const fullRoster={trainer:{hpCurrent:4,hpMax:4,willCurrent:2,willMax:2,porygonInsideIds:[]},
+      pokemon:[1,2,3,4,5,6].map(n=>({mega:false,values:{dbId:9900+n,slotNumber:n,isReserve:false,hpCurrent:5,hpMax:5,willCurrent:2,willMax:2}}))};
+    sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(fullRoster));
+    assert.equal((await putEdit('1',{progressionVersion:releasedCard.progressionVersion,trainerId:2,isReserve:false})).status,409);
+    const reserveRes=await putEdit('1',{progressionVersion:releasedCard.progressionVersion,trainerId:2,isReserve:true});
+    assert.equal(reserveRes.status,200);
+    assert.equal((await reserveRes.json()).pokemon.isReserve,true);
+    sql.exec('ROLLBACK TO edit_owner; RELEASE edit_owner');
+  }
   assert.equal((await removeCard('2',7)).status,403);
   assert.equal((await removeCard('1',88)).status,404);
   assert.equal((await removeCard('1',7)).status,409);
@@ -2710,6 +2794,98 @@ sql.prepare("UPDATE bags SET items=?,token='battle-bag-7g' WHERE campaign='maste
   assert.deepEqual([dex.seen,dex.caught,dex.notes],[1,1,'nota precedente']);
   assert.doesNotMatch(await (await call('2',url)).text(),/privato71/);
   sql.exec('ROLLBACK TO battle_wild; RELEASE battle_wild');
+}
+
+// Standalone tabletop wild capture (POST /api/battle/capture without battleId/key).
+{
+  sql.exec(`SAVEPOINT battle_wild_standalone;
+    INSERT OR IGNORE INTO pokeball_catalog VALUES (13,'Friend Ball','/sprites/friend-ball.png');
+    INSERT OR IGNORE INTO trainer_sheets VALUES ('master',2,'{"id":2,"name":"PG2","is_archived":0}','{"trainerId":2}','{"trainerId":2}');
+    INSERT INTO trainers VALUES ('master',98,'ArchiviatoCap','PG','TR-98','Starter',0);
+    INSERT INTO roster VALUES ('master',98,1,'{"trainer":{"hpCurrent":4,"hpMax":4,"willCurrent":2,"willMax":2,"porygonInsideIds":[]},"pokemon":[]}');
+    INSERT INTO trainer_sheets VALUES ('master',98,'{"id":98,"name":"ArchiviatoCap","is_archived":1}','{"trainerId":98,"trainerStatus":{"isArchived":true}}',NULL);
+    INSERT OR REPLACE INTO scene_master_state VALUES ('master','{"revision":12,"pokemon":[],"positions":[]}');
+    INSERT INTO species(id,dex,name) VALUES (71099,'#71099','Ursaring');`);
+  const makeWild=(id,cardExtra={})=>{
+    const prof={dbId:id,name:'TEST03',speciesId:71099,species:'Ursaring',rank:'Starter',types:'Normal',
+      hpMax:9,hpCurrent:8,willMax:4,willCurrent:3,hpPercent:89,statusCondition:'Sano',hungerPercent:100,abilities:[]};
+    sql.prepare("INSERT INTO admin_pokemon VALUES ('master',?,?)").run(id,JSON.stringify({
+      ...prof,trainerId:null,progressionVersion:'v-'+id,masterNotes:'solo-master',battleProfile:{state:'libero',capturable:true},...cardExtra
+    }));
+    sql.prepare("INSERT INTO wild_profiles VALUES ('master',?,0,0,?,NULL)").run(id,JSON.stringify(prof));
+  };
+  makeWild(71091);
+  makeWild(71092,{battleProfile:{state:'libero',capturable:false}});
+  makeWild(71093);
+  const cap=(body,actor='1')=>call(actor,'battle/capture','POST',body);
+  assert.equal((await cap({pokemonId:71091,trainerId:2,reserve:true})).status,503);
+  sql.exec("INSERT OR IGNORE INTO imports(name) VALUES ('adminPokemon'),('wildProfiles')");
+  assert.equal((await cap({pokemonId:71091,trainerId:2,reserve:true},'2')).status,403);
+  assert.equal((await cap({trainerId:2})).status,400);
+  assert.equal((await cap({pokemonId:0,trainerId:2})).status,400);
+  assert.equal((await cap({pokemonId:71091,trainerId:2,reserve:'yes'})).status,400);
+  assert.equal((await cap({pokemonId:71091,trainerId:2,happiness:6})).status,400);
+  assert.equal((await cap({pokemonId:71091,trainerId:2,loyalty:-1})).status,400);
+  assert.equal((await cap({pokemonId:71091,trainerId:2,pokeballItemId:9999})).status,400);
+  assert.equal((await cap({pokemonId:71091,trainerId:999})).status,404);
+  assert.equal((await cap({pokemonId:99999,trainerId:2})).status,404);
+  assert.equal((await cap({pokemonId:71091,trainerId:98})).status,409);
+  assert.equal((await cap({pokemonId:71092,trainerId:2,reserve:true})).status,409);
+  // Open ended scene (sceneEnded:false) blocks standalone capture.
+  sql.exec(`INSERT INTO battle_encounters (campaign,name,status,state_json)
+    VALUES ('master','OpenScene','ended','{"sceneEnded":false,"participants":{"p:71091":{"kind":"pokemon","pokemonId":71091}}}')`);
+  assert.equal((await cap({pokemonId:71091,trainerId:2,reserve:true})).status,409);
+  sql.exec("DELETE FROM battle_encounters WHERE name='OpenScene'");
+  // Happy path reserve capture (with Friend Ball, happiness=2, loyalty=2).
+  const okRes=await cap({pokemonId:71091,trainerId:2,reserve:true,pokeballItemId:13,happiness:2,loyalty:2});
+  assert.equal(okRes.status,200);
+  const okBody=await okRes.json();
+  assert.deepEqual([okBody.captured,okBody.pokemonDbId,okBody.trainerId,okBody.isReserve],[true,71091,2,true]);
+  assert.equal(sql.prepare("SELECT trainer FROM holders WHERE campaign='master' AND pokemon=71091").get().trainer,2);
+  assert.equal(sql.prepare("SELECT count(*) n FROM wild_profiles WHERE campaign='master' AND pokemon=71091").get().n,0);
+  const prof=sql.prepare("SELECT profile,master_notes FROM profiles WHERE campaign='master' AND pokemon=71091").get();
+  assert.equal(prof.master_notes,'solo-master');
+  assert.doesNotMatch(prof.profile,/solo-master|battleProfile/);
+  const savedCard=JSON.parse(sql.prepare("SELECT card FROM admin_pokemon WHERE campaign='master' AND pokemon=71091").get().card);
+  assert.equal(savedCard.trainerId,2);
+  assert.equal(savedCard.pokeballItemId,13);
+  assert.equal(savedCard.pokeballName,'Friend Ball');
+  assert.equal(savedCard.happiness,'2');
+  assert.equal(savedCard.loyalty,'2');
+  assert.equal(savedCard.battleProfile.state,'catturato');
+  assert.equal(sql.prepare("SELECT score FROM pokemon_happiness_baseline WHERE campaign='master' AND pokemon=71091").get().score,2);
+  const dexRow=sql.prepare("SELECT seen,caught FROM pokedex WHERE campaign='master' AND trainer=2 AND species=71099").get();
+  assert.deepEqual([dexRow.seen,dexRow.caught],[1,1]);
+  const rState=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+  const rEntry=rState.pokemon.find(p=>p.values.dbId===71091);
+  assert.ok(rEntry);
+  assert.equal(rEntry.values.isReserve,true);
+  assert.equal(rEntry.values.pokeballItemId,13);
+  assert.equal(sql.prepare("SELECT data->>'$.revision' rev FROM scene_master_state WHERE campaign='master'").get().rev,13);
+  // Round-trip admin read & edit after standalone capture works cleanly.
+  sql.exec(`INSERT OR IGNORE INTO imports(name) VALUES ('trainingLocks');
+    INSERT INTO dex_members VALUES ('master',71091,'{}');
+    INSERT INTO item_progression VALUES ('master','pokemon',71091,'{"rank":0,"attributes":{"str":1,"dex":2,"vit":2,"spe":1,"ins":2},"social":{},"limits":{},"vitals":{}}');`);
+  const fetchedCard=(await (await call('1','admin/pokemon/71091')).json()).pokemon;
+  assert.equal(fetchedCard.trainerId,2);
+  assert.equal(fetchedCard.pokeballItemId,13);
+  const postCapEdit=await call('1','admin/pokemon/71091','PUT',{
+    dbId:71091,progressionVersion:fetchedCard.progressionVersion,nickname:'Orso'
+  });
+  assert.equal(postCapEdit.status,200);
+  assert.equal((await postCapEdit.json()).pokemon.nickname,'Orso');
+  // Already-captured Pokémon is rejected.
+  assert.equal((await cap({pokemonId:71091,trainerId:2,reserve:true})).status,409);
+  // Active team capture when full is rejected; otherwise succeeds and updates scene.
+  const t2Before=JSON.parse(sql.prepare("SELECT state FROM roster WHERE campaign='master' AND trainer=2").get().state);
+  const fullState={...t2Before,pokemon:[1,2,3,4,5,6].map(n=>({mega:false,values:{dbId:8800+n,slotNumber:n,isReserve:false,hpCurrent:5,hpMax:5,willCurrent:2,willMax:2}}))};
+  sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(fullState));
+  assert.equal((await cap({pokemonId:71093,trainerId:2,reserve:false})).status,409);
+  sql.prepare("UPDATE roster SET state=? WHERE campaign='master' AND trainer=2").run(JSON.stringify(t2Before));
+  assert.equal((await cap({pokemonId:71093,trainerId:2,reserve:false})).status,200);
+  const sceneAfter=JSON.parse(sql.prepare("SELECT data FROM scene_master_state WHERE campaign='master'").get().data);
+  assert.equal(sceneAfter.pokemon.find(p=>p.id===71093).trainer_id,2);
+  sql.exec('ROLLBACK TO battle_wild_standalone; RELEASE battle_wild_standalone');
 }
 
 const b7gRes=await (await call('1','battle','POST',{name:'Test Arena 7G'})).json();
