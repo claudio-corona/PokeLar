@@ -40,7 +40,7 @@ function supportedSceneRule(rule:Record<string,unknown>|undefined):rule is Scene
     case 'moveRestriction':return true;
     case 'sceneStatExchange':return rule.mode!=='stealIncreases';
     case 'sceneAbility':return rule.mode!=='conditionalSuppress';
-    case 'sceneTypeExchange':return rule.mode==='randomPrimary';
+    case 'sceneTypeExchange':return true;
     default:return false;
   }
 }
@@ -73,7 +73,7 @@ const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCos
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{missRecoil?:number;poolMode?:string;timingRule?:import('./battle-protection.ts').ProtectionMechanic;chargeRule?:import('./battle-protection.ts').ProtectionMechanic;masterMove?:string;healRule?:MechanicRule;fieldRule?:import('./battle-protection.ts').ProtectionMechanic;heldLoss?:'lost'|'destroyed';recharge?:boolean;forcedCritical?:boolean;shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{immunityBypass?:'all'|'type';unrestrictedReach?:boolean;extras?:import('./battle-protection.ts').ProtectionMechanic[];missRecoil?:number;poolMode?:string;timingRule?:import('./battle-protection.ts').ProtectionMechanic;chargeRule?:import('./battle-protection.ts').ProtectionMechanic;masterMove?:string;healRule?:MechanicRule;fieldRule?:import('./battle-protection.ts').ProtectionMechanic;heldLoss?:'lost'|'destroyed';recharge?:boolean;forcedCritical?:boolean;shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -82,81 +82,136 @@ export function cataloguePreview(record:Record<string,unknown>){
     const p=profile as {version?:number;mechanics?:Record<string,unknown>[]}|null;
     if(p?.version!==1||!Array.isArray(p.mechanics)||!p.mechanics.length||p.mechanics.length>3)return null;
     // Accept only whole combinations with an implemented lifecycle.
-    const [first,second,third]=p.mechanics;
-    const base=first?.kind==='catalogMove';
-    const contact=base?third:second;
-    if(contact?.kind==='shieldContact'){
-      const rule=shieldRule(base?second:first);
-      if(!rule||!rule.reduction||!validateCatalogMoveRule(contact).ok||(!base&&third))return null;
-      flags.shieldRule=rule;
-      flags.shieldContact=contact;
-    }else if(p.mechanics.length>2)return null;
-    if(first?.kind==='catalogMove'){
-      if(!validateCatalogMoveRule(first).ok)return null;
-      catalog=first;
-      if(p.mechanics.length===2){
-        if(shieldRule(second))flags.shieldRule=shieldRule(second);
-        else if(supportedSceneRule(second))flags.sceneRule=second;
-        else if(second?.kind==='masterMove'&&validateCloseoutRule(second).status==='ok')flags.masterMove=String(second.instruction);
-        else if(second?.kind==='furiousChain'&&validateCloseoutRule(second).status==='ok'&&
-          ['thrash','outrage','raging-fury','petal-dance'].includes(String(record.slug)))flags.furiousChain=true;
-        else if(isDrain(second))flags.drain=second.targetSelection?'one':'each';
-        else if(second?.kind==='closeoutHit'&&isCloseoutHitMode(second.mode)&&activeHits.has(second.mode)&&
-          validateCloseoutRule(second).status==='ok')flags.closeoutHit=second.mode;
-        else if(second?.kind==='missRecoil'&&typeof second.mode==='number'&&validateCloseoutRule(second).status==='ok')
-          flags.missRecoil=second.mode;
-        else if(second?.kind==='closeoutPool'&&typeof second.mode==='string'&&
-          ['knockout','targetAttack','targetCurrentPlusFour','targetMax','endeavor','lastPhysical','lastSpecial','lastDamage'].includes(second.mode)&&
-          validateCloseoutRule(second).status==='ok')flags.poolMode=second.mode;
-        else if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
-          ['firstAction','lastMiss','fusionFire','fusionElectric','echo','misty','psychic'].includes(second.mode)&&
-          validateCloseoutRule(second).status==='ok')flags.closeoutDice=second.mode;
-        else if((second?.kind==='dynamicDamagePool'||second?.kind==='pierceBattleProtection')&&validateCatalogMoveRule(second).ok)
-          flags.mechanic=second;
-        else return null;
-      }
-    }else if(flags.shieldContact){
-      // The standalone shield and contact pair is complete.
-    }else if(p.mechanics.length===1&&shieldRule(first)){
-      flags.shieldRule=shieldRule(first);
-    }else if(p.mechanics.length===1&&record.slug==='leech-seed'&&first?.kind==='leechSeed'&&
-      Object.keys(first).length===Object.keys(seedRule).length&&Object.entries(seedRule).every(([k,v])=>first[k]===v)){
-      flags.optionalEffect='leech-seed';
-    }else if(p.mechanics.length===1&&(record.slug==='strength-sap'||record.slug==='wish')&&first?.kind==='phaseSix'&&
-      first.move===record.slug&&Object.keys(first).length===2){
-      flags.optionalEffect=record.slug;
-    }else if(p.mechanics.length===1&&advanced(record.slug)&&first?.kind==='phaseSix'&&
-      first.move===record.slug&&Object.keys(first).length===2){
-      flags.advancedMove=record.slug;
-    }else if(p.mechanics.length===1&&isDrain(first)){
-      flags.drain=first.targetSelection?'one':'each';
-    }else if(p.mechanics.length===1&&first?.kind==='heal'&&validateHealMechanic(first).ok){
-      flags.healRule=first;
-    }else if(p.mechanics.length===1&&first?.kind==='fieldEffect'&&
-      ['weather','terrain','initiativeReverse','forceField','entryHazard'].includes(String(first.effect))){
-      flags.fieldRule={...first,kind:'fieldEffect'};
-    }else if(p.mechanics.length===1&&first?.kind==='fieldRemove'&&Array.isArray(first.remove)){
-      flags.fieldRule={...first,kind:'fieldRemove'};
-    }else if(p.mechanics.length===1&&first?.kind==='heldLoss'&&first.holder==='resolved_target'&&
-      (first.disposition==='lost'||first.disposition==='destroyed')){
-      flags.heldLoss=first.disposition;
-    }else if(p.mechanics.length===1&&first?.kind==='forcedCritical'&&Object.keys(first).length===1){
-      flags.forcedCritical=true;
-    }else if(p.mechanics.length===1&&first?.kind==='recharge'&&first.actions===1&&first.due==='next_round'&&
-      first.trigger==='successful_direct_hit'&&first.persistsOnRecall===true){
-      flags.recharge=true;
-    }else if(p.mechanics.length===1&&first?.kind==='charge'&&first.chargeActions===1&&first.releaseActions===1){
-      flags.chargeRule={...first,kind:'charge'};
-    }else if(p.mechanics.length===1&&first?.kind==='ongoingDamage'&&first.tick==='end_round'&&
-      first.stackPolicy==='first_source'&&first.ignoreDefense===true&&first.dice===2&&first.durationRounds===4){
-      flags.timingRule={...first,kind:'ongoingDamage'};
-    }else if(p.mechanics.length===1&&first?.kind==='sceneBlock'&&validateMoveExtension(first).status==='ok'){
-      flags.timingRule={...first,kind:'sceneBlock'};
-    }else if(p.mechanics.length===1&&first&&damageRule(first)){
-      flags.mechanic=first;
-    }else if(p.mechanics.length===1&&first?.kind==='forbidUserType'&&validateMoveExtension(first).status==='ok'){
-      flags.forbidUserType=String(first.type);
-    }else return null;
+    const raw=p.mechanics;
+    if(raw.some(r=>!r||typeof r.kind!=='string'))return null;
+    const base=raw[0].kind==='catalogMove';
+    if(base&&!validateCatalogMoveRule(raw[0]).ok)return null;
+    const parts=raw.slice(base?1:0) as import('./battle-protection.ts').ProtectionMechanic[];
+    const combination=parts.map(r=>r.kind).join('+');
+    const extra=(...rules:typeof parts)=>{flags.extras=rules;};
+    const [a,b]=parts;
+    const phase=a?.kind==='phaseSix'&&a.move===record.slug;
+    if(parts.length===1&&(
+      (['battleDamageDice','attackReactionOnly','healTeamConditions','usageWindow','sacrificeUser','delayedCondition'].includes(combination)&&validateCatalogMoveRule(a).ok)||
+      (['damageMoveType','damageDefense','damageHpFloor','sunWaterDamage','sceneMoveBoost','otherAllies','recipientTypes',
+        'clearAilments','moveSelfDamage','stackStat','sceneType'].includes(combination)&&validateMoveExtension(a).status==='ok')||
+      ['weatherAccuracy','terrainMoveType','terrainReaction','recordMoveSuccess'].includes(combination)||
+      (a.kind==='itemUseRestriction'&&a.scope==='battlefield'&&a.suppressHeldEffects===true&&a.durationRounds===4)
+    ))extra(a);
+    else if(combination==='otherAllies+sceneMoveBoost+recipientTypes'&&parts.every(r=>validateMoveExtension(r).status==='ok'))extra(...parts);
+    else if(combination==='usageWindow+masterMove'&&validateCatalogMoveRule(a).ok&&validateCloseoutRule(b).status==='ok'){
+      flags.masterMove=String(b.instruction);extra(a);
+    }else if(combination==='requiresCondition+drain'&&a.condition==='sleep'&&isDrain(b)){
+      flags.drain='each';extra(a);
+    }else if(combination==='damageDice+cureTargetOnHit'&&damageRule(a)&&validateMoveExtension(b).status==='ok'){
+      flags.mechanic=a;extra(b);
+    }else if(combination==='drain+cureCondition'&&isDrain(a)&&b.condition==='freeze'&&b.recipient==='user'){
+      flags.drain='each';extra(b);
+    }else if(combination==='heldDamageDice+heldLoss'&&a.itemFilter==='any'&&a.amount===2&&b.disposition==='lost'){
+      flags.heldLoss='lost';extra(a);
+    }else if(combination==='heal+groundVulnerability'&&validateHealMechanic(a).ok&&b.rounds===1&&b.requiresHealingActivation===true){
+      flags.healRule=a;extra(b);
+    }else if(combination==='closeoutHit+closeoutDice'&&a.mode==='sacrifice'&&b.mode==='misty'){
+      flags.closeoutHit='sacrifice';flags.closeoutDice='misty';
+    }else if(combination==='closeoutHit+masterMove'&&a.mode==='futureSight'&&validateCloseoutRule(b).status==='ok'){
+      flags.closeoutHit='futureSight';flags.masterMove=String(b.instruction);
+    }else if(combination==='sceneBlock'&&validateMoveExtension(a).status==='ok')flags.timingRule=a;
+    else if(combination==='ongoingDamage'&&a.dice===2&&a.durationRounds===4&&a.tick==='end_round'&&a.ignoreDefense===true&&a.stackPolicy==='first_source')flags.timingRule=a;
+    else if((combination==='immunityBypass'||combination==='immunityBypass+masterMove'||combination==='immunityBypass+unrestrictedReach')&&
+      parts.every(r=>validateCloseoutRule(r).status==='ok')&&(a.mode==='all'||a.mode==='type')){
+      flags.immunityBypass=a.mode;
+      if(b?.kind==='masterMove')flags.masterMove=String(b.instruction);
+      if(b?.kind==='unrestrictedReach')flags.unrestrictedReach=true;
+    }else if(combination==='closeoutHit+immunityBypass'&&a.mode==='grounded'&&b.mode==='type'){
+      flags.closeoutHit='grounded';flags.immunityBypass='type';
+    }else if(combination==='damageDice+damageReceivedThisTurn'&&damageRule(a)&&b.amount===2&&b.source==='resolved_target'){
+      flags.mechanic=a;extra(b);
+    }else if((combination==='forcedCritical'||phase&&combination==='phaseSix+forcedCritical')&&Object.keys(parts.at(-1)!).length===1)flags.forcedCritical=true;
+    else if(phase&&combination==='phaseSix+fieldEffect'&&b.effect==='forceField')flags.fieldRule=b;
+    else if(phase&&combination==='phaseSix+damageDiceScaled'&&damageRule(b))flags.mechanic=b;
+    else if(phase&&combination==='phaseSix+drain'&&isDrain(b))flags.drain='each';
+    else if(phase&&combination==='phaseSix+charge'&&['electro-shot','shadow-force','sky-drop'].includes(String(record.slug)))flags.chargeRule=b;
+    else if(combination==='resetBattleModifiers'||phase&&combination==='phaseSix+resetBattleModifiers')flags.fieldRule=parts.at(-1);
+    else if(combination==='fieldSwap'||combination==='initiativePlacement')flags.fieldRule=a;
+    else if(phase&&parts.length===1&&['buzzy-buzz','sizzly-slide','floaty-fall','splishy-splash','lucky-chant'].includes(String(record.slug)))extra(a);
+    if(Object.keys(flags).length){
+      if(base)catalog=raw[0];
+    }else{
+      const [first,second,third]=raw;
+      const contact=base?third:second;
+      if(contact?.kind==='shieldContact'){
+        const rule=shieldRule(base?second:first);
+        if(!rule||!rule.reduction||!validateCatalogMoveRule(contact).ok||(!base&&third))return null;
+        flags.shieldRule=rule;
+        flags.shieldContact=contact;
+      }else if(p.mechanics.length>2)return null;
+      if(first?.kind==='catalogMove'){
+        if(!validateCatalogMoveRule(first).ok)return null;
+        catalog=first;
+        if(p.mechanics.length===2){
+          if(shieldRule(second))flags.shieldRule=shieldRule(second);
+          else if(supportedSceneRule(second))flags.sceneRule=second;
+          else if(second?.kind==='masterMove'&&validateCloseoutRule(second).status==='ok')flags.masterMove=String(second.instruction);
+          else if(second?.kind==='furiousChain'&&validateCloseoutRule(second).status==='ok'&&
+            ['thrash','outrage','raging-fury','petal-dance'].includes(String(record.slug)))flags.furiousChain=true;
+          else if(isDrain(second))flags.drain=second.targetSelection?'one':'each';
+          else if(second?.kind==='closeoutHit'&&isCloseoutHitMode(second.mode)&&activeHits.has(second.mode)&&
+            validateCloseoutRule(second).status==='ok')flags.closeoutHit=second.mode;
+          else if(second?.kind==='missRecoil'&&typeof second.mode==='number'&&validateCloseoutRule(second).status==='ok')
+            flags.missRecoil=second.mode;
+          else if(second?.kind==='closeoutPool'&&typeof second.mode==='string'&&
+            ['knockout','targetAttack','targetCurrentPlusFour','targetMax','endeavor','lastPhysical','lastSpecial','lastDamage'].includes(second.mode)&&
+            validateCloseoutRule(second).status==='ok')flags.poolMode=second.mode;
+          else if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
+            ['firstAction','lastMiss','fusionFire','fusionElectric','echo','misty','psychic','lastRespects','lashOut','retaliate','synchronized'].includes(second.mode)&&
+            validateCloseoutRule(second).status==='ok')flags.closeoutDice=second.mode;
+          else if((second?.kind==='dynamicDamagePool'||second?.kind==='pierceBattleProtection')&&validateCatalogMoveRule(second).ok)
+            flags.mechanic=second;
+          else return null;
+        }
+      }else if(flags.shieldContact){
+        // The standalone shield and contact pair is complete.
+      }else if(p.mechanics.length===1&&shieldRule(first)){
+        flags.shieldRule=shieldRule(first);
+      }else if(p.mechanics.length===1&&record.slug==='leech-seed'&&first?.kind==='leechSeed'&&
+        Object.keys(first).length===Object.keys(seedRule).length&&Object.entries(seedRule).every(([k,v])=>first[k]===v)){
+        flags.optionalEffect='leech-seed';
+      }else if(p.mechanics.length===1&&(record.slug==='strength-sap'||record.slug==='wish')&&first?.kind==='phaseSix'&&
+        first.move===record.slug&&Object.keys(first).length===2){
+        flags.optionalEffect=record.slug;
+      }else if(p.mechanics.length===1&&advanced(record.slug)&&first?.kind==='phaseSix'&&
+        first.move===record.slug&&Object.keys(first).length===2){
+        flags.advancedMove=record.slug;
+      }else if(p.mechanics.length===1&&isDrain(first)){
+        flags.drain=first.targetSelection?'one':'each';
+      }else if(p.mechanics.length===1&&first?.kind==='heal'&&validateHealMechanic(first).ok){
+        flags.healRule=first;
+      }else if(p.mechanics.length===1&&first?.kind==='fieldEffect'&&
+        ['weather','terrain','initiativeReverse','forceField','entryHazard','chanceDice','block','sideStat','damageTypeConversion','preventStatReduction','typePowerSuppression'].includes(String(first.effect))){
+        flags.fieldRule={...first,kind:'fieldEffect'};
+      }else if(p.mechanics.length===1&&first?.kind==='fieldRemove'&&Array.isArray(first.remove)){
+        flags.fieldRule={...first,kind:'fieldRemove'};
+      }else if(p.mechanics.length===1&&first?.kind==='heldLoss'&&first.holder==='resolved_target'&&
+        (first.disposition==='lost'||first.disposition==='destroyed')){
+        flags.heldLoss=first.disposition;
+      }else if(p.mechanics.length===1&&first?.kind==='forcedCritical'&&Object.keys(first).length===1){
+        flags.forcedCritical=true;
+      }else if(p.mechanics.length===1&&first?.kind==='recharge'&&first.actions===1&&first.due==='next_round'&&
+        first.trigger==='successful_direct_hit'&&first.persistsOnRecall===true){
+        flags.recharge=true;
+      }else if(p.mechanics.length===1&&first?.kind==='charge'&&first.chargeActions===1&&first.releaseActions===1){
+        flags.chargeRule={...first,kind:'charge'};
+      }else if(p.mechanics.length===1&&first?.kind==='ongoingDamage'&&first.tick==='end_round'&&
+        first.stackPolicy==='first_source'&&first.ignoreDefense===true&&first.dice===2&&first.durationRounds===4){
+        flags.timingRule={...first,kind:'ongoingDamage'};
+      }else if(p.mechanics.length===1&&first?.kind==='sceneBlock'&&validateMoveExtension(first).status==='ok'){
+        flags.timingRule={...first,kind:'sceneBlock'};
+      }else if(p.mechanics.length===1&&first&&damageRule(first)){
+        flags.mechanic=first;
+      }else if(p.mechanics.length===1&&first?.kind==='forbidUserType'&&validateMoveExtension(first).status==='ok'){
+        flags.forbidUserType=String(first.type);
+      }else return null;
+    }
   }
   const power=catalog?.power??record.power;
   const penalty=String(catalog?.penalty??record.accuracy_penalty??'').trim().match(/^[−-]?(\d+)$/u);

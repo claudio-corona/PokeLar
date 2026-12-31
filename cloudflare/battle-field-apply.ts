@@ -112,7 +112,7 @@ function effectTypeForSwap(record:FieldStateEffectRecord):string{
   if(typeof record.fieldRule?.effect==='string'&&record.fieldRule.effect!==''){
     return record.fieldRule.effect;
   }
-  if(record.kind==='Barriera')return 'forceField';
+  if(record.kind==='Barriera'||record.kind==='screen')return 'forceField';
   if(record.kind==='Pericolo')return 'entryHazard';
   return '';
 }

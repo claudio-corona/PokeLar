@@ -87,14 +87,14 @@ function legacyGroups(slug:string):AddedGroup[]{
   return groups;
 }
 
-export type TraitEffects=Record<string,{up?:number;down?:number;upSource?:string}>;
+export type TraitEffects=Record<string,{up?:number;down?:number;upSource?:string;stacks?:Record<string,{count:number;amount:number}>}>;
 export function traitDelta(effects:TraitEffects|undefined,stat:string){
   return (effects?.[stat]?.up??0)+(effects?.[stat]?.down??0);
 }
 export function liveValue(value:number,delta:number){
   return delta>0?Math.max(value,Math.min(10,value+delta)):delta<0?Math.max(1,value+delta):value;
 }
-export function applyTrait(effects:TraitEffects,stat:string,amount:number,external:boolean,abilities:string[]){
+export function applyTrait(effects:TraitEffects,stat:string,amount:number,external:boolean,abilities:string[],stack?:string){
   const has=(...names:string[])=>abilities.some(a=>names.includes(a));
   const attr=attributes.includes(stat);
   if(external&&amount<0&&(stat==='str'&&has('hyper-cutter','ipertaglio')||attr&&has('full-metal-body','metalprotezione')))return 0;
@@ -104,6 +104,12 @@ export function applyTrait(effects:TraitEffects,stat:string,amount:number,extern
   if(attr&&has('simple','disinvoltura'))amount+=Math.sign(amount);
   const direction=amount>0?'up':'down';
   const record=effects[stat]??={};
+  if(stack){
+    const stacks=record.stacks??={};
+    const entry=stacks[direction+':'+stack]??={count:0,amount:0};
+    if(entry.count>=3)return 0;
+    entry.count++;entry.amount+=amount;amount=entry.amount;
+  }
   if(Math.abs(amount)<=Math.abs(record[direction]??0))return 0;
   if(direction==='up')delete record.upSource;
   record[direction]=amount;
