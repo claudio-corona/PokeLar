@@ -14,10 +14,12 @@ foreach($db->query('SELECT id,learnset_json FROM pokemon_species ORDER BY id') a
 }
 if(!touch($dir.'/species-moves'))throw new RuntimeException('Esportazione mosse per specie incompleta.');
 
-foreach($db->query('SELECT id,is_custom,evolution_json,catalog_form_key FROM pokemon_species ORDER BY id') as $species){
-    $stage=pokelar_json_decode_array($species['evolution_json']??null)['stage']??null;
+foreach($db->query('SELECT id,is_custom,name,form_name,evolution_json,catalog_form_key FROM pokemon_species ORDER BY id') as $species){
+    // Same stage derivation the PHP runtime applies at request time: the raw
+    // evolution_json stage, else 1–3 derived from the From/To links.
+    $stage=pokelar_species_evolution($species)['stage'];
     row('battle_form_keys',[(int)$species['id'],$species['catalog_form_key']]);
-    row('battle_species',[(int)$species['id'],(int)$species['is_custom'],in_array($stage,[1,2,3],true)?$stage:null]);
+    row('battle_species',[(int)$species['id'],(int)$species['is_custom'],$stage]);
 }
 if(!touch($dir.'/battle-forms'))throw new RuntimeException('Esportazione forme incompleta.');
 if(!touch($dir.'/battle-species'))throw new RuntimeException('Esportazione stadi evolutivi incompleta.');
