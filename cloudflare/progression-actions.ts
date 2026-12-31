@@ -37,6 +37,7 @@ import {
   megaDeviceOptions,
   rankName,
   rosterPokemon,
+  trainerRankIndex,
 } from './progression-payload.ts';
 import {
   computeProgressionLimits,
@@ -284,7 +285,8 @@ export async function runProgressionAction(db:D1Database,args:{
     const profile=await loadProfileRaw(db,campaign,'trainer',targetId);
     profileOld=profile.profile;
     state=profile.state;
-    rankIndex=asInt(state.rank); // trainer rank truth lives in the profile (state.rank).
+    rankIndex=await trainerRankIndex(db,campaign,targetId,state);
+    if(state.rank===null&&rankIndex!==null)state.rank=rankIndex; // heal an imported profile on the next write.
     rankOld=rankIndex;
     const sheet=await db.prepare('SELECT player_sheet FROM trainer_sheets WHERE campaign=? AND trainer=?')
       .bind(campaign,targetId).first<{player_sheet:string|null}>();
@@ -411,7 +413,7 @@ export async function runProgressionAction(db:D1Database,args:{
         fail(409,'PROMOTION_STALE','Il rango è cambiato o non ha un avanzamento disponibile.');
       if(isPokemon){
         const ownerState=args.owner===null?null:await loadState(db,campaign,'trainer',args.owner);
-        const ownerRankIndex=ownerState===null?null:asInt(ownerState.rank);
+        const ownerRankIndex=ownerState===null?null:await trainerRankIndex(db,campaign,args.owner,ownerState);
         if(!(rankIndex!==null&&ownerRankIndex!==null&&rankIndex<ownerRankIndex))
           fail(409,'POKEMON_RANK_BLOCKED','Il Pokémon non può superare il rango dell\u2019allenatore.');
         spend(promotion.next.rankCost);

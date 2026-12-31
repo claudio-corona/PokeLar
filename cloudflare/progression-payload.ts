@@ -62,6 +62,15 @@ export function asString(value:unknown):string|null{
 export function rankName(index:number|null):string|null{
   return index===null||index<0||index>=POKELAR_RANKS.length?null:POKELAR_RANKS[index].name;
 }
+/** PHP leggeva il rango dell'allenatore da trainers.rank_label (progression.php:525); profile.rank
+ *  è il mirror D1 e può mancare sui profili importati — in quel caso ripiega sulla colonna. */
+export async function trainerRankIndex(db:D1Database,campaign:string,trainer:number,state:ProgressionState):Promise<number|null>{
+  const own=asInt(state.rank);
+  if(own!==null)return own;
+  const row=await db.prepare('SELECT rank FROM trainers WHERE campaign=? AND id=?')
+    .bind(campaign,trainer).first<{rank:string|null}>();
+  return row?progressionRankIndex(row.rank):null;
+}
 
 export async function loadState(db:D1Database,campaign:string,kind:'trainer'|'pokemon',subject:number):Promise<ProgressionState>{
   const row=await db.prepare('SELECT profile FROM item_progression WHERE campaign=? AND kind=? AND subject=?')
@@ -147,7 +156,7 @@ export async function trainerProgressionPayload(
   const sheet=sheetRow?.player_sheet?asObject(JSON.parse(sheetRow.player_sheet)):{};
   const trainerStatus=asObject(sheet.trainerStatus);
 
-  const rankIndex=asInt(state.rank);
+  const rankIndex=await trainerRankIndex(db,campaign,trainer,state);
   const rank=rankName(rankIndex);
   const attributes=asRecord(state.attributes);
   const trainerAttributes:Record<string,number>={};
@@ -173,7 +182,7 @@ export async function trainerProgressionPayload(
   const megaDevice=rawDevice!==null&&megaDevices.some((d)=>d.id===rawDevice)?rawDevice:null;
 
   return {
-    rank,
+    rank:rankIndex===null?null:POKELAR_RANKS[rankIndex], // spec B.1: POKELAR_RANKS[index] o null.
     promotion:promotionPreview(rankIndex),
     pending:{...state.pending},
     allocated:{
@@ -224,7 +233,7 @@ export async function pokemonProgressionPayload(
   const rankIndex=asInt(profileRow?.rank_index);
   const rank=rankName(rankIndex);
   const ownerState=owner===null?null:await loadState(db,campaign,'trainer',owner);
-  const ownerRankIndex=ownerState===null?null:asInt(ownerState.rank);
+  const ownerRankIndex=ownerState===null?null:await trainerRankIndex(db,campaign,owner,ownerState);
   const ownerRank=rankName(ownerRankIndex);
 
   const attributes=asRecord(card.stats);
@@ -343,7 +352,7 @@ export async function pokemonProgressionPayload(
   });
 
   return {
-    rank,
+    rank:rankIndex===null?null:POKELAR_RANKS[rankIndex], // spec B.1: POKELAR_RANKS[index] o null.
     promotion:promotionPreview(rankIndex),
     pending:{...state.pending},
     allocated:{
