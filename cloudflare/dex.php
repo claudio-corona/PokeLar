@@ -1,8 +1,11 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'||!isset($db))exit;
+// learnset/evolution/attrLimits/baseHp/socialBase/abilities/isCustom feed the
+// progression and mega parity on the Worker (pokerole_species_payload keys).
 $fields=array_flip(['id','dexNumber','name','formName','catalogName','categoryIt','pokedexDescriptionIt',
-    'pokedexDescriptionSource','cryAudioUrl','pokeapiPokemonId','heightM','weightKg','gen','types','baseStats','spriteUrl']);
+    'pokedexDescriptionSource','cryAudioUrl','pokeapiPokemonId','heightM','weightKg','gen','types','baseStats','spriteUrl',
+    'baseHp','attrLimits','socialBase','abilities','learnset','evolution','isCustom']);
 foreach($db->query('SELECT * FROM pokemon_species') as $species){
     row('dex_species',[$species['id'],json_encode(array_intersect_key(pokelar_species_payload($species),$fields),JSON_THROW_ON_ERROR)]);
 }

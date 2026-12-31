@@ -60,6 +60,60 @@ async function linkSpeciesIds(db:D1Database,links:readonly EvolutionLink[]):Prom
   return ids;
 }
 
+/**
+ * Learnset source for B.5. `dex_species.profile.learnset` wins when present
+ * (master-edited species, PHP learnset_json shape); imported packages carry
+ * the same data only as species_moves entries ([catalogue moveId, rank index],
+ * species-moves.php), so fall back to it with parseLearnset dedup semantics.
+ */
+async function speciesLearnset(db:D1Database,speciesId:number,profile:Fields|null):Promise<Record<string,{name:string;rank:number|null}>>{
+  const raw=profile?profile.learnset:undefined;
+  if(raw!==undefined&&raw!==null)return parseLearnset(raw,true);
+  const row=await db.prepare('SELECT entries FROM species_moves WHERE species=?')
+    .bind(speciesId).first<{entries:string|null}>();
+  if(!row||!row.entries)return {};
+  let entries:unknown=null;
+  try{entries=JSON.parse(row.entries);}catch{return {};}
+  if(!Array.isArray(entries))return {};
+  const ids:number[]=[];
+  for(const entry of entries){
+    if(Array.isArray(entry)&&typeof entry[0]==='number'&&Number.isSafeInteger(entry[0]))ids.push(entry[0]);
+  }
+  const names=new Map<number,string>();
+  for(let i=0;i<ids.length;i+=90){
+    const chunk=ids.slice(i,i+90);
+    const rows=await db.prepare(`SELECT id,record FROM battle_move_catalog WHERE id IN (${chunk.map(()=>'?').join(',')})`)
+      .bind(...chunk).all<{id:number;record:string}>();
+    for(const item of rows.results){
+      try{
+        const parsed=JSON.parse(item.record) as Fields;
+        if(typeof parsed.name_it==='string'&&parsed.name_it)names.set(item.id,parsed.name_it);
+      }catch{/* invalid catalogue record */}
+    }
+  }
+  const result:Record<string,{name:string;rank:number|null}>={};
+  for(const entry of entries){
+    if(!Array.isArray(entry))continue;
+    const name=names.get(entry[0]);
+    if(!name)continue;
+    const rank=typeof entry[1]==='number'&&Number.isSafeInteger(entry[1])?entry[1]:null;
+    const key=statusSlug(name);
+    if(!result[key]||(rank!==null&&(result[key].rank===null||rank<result[key].rank)))result[key]={name,rank};
+  }
+  return result;
+}
+
+/** Evolution stage for cost maths: profile.evolution first, then the imported
+ * battle_species.stage column (evolution_json is not in the export whitelist). */
+async function speciesStage(db:D1Database,speciesId:number,profile:Fields):Promise<number|null>{
+  const stage=evolutionStage(profile);
+  if(stage!==null)return stage;
+  const row=await db.prepare('SELECT stage FROM battle_species WHERE species=?')
+    .bind(speciesId).first<{stage:number|null}>();
+  const value=row===null?NaN:Number(row.stage);
+  return Number.isSafeInteger(value)&&value>=1&&value<=3?value:null;
+}
+
 /** Catalogue move by IT/EN name or slug (admin-catalog-router.ts lookup idiom). */
 export async function catalogMove(db:D1Database,name:string):Promise<MoveCatalogEntry|null>{
   const row=await db.prepare(`SELECT id,record FROM battle_move_catalog
@@ -102,11 +156,11 @@ export async function pokemonMoveOptions(db:D1Database,opts:{
 }):Promise<MoveOption[]>{
   const own=await speciesProfile(db,opts.speciesId);
   if(!own)return[];
-  const stage=evolutionStage(own);
+  const stage=await speciesStage(db,opts.speciesId,own);
 
   // Candidates: own learnset (ranked + unranked), then two levels of pre-evolutions.
   const candidates=new Map<string,Candidate>();
-  for(const [slug,entry] of Object.entries(parseLearnset(own.learnset,true))){
+  for(const [slug,entry] of Object.entries(await speciesLearnset(db,opts.speciesId,own))){
     if(!candidates.has(slug))candidates.set(slug,{slug,name:entry.name,rank:entry.rank,pre:false});
   }
   const seen=new Set<number>([opts.speciesId]);
@@ -118,7 +172,7 @@ export async function pokemonMoveOptions(db:D1Database,opts:{
       seen.add(id);
       const profile=await speciesProfile(db,id);
       if(!profile)continue;
-      for(const [slug,entry] of Object.entries(parseLearnset(profile.learnset,true))){
+      for(const [slug,entry] of Object.entries(await speciesLearnset(db,id,profile))){
         if(!candidates.has(slug))candidates.set(slug,{slug,name:entry.name,rank:entry.rank,pre:true});
       }
       next.push(...evolutionLinks(profile));
