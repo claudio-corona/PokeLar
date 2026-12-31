@@ -233,7 +233,7 @@ export async function pokemonProgressionPayload(
   const rankIndex=asInt(profileRow?.rank_index);
   const rank=rankName(rankIndex);
   const ownerState=owner===null?null:await loadState(db,campaign,'trainer',owner);
-  const ownerRankIndex=ownerState===null?null:await trainerRankIndex(db,campaign,owner,ownerState);
+  const ownerRankIndex=owner===null||ownerState===null?null:await trainerRankIndex(db,campaign,owner,ownerState);
   const ownerRank=rankName(ownerRankIndex);
 
   const attributes=asRecord(card.stats);

@@ -413,7 +413,7 @@ export async function runProgressionAction(db:D1Database,args:{
         fail(409,'PROMOTION_STALE','Il rango è cambiato o non ha un avanzamento disponibile.');
       if(isPokemon){
         const ownerState=args.owner===null?null:await loadState(db,campaign,'trainer',args.owner);
-        const ownerRankIndex=ownerState===null?null:await trainerRankIndex(db,campaign,args.owner,ownerState);
+        const ownerRankIndex=args.owner===null||ownerState===null?null:await trainerRankIndex(db,campaign,args.owner,ownerState);
         if(!(rankIndex!==null&&ownerRankIndex!==null&&rankIndex<ownerRankIndex))
           fail(409,'POKEMON_RANK_BLOCKED','Il Pokémon non può superare il rango dell\u2019allenatore.');
         spend(promotion.next.rankCost);
