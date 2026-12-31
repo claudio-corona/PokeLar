@@ -175,6 +175,35 @@ interface PokelarChassisProps {
   frameless?: boolean;
 }
 
+const TOUCH_SCREEN_EXPANDED_KEY = 'pokelar.touchScreenExpanded.v1';
+let touchScreenExpandedFallback = false;
+
+function readTouchScreenExpanded(): boolean {
+  try {
+    const saved = localStorage.getItem(TOUCH_SCREEN_EXPANDED_KEY);
+    if (saved === '1') {
+      touchScreenExpandedFallback = true;
+      return true;
+    }
+    if (saved === '0') {
+      touchScreenExpandedFallback = false;
+      return false;
+    }
+  } catch {
+    // Fallback to in-memory preference if storage is unavailable
+  }
+  return touchScreenExpandedFallback;
+}
+
+function writeTouchScreenExpanded(expanded: boolean): void {
+  touchScreenExpandedFallback = expanded;
+  try {
+    localStorage.setItem(TOUCH_SCREEN_EXPANDED_KEY, expanded ? '1' : '0');
+  } catch {
+    // Keep in-memory preference across tab switches when storage is blocked
+  }
+}
+
 export function PokelarChassis({
   battle,
   campaignClient,membership,onAddCatalogItem,
@@ -221,7 +250,14 @@ export function PokelarChassis({
   const [deviceSide, setDeviceSide] = useState<'front' | 'back'>(activeSide);
   const [showPokemonMoveLegend, setShowPokemonMoveLegend] = useState(false);
   // Fullscreen / screen-only enlarged mode to make reading and rolling comfortable
-  const [isScreenExpanded, setIsScreenExpanded] = useState<boolean>(false);
+  const [isScreenExpanded, setIsScreenExpanded] = useState<boolean>(readTouchScreenExpanded);
+  const toggleScreenExpanded = () => {
+    setIsScreenExpanded((prev) => {
+      const next = !prev;
+      writeTouchScreenExpanded(next);
+      return next;
+    });
+  };
   const effectiveSide = frameless || battle ? 'front' : deviceSide;
   const hideChassisChrome = frameless || isScreenExpanded;
   // Screen power state: turned on/off via side button or power trigger
@@ -653,7 +689,7 @@ export function PokelarChassis({
               <button
                 onClick={() => {
                   pokelarAudio.playClick();
-                  setIsScreenExpanded(!isScreenExpanded);
+                  toggleScreenExpanded();
                 }}
                 className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all border shadow-sm ${
                   isScreenExpanded
