@@ -5,6 +5,7 @@ import {fail} from './auth.ts';
 import {masterMapAsset} from './locations.ts';
 import {projection} from './devices.ts';
 import {readTarget} from './target.ts';
+import {availableLegacyItemAssets,isLegacyItemAssetUrl,legacyItemAssetResponse} from './legacy-item-media.ts';
 
 export const resourcesRouter=new Hono<ApiEnv>();
 
@@ -12,7 +13,9 @@ resourcesRouter.get('/media/asset/:id',async(c,next)=>{
   const raw=c.req.path.split('/').at(-1)??'';
   if(c.req.raw.method!=='GET'||!/^[1-9]\d{0,14}$/.test(raw))return next();
   const image=await masterMapAsset(c.env.DB,c.env.MEDIA,c.get('member'),Number(raw));
-  return image??next();
+  if(image)return image;
+  const itemImage=await legacyItemAssetResponse(c.env.DB,c.env.MEDIA,c.get('member'),c.get('session').account.id,raw);
+  return itemImage??next();
 });
 
 // Last read-only fallback for snapshots exported for this exact user and context.
@@ -42,8 +45,12 @@ resourcesRouter.get('*',async(c,next)=>{
       }>();
       const catalog=data.encyclopedias;
       if(Array.isArray(catalog?.items)&&await db.prepare("SELECT 1 FROM imports WHERE name='catalogMetadata'").first()){
-        // D1 owns shared models. Legacy /api/media/asset icons stay scoped to exact account snapshots.
+        // D1 owns shared models. Shared legacy /api/media/asset item icons are allowed
+        // from same-campaign image resources; all other private media stays exact-scoped.
         const original=new Map(catalog.items.map(i=>[i.dbId,i]));
+        const legacyAssets=exact?new Set<string>():await availableLegacyItemAssets(
+          db,campaign,catalog.items.map(i=>i.imageUrl).filter(isLegacyItemAssetUrl)
+        );
         const rows=await db.prepare("SELECT record FROM catalog_metadata WHERE kind='items' ORDER BY record->>'$.name' COLLATE NOCASE,id").all<{record:string}>();
         catalog.items=rows.results.map(({record})=>{
           const {modelRevision,...item}=JSON.parse(record);
@@ -53,7 +60,7 @@ resourcesRouter.get('*',async(c,next)=>{
             (category==='customized'&&/(?:^|-)ball$/.test(item.id));
           const medicine=item.useProfile?.effects?.some?.((e:{requiresRest?:boolean})=>e?.requiresRest)?null:itemMedicine(item.name);
           const fallbackIcon=old?.id===item.id&&old?.imageUrl&&
-            (exact||!/^\/api\/media\/asset\//.test(old.imageUrl))?old.imageUrl:null;
+            (exact||!isLegacyItemAssetUrl(old.imageUrl)||legacyAssets.has(old.imageUrl))?old.imageUrl:null;
           const imageUrl=item.imageUrl??fallbackIcon;
           return {...item,imageUrl:imageUrl||null,isFromCatalog:true,isPokeball,medicine,description:item.description??'',effect:item.effect??''};
         });

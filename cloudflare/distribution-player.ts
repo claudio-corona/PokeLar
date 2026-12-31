@@ -4,6 +4,7 @@ import type {Entity} from './entities.ts';
 import {appendInventory,bag,snapshot,type ComponentSnapshot} from './inventory.ts';
 import {interactionContext} from './locations.ts';
 import {MAX_QUANTITY} from '../src/components/entities/distribution/v03/ts/distribution.ts';
+import {campaignBootstrapItems,type BootstrapItem} from './legacy-item-media.ts';
 
 type Stock={legacy_source:string|null;id:number;item_id:number;stock_qty:number|null;available:number;delivery:string;revision:number;buy_price:number|null;sell_price:number|null};
 type Input={stationId:number;requestKey:string;quantity:number;expectedUnitPrice:number}&
@@ -12,8 +13,6 @@ type Receipt={id:number;trainer_id:number;requester:string;context_revision:stri
   config_json:string;position_revision:number;entity_revision:number;location:number;request_key:string};
 type CatalogData=Partial<ComponentSnapshot>&{maxUses?:number|null;description?:string|null;imageUrl?:string|null};
 type PresentationMeta={slug?:string;category?:string|null;description?:string|null;effect?:string|null;imageUrl?:string|null};
-type BootstrapItem={dbId:number;id?:string;imageUrl?:string|null};
-
 function safeItemImage(value:unknown):string|undefined{
   if(typeof value!=='string')return undefined;
   const url=value.trim();
@@ -26,21 +25,6 @@ function safeItemImage(value:unknown):string|undefined{
 
 function cleanText(value:unknown):string|undefined{
   return typeof value==='string'&&value.trim()?value:undefined;
-}
-
-async function legacyBootstrapIcons(db:D1Database,media:R2Bucket|undefined,m:Member,account:string){
-  const out=new Map<number,BootstrapItem>();
-  if(!media)return out;
-  const key=await db.prepare("SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route='/master/bootstrap'")
-    .bind(m.campaignId,account,m.revision).first<string>('object_key');
-  if(!key)return out;
-  const obj=await media.get(key);
-  if(!obj)return out;
-  const data=await obj.json<{encyclopedias?:{items?:BootstrapItem[]}}>().catch(()=>null);
-  for(const item of data?.encyclopedias?.items??[]){
-    if(item&&typeof item.dbId==='number')out.set(item.dbId,item);
-  }
-  return out;
 }
 
 function itemPresentation(
@@ -229,7 +213,7 @@ export async function playerDistribution(db:D1Database,m:Member,account:string,r
       const meta=await catalogMetadataById(db,owned.map(item=>Number(item.itemId)));
       const bagImage=(item:typeof owned[number])=>safeItemImage((item as {imageUrl?:unknown}).imageUrl);
       const needsLegacy=owned.some(item=>!safeItemImage(meta.get(Number(item.itemId))?.imageUrl)&&!bagImage(item));
-      const legacy=needsLegacy?await legacyBootstrapIcons(db,media,m,account):new Map<number,BootstrapItem>();
+      const legacy=needsLegacy?await campaignBootstrapItems(db,media,m,account):new Map<number,BootstrapItem>();
       return {owned:owned.map(item=>{
         const id=Number(item.itemId);
         return {
@@ -248,7 +232,7 @@ export async function playerDistribution(db:D1Database,m:Member,account:string,r
       .bind(c,stationId).all<{id:number;itemId:number;stock:number|null;delivery:string;buyPrice:number|null;sellPrice:number|null;
         name:string;category:string|null;slug:string|null;metaCategory:string|null;description:string|null;effect:string|null;imageUrl:string|null}>();
     const needsLegacy=rows.results.some(row=>!safeItemImage(row.imageUrl));
-    const legacy=needsLegacy?await legacyBootstrapIcons(db,media,m,account):new Map<number,BootstrapItem>();
+    const legacy=needsLegacy?await campaignBootstrapItems(db,media,m,account):new Map<number,BootstrapItem>();
     return {stationId,operations:access.operations,items:rows.results.map(({delivery,buyPrice,sellPrice,slug,metaCategory,description,effect,imageUrl,category,...item})=>({
       ...item,
       ...itemPresentation({slug:slug??undefined,category:metaCategory,description,effect,imageUrl},{category},legacy.get(Number(item.itemId))),

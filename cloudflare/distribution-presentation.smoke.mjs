@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {hash} from './auth.ts';
 import {createApi} from './http.ts';
 import {entitiesRouter} from './entities-router.ts';
+import {resourcesRouter} from './resources-router.ts';
 
 const dir=path.dirname(fileURLToPath(import.meta.url));
 const sql=new DatabaseSync(':memory:');
@@ -49,7 +50,7 @@ const MEDIA={
   async get(key){
     const value=objects.get(key);
     if(!value)return null;
-    return {async json(){return JSON.parse(value);}};
+    return {body:value,size:Buffer.byteLength(value),async json(){return JSON.parse(value);}};
   },
   async put(key,value){objects.set(key,String(value));},
   async delete(key){objects.delete(key);}
@@ -64,20 +65,23 @@ const env={
 };
 const api=createApi();
 api.route('/',entitiesRouter);
+api.route('/',resourcesRouter);
 
 sql.exec(`
   INSERT INTO accounts(id,email,google_sub,display_name,platform_role,revision,active) VALUES
     ('1','gm@test','1','Master','standard','1',1),
     ('2','p2@test','2','Red','standard','1',1),
-    ('3','p3@test','3','Blue','standard','1',1);
-  INSERT INTO campaigns(id,name,status,revision) VALUES ('camp','Camp','active','1');
+    ('3','p3@test','3','Blue','standard','1',1),
+    ('4','p4@test','4','Other','standard','1',1);
+  INSERT INTO campaigns(id,name,status,revision) VALUES ('camp','Camp','active','1'),('other','Other','active','1');
   INSERT INTO trainers(campaign,id,name,trainerType,trnrCode,rank,powered) VALUES
     ('camp',2,'Red','PG','TR-002','Rookie',1),
     ('camp',3,'Blue','PG','TR-003','Rookie',1);
   INSERT INTO members(campaign,account,role,trainer,revision) VALUES
     ('camp','1','master',NULL,'1'),
     ('camp','2','trainer','2','1'),
-    ('camp','3','trainer','3','1');
+    ('camp','3','trainer','3','1'),
+    ('other','4','master',NULL,'1');
   INSERT INTO location_directory(campaign,location,sort_order,master_view,player_view) VALUES
     ('camp',1,1,
       json('{"id":1,"name":"Mensa","description":"","is_published":1,"is_secret":0,"discovery_blocked":0,"default_visibility":"identified"}'),
@@ -100,7 +104,12 @@ sql.exec(`
   INSERT INTO bags(campaign,trainer,items,token) VALUES
     ('camp',2,json('[{"id":"db-inv-200","dbId":200,"itemId":2,"name":"Arcana Tauros","section":"BORSA","slotIndex":1,"quantity":1,"availableQuantity":1,"equippedTo":[],"units":[],"usedCount":0,"maxUses":null,"isStackable":true}]'),'tok2'),
     ('camp',3,'[]','tok3');
-  INSERT INTO resources VALUES ('camp','2','1:1:1','/master/bootstrap','boot-p2','application/json');
+  INSERT INTO resources VALUES
+    ('camp','2','1:1:1','/master/bootstrap','boot-p2','application/json'),
+    ('camp','2','1:1:1','/media/asset/702','img-702','image/png'),
+    ('camp','2','1:1:1','/media/asset/704','txt-704','text/plain'),
+    ('camp','2','1:1:1','/media/asset/705','img-705','image/png'),
+    ('camp','2','1:1:1','/media/asset/999','priv-999','image/png');
 `);
 
 sql.prepare('UPDATE scene_master_state SET data=? WHERE campaign=?').run(JSON.stringify({
@@ -128,11 +137,17 @@ sql.exec(`
 objects.set('boot-p2',JSON.stringify({
   encyclopedias:{items:[
     {dbId:2,id:'arcana-tauros',imageUrl:'/api/media/asset/702'},
-    {dbId:3,id:'other-slug',imageUrl:'/api/media/asset/703'}
+    {dbId:1,id:'alola-al-cocco',imageUrl:'/api/media/asset/705'},
+    {dbId:3,id:'other-slug',imageUrl:'/api/media/asset/703'},
+    {dbId:4,id:'senza-meta',imageUrl:'/api/media/asset/704'}
   ]}
 }));
 
-for(const id of ['2','3']){
+objects.set('img-702','PNG702');
+objects.set('txt-704','TEXT704');
+objects.set('img-705','PNG705');
+objects.set('priv-999','PRIV999');
+for(const id of ['2','3','4']){
   sql.prepare('INSERT INTO sessions VALUES (?,?,?,unixepoch()+3600)').run(await hash(id.repeat(64)),id,'1');
 }
 
@@ -157,13 +172,44 @@ assert.equal(iById.get(2).imageUrl,'/api/media/asset/702');
 assert.equal(iById.get(2).description,'Specialità della casa');
 assert.equal(iById.get(3).imageUrl,undefined);
 assert.equal(iById.get(4).name,'Senza Meta');
-assert.equal(iById.get(4).imageUrl,undefined);
 
-// 2. Player 3 (no exact /master/bootstrap grant) still gets shared /api/media/item icon but NOT Player 2's legacy /api/media/asset icon.
+// 2. Player 3 (same campaign, no exact grant) receives shared legacy item icon /api/media/asset/702
+//    and can fetch it, while private, replaced, non-image, and cross-campaign assets stay blocked.
 const cat3=await (await call('3',{action:'catalog'})).json();
 const i3ById=new Map(cat3.items.map(i=>[i.itemId,i]));
 assert.equal(i3ById.get(1).imageUrl,'/api/media/item/555');
-assert.equal(i3ById.get(2).imageUrl,undefined);
+assert.equal(i3ById.get(2).imageUrl,'/api/media/asset/702');
+
+const getMedia=(account,campaign,assetId)=>api.fetch(new Request('https://example.test/api/media/asset/'+assetId,{
+  method:'GET',
+  headers:{Authorization:'Bearer '+account.repeat(64),'X-Pokelar-Campaign':campaign,'X-Pokelar-Context-Revision':'1:1:1'}
+}),env,{waitUntil(){}}).catch(e=>{if(e instanceof Response)return e;throw e;});
+
+const asset702=await getMedia('3','camp','702');
+assert.equal(asset702.status,200);
+assert.equal(asset702.headers.get('content-type'),'image/png');
+assert.equal(await asset702.text(),'PNG702');
+assert.notEqual((await getMedia('4','other','702')).status,200);
+assert.notEqual((await getMedia('3','camp','999')).status,200);
+assert.notEqual((await getMedia('3','camp','704')).status,200);
+assert.notEqual((await getMedia('3','camp','705')).status,200);
+
+// Direct catalog_metadata reference to /api/media/asset/:id also serves across same-campaign members.
+sql.prepare("UPDATE catalog_metadata SET record=json_set(record,'$.imageUrl','/api/media/asset/702') WHERE kind='items' AND id=2").run();
+assert.equal((await getMedia('3','camp','702')).status,200);
+sql.prepare("UPDATE catalog_metadata SET record=json_set(record,'$.imageUrl',NULL) WHERE kind='items' AND id=2").run();
+
+// Non-exact /master/bootstrap fallback preserves /api/media/asset/702 when backed by a same-campaign image.
+sql.exec("INSERT OR IGNORE INTO imports VALUES ('catalogMetadata',1)");
+const boot3=await api.fetch(new Request('https://example.test/api/master/bootstrap',{
+  method:'GET',
+  headers:{Authorization:'Bearer '+'3'.repeat(64),'X-Pokelar-Campaign':'camp','X-Pokelar-Context-Revision':'1:1:1'}
+}),env,{waitUntil(){}}).catch(e=>{if(e instanceof Response)return e;throw e;});
+assert.equal(boot3.status,200);
+const boot3Json=await boot3.json();
+const boot3Item2=boot3Json.encyclopedias?.items?.find(i=>i.dbId===2);
+assert.equal(boot3Item2?.imageUrl,'/api/media/asset/702');
+assert.equal(boot3Json.encyclopedias?.items?.find(i=>i.dbId===4)?.imageUrl,undefined);
 
 // 3. Owned view returns presentation fields including exact-context legacy icon.
 const owned2=await (await call('2',{action:'owned'})).json();
