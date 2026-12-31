@@ -1,5 +1,5 @@
 import {campaignHealBlockExpiry,campaignHealBlockMessage} from './battle-campaign-time.ts';
-import {battleHealingRule,planSpendPotion,doseMedicineFromProfile,guardedItemEffect} from './battle-medicine-rules.ts';
+import {battleHealingRule,planSpendPotion,doseMedicineFromProfile,guardedItemEffect,itemActionCategory,itemMedicine} from './battle-medicine-rules.ts';
 import {berryEffects} from './item-conditions.ts';
 import {applyItemProfile,loadItemTarget,type ItemEffect} from './item-effects.ts';
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
@@ -11,7 +11,7 @@ type Item={
   category?:string;description?:string;
   units:Unit[];usedCount:number;maxUses:number|null;
   consumable?:boolean;useRevision?:string|null;medicine?:{kind:string;capacity?:number;target:string;note?:string};
-  useProfile?:{target:string;rule?:string;effects?:ItemEffect[]};
+  useProfile?:{target:string;rule?:string;effects?:ItemEffect[]};useAction?:string;
 };
 type Bag={trainer:number;token:string;items:Item[]};
 type Fields=Record<string,unknown>;
@@ -506,7 +506,14 @@ export async function adminAddItem(db:D1Database,m:Member,account:string,trainer
   const model=JSON.parse(models.results[0].record) as Record<string,unknown>;
   const quantity=body.quantity??1;
   if(model.isStackable===false&&Number(quantity)>1)fail(409,'NOT_STACKABLE','Strumento non impilabile.');
-  const maxUses=(body.maxUses??(model.defaultMaxUses??null)) as number|null;
+  // Uso e dosi seguono il modello del catalogo, come nelle altre vie di
+  // creazione (distribuzione, foraggiamento): senza i metadati il tasto
+  // «Mangia/Bevi/Usa» non compare e l'endpoint di consumo rifiuta.
+  const consumable=(model.consumable??model.isConsumable)===true;
+  const useProfile=(consumable?(model.useProfile??null):null) as Item['useProfile'];
+  const medicine=(consumable?(model.medicine??doseMedicineFromProfile(useProfile)??itemMedicine(name)):null) as Item['medicine'];
+  const useAction=consumable?(typeof model.useAction==='string'?model.useAction:(itemActionCategory(String(model.category??''))??'Usa')):undefined;
+  const maxUses=(body.maxUses??(model.defaultMaxUses??model.maxUses??null)) as number|null;
   adminLedger(quantity,maxUses,body.usedCount??0,body.units??[]);
   const requested=Number(body.slotIndex);
   const slot=Number.isSafeInteger(requested)&&requested>0?requested
@@ -517,7 +524,8 @@ export async function adminAddItem(db:D1Database,m:Member,account:string,trainer
     section:sec,slotIndex:slot,cellLocation:'DB #'+slot,availableQuantity:Math.max(0,Math.trunc(Number(quantity))),
     equippedTo:[],isStackable:model.isStackable!==false,name,category:String(model.category??'Strumento Base'),
     description:String(body.description??model.description??''),units:(body.units??[]) as Unit[],
-    usedCount:Math.max(0,Math.trunc(Number(body.usedCount??0))),maxUses,useRevision:crypto.randomUUID()};
+    usedCount:Math.max(0,Math.trunc(Number(body.usedCount??0))),maxUses,useRevision:crypto.randomUUID(),
+    ...(consumable?{consumable:true,medicine,useProfile,useAction}:{})};
   position(entry,slot);
   current.items.push(entry);
   const next=await snapshot({trainer:current.trainer,token:current.token,items:current.items});
