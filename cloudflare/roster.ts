@@ -206,11 +206,14 @@ export function projectRoster(trainerStatus:Fields|null,pokemonCards:Fields[],cl
 export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:number){
   const column=m.role==='master'?'master_sheet':'player_sheet';
   const base=await env.DB.prepare(`SELECT ${column},
+    (SELECT rank FROM trainers t WHERE t.campaign=trainer_sheets.campaign AND t.id=trainer_sheets.trainer) liveRank,
     (SELECT charge FROM batteries b WHERE b.campaign=trainer_sheets.campaign AND b.trainer=trainer_sheets.trainer) charge,
     (SELECT settings->>'$.defenseMode' FROM rules WHERE campaign=trainer_sheets.campaign) mode FROM trainer_sheets WHERE campaign=? AND trainer=?
     AND EXISTS(SELECT 1 FROM imports WHERE name='trainerSheets')`).bind(m.campaignId,id).first<Record<string,string>>();
   if(!base?.[column])fail(503,'TRAINER_IMPORT_REQUIRED');
   const trainer=JSON.parse(base[column]) as {trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}};
+  // Il rango vivo (colonna trainers, come rank_label in PHP) prevale sullo specchio della scheda.
+  if(typeof base.liveRank==='string')trainer.trainerStatus.rank=base.liveRank;
   const [inventory,pokedexUpdates,clock,effects,defenses,progressions,balance,portrait,screensaver]=await Promise.all([
     bag(env.DB,m.campaignId,id),entries(env.DB,m.campaignId,id),
     env.DB.prepare('SELECT hour FROM campaign_clock WHERE campaign=?').bind(m.campaignId).first<{hour:number|null}>(),
