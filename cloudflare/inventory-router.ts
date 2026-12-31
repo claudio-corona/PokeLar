@@ -1,7 +1,7 @@
 import {Hono} from 'hono';
 import {ok,notifyCampaign,type ApiEnv} from './http.ts';
 import {fail} from './auth.ts';
-import {inventory,inventoryPath,bag,useItem,adminInventory} from './inventory.ts';
+import {inventory,inventoryPath,bag,useItem,adminInventory,adminAddItem} from './inventory.ts';
 import {sheet} from './roster.ts';
 
 export const inventoryRouter=new Hono<ApiEnv>();
@@ -23,6 +23,21 @@ for(const path of ['/trainers/me/inventory/:id/:operation','/admin/trainers/:tra
     return ok(data);
   });
 }
+// POST /admin/trainers/:trainer/inventory — master adds a catalog item to the
+// trainer bag (PHP parity: adminAddItem). The roster row is checked before the
+// bag write so a failed check cannot leave a partial inventory; the reply
+// rebuilds the trainer bundle like the admin edit route (no roster revision
+// bump: the team state is untouched by an inventory edit).
+inventoryRouter.all('/admin/trainers/:trainer{[1-9][0-9]*}/inventory',async c=>{
+  const db=c.env.DB,m=c.get('member'),trainer=c.req.param('trainer');
+  const row=await db.prepare('SELECT revision,state FROM roster WHERE campaign=? AND trainer=?')
+    .bind(m.campaignId,trainer).first<{revision:number;state:string}>();
+  if(!row)fail(404,'TRAINER_NOT_AVAILABLE');
+  const {inventoryId}=await adminAddItem(db,m,c.get('session').account.id,trainer,c.req.raw);
+  notifyCampaign(c,'inventory')(['master',trainer]);
+  const bundle=await sheet(c.env,m,JSON.parse(row.state),trainer,row.revision);
+  return ok({inventoryId,trainer:bundle.trainer},201);
+});
 // PATCH/DELETE /admin/inventory/:id — master item editing with PHP parity. The
 // reply rebuilds the trainer bundle exactly like the equip route (no roster
 // revision bump: the team state is untouched by an inventory edit).

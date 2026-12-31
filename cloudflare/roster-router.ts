@@ -7,6 +7,7 @@ import {sceneChanged} from './sync.ts';
 import {gift,slots,masterTransfer} from './team.ts';
 import {adminPokemon,speciesMoves} from './admin-pokemon.ts';
 import {createTrainer} from './trainer-editor.ts';
+import {archiveTrainer} from './trainer-archive.ts';
 import {roster,sheet} from './roster.ts';
 import {changePersonalScreensaver,personalScreensaver} from './screensaver-media.ts';
 
@@ -36,6 +37,9 @@ for(const path of ['/admin/trainers','/admin/trainers/:source{[1-9][0-9]*}/dupli
     return ok({trainerId:Number(id),...await sheet(c.env,member,state,id,0)},201);
   });
 }
+// PATCH /admin/trainers/:id/archive — master archive toggle (trainer-archive.ts).
+rosterRouter.all('/admin/trainers/:id{[1-9][0-9]*}/archive',async c=>
+  ok(await archiveTrainer(c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('id'),c.req.raw)));
 rosterRouter.get('/admin/pokemon',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),null)));
 rosterRouter.get('/admin/pokemon/movepool',async c=>ok(await speciesMoves(c.env.DB,c.get('member'),c.req.query('speciesId'))));
 rosterRouter.get('/admin/pokemon/:id{[1-9][0-9]*}',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),Number(c.req.param('id')))));

@@ -473,3 +473,60 @@ export async function adminInventory(db:D1Database,m:Member,account:string,id:st
   if(!result[0].meta.changes)stale();
   return {trainer:String(found.trainer)};
 }
+
+// POST /admin/trainers/:trainer/inventory — master adds a catalog model to the
+// trainer bag, parity with the campaign scope of public/api/admin_routes.php:
+// name required, section normalized, unique catalog model, stackable and ledger
+// checks in PHP order. D1 keeps inventory in bags.items addressed by dbId (the
+// PHP trainer_inventory id); the bag token is the row lock. Only the bag mutation
+// happens here; the router checks the roster row first and rebuilds the trainer
+// bundle exactly like the PATCH/DELETE route.
+export async function adminAddItem(db:D1Database,m:Member,account:string,trainer:string,req:Request){
+  if(req.method!=='POST')fail(405,'METHOD');
+  if(m.role!=='master')fail(403,'MASTER_REQUIRED');
+  let body:Record<string,unknown>={};
+  const text=await req.text().catch(()=>'');
+  if(text.trim()){
+    let parsed:unknown=null;
+    try{parsed=JSON.parse(text);}catch{fail(400,'INVALID_JSON','Payload JSON non valido.');}
+    if(parsed===null||typeof parsed!=='object')fail(400,'INVALID_JSON','Payload JSON non valido.');
+    body=parsed as Record<string,unknown>;
+  }
+  const name=String(body.name??body.itemName??'').trim();
+  if(!name)fail(400,'INVALID_ITEM_NAME','Nome strumento obbligatorio.');
+  const section=String(body.section??'BORSA').toUpperCase();
+  const sec=['BORSA','HEALING','TASCA'].includes(section)?section:'BORSA';
+  const current=await bag(db,m.campaignId,trainer);
+  const itemId=typeof body.itemId==='number'&&Number.isSafeInteger(body.itemId)?body.itemId:null;
+  const models=await db.prepare(itemId
+    ?`SELECT id,record FROM catalog_metadata WHERE kind='items' AND id=?`
+    :`SELECT id,record FROM catalog_metadata WHERE kind='items' AND LOWER(json_extract(record,'$.name'))=LOWER(?)`)
+    .bind(itemId??name).all<{id:number;record:string}>();
+  if(models.results.length!==1)fail(409,'ITEM_MODEL_NOT_UNIQUE','Seleziona un modello univoco del catalogo locale o ufficiale.');
+  const model=JSON.parse(models.results[0].record) as Record<string,unknown>;
+  const quantity=body.quantity??1;
+  if(model.isStackable===false&&Number(quantity)>1)fail(409,'NOT_STACKABLE','Strumento non impilabile.');
+  const maxUses=(body.maxUses??(model.defaultMaxUses??null)) as number|null;
+  adminLedger(quantity,maxUses,body.usedCount??0,body.units??[]);
+  const requested=Number(body.slotIndex);
+  const slot=Number.isSafeInteger(requested)&&requested>0?requested
+    :current.items.reduce((last,i)=>i.section===sec?Math.max(last,i.slotIndex):last,0)+1;
+  const dbId=crypto.getRandomValues(new Uint32Array(1))[0]%1000000000+1000000000;
+  if(current.items.some(i=>i.dbId===dbId))stale();
+  const entry:Item={dbId,id:'db-inv-'+dbId,itemId:models.results[0].id,quantity:Math.max(0,Math.trunc(Number(quantity))),
+    section:sec,slotIndex:slot,cellLocation:'DB #'+slot,availableQuantity:Math.max(0,Math.trunc(Number(quantity))),
+    equippedTo:[],isStackable:model.isStackable!==false,name,category:String(model.category??'Strumento Base'),
+    description:String(body.description??model.description??''),units:(body.units??[]) as Unit[],
+    usedCount:Math.max(0,Math.trunc(Number(body.usedCount??0))),maxUses,useRevision:crypto.randomUUID()};
+  position(entry,slot);
+  current.items.push(entry);
+  const next=await snapshot({trainer:current.trainer,token:current.token,items:current.items});
+  const result=await db.batch([
+    db.prepare('UPDATE bags SET items=?,token=? WHERE campaign=? AND trainer=? AND token=?')
+      .bind(next.items,next.token,m.campaignId,current.trainer,current.token),
+    db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()>0')
+      .bind(m.campaignId,account,'add_trainer_inventory'),
+  ]);
+  if(!result[0].meta.changes)stale();
+  return {trainer:String(current.trainer),inventoryId:dbId};
+}
