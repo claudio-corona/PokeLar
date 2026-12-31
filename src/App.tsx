@@ -60,6 +60,10 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
   const [slot1, setSlot1] = useState<string | null>(null);
   const [slot2, setSlot2] = useState<string | null>(null);
   const [slot3, setSlot3] = useState<string | null>(null);
+  // Synchronous mirror of the installed slots: several onSetSlot calls within the same
+  // action (e.g. "eject all") must compose, but React state is still stale mid-burst.
+  const slotsIntent = useRef<[string | null, string | null, string | null]>([null, null, null]);
+  const slotsSyncTimer = useRef<number | undefined>(undefined);
   const [pokemonSquad, setPokemonSquad] = useState<PokemonMember[]>([]);
   const [species, setSpecies] = useState<PokedexEntry[]>([]);
   const [pokedexUpdates, setPokedexUpdates] = useState<CloudTrainerBundle['pokedexUpdates']>([]);
@@ -92,6 +96,8 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     setSlot1(null);
     setSlot2(null);
     setSlot3(null);
+    slotsIntent.current=[null,null,null];
+    if(slotsSyncTimer.current!==undefined){clearTimeout(slotsSyncTimer.current);slotsSyncTimer.current=undefined;}
     ++inventoryRevision.current;
     setInventorySnapshot({items: []});
     setTrainerStatus(null);
@@ -114,6 +120,7 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     setSlot1(slots?.[0] || null);
     setSlot2(slots?.[1] || null);
     setSlot3(slots?.[2] || null);
+    slotsIntent.current=[slots?.[0] || null, slots?.[1] || null, slots?.[2] || null];
   };
 
   useEffect(()=>{
@@ -236,9 +243,12 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     if (pokelarConfig && moduleId && (moduleId === 'NERO'
       ? !hasSecretBlackModule(pokelarConfig, borsaItems)
       : !pokelarConfig.installableModuleIds.includes(moduleId))) return;
-    let next1 = slot1;
-    let next2 = slot2;
-    let next3 = slot3;
+    // Compose from the synchronous intent mirror, not React state: a single action
+    // (e.g. "eject all") calls this three times in one tick while state is still stale.
+    const [cur1, cur2, cur3] = slotsIntent.current;
+    let next1 = cur1;
+    let next2 = cur2;
+    let next3 = cur3;
     if (moduleId) {
       // Ensure a module cannot be installed in more than one slot simultaneously
       if (slotNum !== 1 && next1 === moduleId) next1 = null;
@@ -249,14 +259,22 @@ export default function App({onOpenAdmin,onChangeCampaign}:{onOpenAdmin?:()=>voi
     if (slotNum === 2) next2 = moduleId;
     if (slotNum === 3) next3 = moduleId;
 
+    slotsIntent.current=[next1,next2,next3];
     setSlot1(next1);
     setSlot2(next2);
     setSlot3(next3);
 
     if (getBackendSessionToken() && user?.trainerId) {
-      syncMyTrainerToCloudDb({
-        installedSlots: [next1, next2, next3]
-      }).catch((error) => setDataError(String(error)));
+      // Coalesce a burst into one sync: concurrent slot writes collide on the roster
+      // revision (ROSTER_STALE) and only the last would survive.
+      if(slotsSyncTimer.current!==undefined)clearTimeout(slotsSyncTimer.current);
+      slotsSyncTimer.current=window.setTimeout(()=>{
+        slotsSyncTimer.current=undefined;
+        const [s1,s2,s3]=slotsIntent.current;
+        syncMyTrainerToCloudDb({
+          installedSlots: [s1,s2,s3]
+        }).catch((error) => setDataError(String(error)));
+      },0);
     }
   };
 
