@@ -1,7 +1,7 @@
 import type {CatalogShieldContactSpec} from './battle-catalog-effects.ts';
 import {isCloseoutHitMode,type CloseoutHitMode} from './battle-closeout-hit.ts';
 import {validateCatalogMoveRule} from './battle-catalog-moves.ts';
-import {validateDamageWhen,type MechanicRule} from './battle-move-mechanics.ts';
+import {validateHealMechanic,validateDamageWhen,type MechanicRule} from './battle-move-mechanics.ts';
 import {validateCloseoutRule} from './battle-closeout-moves.ts';
 import {validateMoveExtension} from './battle-move-extensions.ts';
 import {addedGroups} from './battle-added-effects.ts';
@@ -73,7 +73,7 @@ const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCos
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{masterMove?:string;healRule?:MechanicRule;heldLoss?:'lost'|'destroyed';recharge?:boolean;forcedCritical?:boolean;shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -97,6 +97,7 @@ export function cataloguePreview(record:Record<string,unknown>){
       if(p.mechanics.length===2){
         if(shieldRule(second))flags.shieldRule=shieldRule(second);
         else if(supportedSceneRule(second))flags.sceneRule=second;
+        else if(second?.kind==='masterMove'&&validateCloseoutRule(second).status==='ok')flags.masterMove=String(second.instruction);
         else if(second?.kind==='furiousChain'&&validateCloseoutRule(second).status==='ok'&&
           ['thrash','outrage','raging-fury','petal-dance'].includes(String(record.slug)))flags.furiousChain=true;
         else if(isDrain(second))flags.drain=second.targetSelection?'one':'each';
@@ -124,6 +125,16 @@ export function cataloguePreview(record:Record<string,unknown>){
       flags.advancedMove=record.slug;
     }else if(p.mechanics.length===1&&isDrain(first)){
       flags.drain=first.targetSelection?'one':'each';
+    }else if(p.mechanics.length===1&&first?.kind==='heal'&&validateHealMechanic(first).ok){
+      flags.healRule=first;
+    }else if(p.mechanics.length===1&&first?.kind==='heldLoss'&&first.holder==='resolved_target'&&
+      (first.disposition==='lost'||first.disposition==='destroyed')){
+      flags.heldLoss=first.disposition;
+    }else if(p.mechanics.length===1&&first?.kind==='forcedCritical'&&Object.keys(first).length===1){
+      flags.forcedCritical=true;
+    }else if(p.mechanics.length===1&&first?.kind==='recharge'&&first.actions===1&&first.due==='next_round'&&
+      first.trigger==='successful_direct_hit'&&first.persistsOnRecall===true){
+      flags.recharge=true;
     }else if(p.mechanics.length===1&&first&&damageRule(first)){
       flags.mechanic=first;
     }else if(p.mechanics.length===1&&first?.kind==='forbidUserType'&&validateMoveExtension(first).status==='ok'){

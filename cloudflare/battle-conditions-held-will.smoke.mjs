@@ -121,10 +121,10 @@ const flinchDup=await call('/battle/1','POST',{action:'condition_edit',key:'p:90
 assert.equal(flinchDup.status,409);
 assert.equal(flinchDup.json.code,'FLINCH_ALREADY_USED');
 
-// 3. condition_edit: disable stays 501
+// 3. condition_edit: disable requires a learned move
 const disableRes=await call('/battle/1','POST',{action:'condition_edit',key:'p:901',condition:'disable'});
-assert.equal(disableRes.status,501);
-assert.equal(disableRes.json.code,'CONDITION_DEPENDENCY_NOT_MIGRATED');
+assert.equal(disableRes.status,400);
+assert.equal(disableRes.json.code,'INVALID_DISABLED_MOVE');
 
 // 4. Held item willDelta-only applies +2 WP
 const heldWillSub=await call('/battle/1','POST',{action:'submit',key:'p:901',kind:'held',willDelta:2});

@@ -383,7 +383,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
       {!scoped && !priorityOnly && !initialReaction && battle.status === 'active' && combatant.pokemon && <button type="button"
         className={`${tacticalButton} ml-auto shrink-0`} disabled={busy || waitingForRound || (!master&&!ownsTurn)}
         onClick={() => void execute('submit',{kind:'pass',key:combatant.key,targets:[]})}>
-        <SkipForward size={15} /> Passa / Attendi
+        <SkipForward size={15} /> {combatant.rechargeActions?'Ricarica · '+combatant.rechargeActions:'Passa / Attendi'}
       </button>}
     </div>
     {needsLoyalty&&<section className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3 space-y-2">
