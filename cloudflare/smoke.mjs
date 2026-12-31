@@ -1,3 +1,5 @@
+import './pokemon-map-sprites.smoke.mjs';
+import './distribution-presentation.smoke.mjs';
 import './battle-clash-hooks.smoke.mjs';
 import './foraging-flow.smoke.mjs';
 import './battle-modules.smoke.mjs';

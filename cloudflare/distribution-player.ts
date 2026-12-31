@@ -10,7 +10,72 @@ type Input={stationId:number;requestKey:string;quantity:number;expectedUnitPrice
   ({operation:'withdraw'|'purchase';rowId:number;delivery:'bag'}|{operation:'deposit'|'sell';inventoryId:number});
 type Receipt={id:number;trainer_id:number;requester:string;context_revision:string;status:string;roll_fingerprint:string;
   config_json:string;position_revision:number;entity_revision:number;location:number;request_key:string};
-type CatalogData=Partial<ComponentSnapshot>&{maxUses?:number|null};
+type CatalogData=Partial<ComponentSnapshot>&{maxUses?:number|null;description?:string|null;imageUrl?:string|null};
+type PresentationMeta={slug?:string;category?:string|null;description?:string|null;effect?:string|null;imageUrl?:string|null};
+type BootstrapItem={dbId:number;id?:string;imageUrl?:string|null};
+
+function safeItemImage(value:unknown):string|undefined{
+  if(typeof value!=='string')return undefined;
+  const url=value.trim();
+  if(!url)return undefined;
+  if(/^\/api\/media\/(?:item|asset)\/[1-9]\d{0,14}$/.test(url))return url;
+  if(/^\/assets\//.test(url))return url;
+  if(/^https?:\/\//i.test(url))return url;
+  return undefined;
+}
+
+function cleanText(value:unknown):string|undefined{
+  return typeof value==='string'&&value.trim()?value:undefined;
+}
+
+async function legacyBootstrapIcons(db:D1Database,media:R2Bucket|undefined,m:Member,account:string){
+  const out=new Map<number,BootstrapItem>();
+  if(!media)return out;
+  const key=await db.prepare("SELECT object_key FROM resources WHERE campaign=? AND account=? AND context=? AND route='/master/bootstrap'")
+    .bind(m.campaignId,account,m.revision).first<string>('object_key');
+  if(!key)return out;
+  const obj=await media.get(key);
+  if(!obj)return out;
+  const data=await obj.json<{encyclopedias?:{items?:BootstrapItem[]}}>().catch(()=>null);
+  for(const item of data?.encyclopedias?.items??[]){
+    if(item&&typeof item.dbId==='number')out.set(item.dbId,item);
+  }
+  return out;
+}
+
+function itemPresentation(
+  meta:PresentationMeta|undefined,
+  fallback:{category?:string|null;description?:string|null;imageUrl?:string|null},
+  legacy?:BootstrapItem
+){
+  const category=cleanText(fallback.category)??cleanText(meta?.category);
+  const description=cleanText(meta?.description)??cleanText(fallback.description);
+  const effect=cleanText(meta?.effect);
+  const legacyUrl=legacy&&(!meta?.slug||legacy.id===meta.slug)?safeItemImage(legacy.imageUrl):undefined;
+  const imageUrl=safeItemImage(meta?.imageUrl)??safeItemImage(fallback.imageUrl)??legacyUrl;
+  return {
+    ...(category?{category}:{}),
+    ...(description?{description}:{}),
+    ...(effect?{effect}:{}),
+    ...(imageUrl?{imageUrl}:{})
+  };
+}
+
+async function catalogMetadataById(db:D1Database,ids:number[]){
+  const unique=[...new Set(ids.filter(id=>Number.isSafeInteger(id)&&id>0))];
+  const out=new Map<number,PresentationMeta>();
+  if(!unique.length)return out;
+  const {results}=await db.prepare(`SELECT id,
+      record->>'$.id' slug,
+      record->>'$.category' category,
+      record->>'$.description' description,
+      record->>'$.effect' effect,
+      record->>'$.imageUrl' imageUrl
+    FROM catalog_metadata WHERE kind='items' AND id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))`)
+    .bind(JSON.stringify(unique)).all<PresentationMeta&{id:number}>();
+  for(const row of results)out.set(Number(row.id),row);
+  return out;
+}
 const denied=()=>fail(409,'DISTRIBUTION_NOT_AVAILABLE','Distribuzione o scorta non disponibile.');
 const membership=`EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role=?
   AND (role='master' OR trainerId=?) AND status='active' AND revision=?)`;
@@ -93,8 +158,15 @@ async function selection(db:D1Database,m:Member,input:Input,access:Awaited<Retur
   }
   const binding=await hash(JSON.stringify([row?.id,row?.delivery,row?.available,model,owned]));
   const info=JSON.parse(model!.inventory??'{}') as CatalogData;
-  if(withdrawn)appendInventory(current,{...info,itemId,name:model!.name,section:'BORSA',isStackable:info.isStackable??true,
-    ...{category:model!.category??'Strumento',isFromItemCatalog:true}},input.quantity,info.maxUses??null);
+  if(withdrawn){
+    const meta=await db.prepare(`SELECT record->>'$.description' description,record->>'$.imageUrl' imageUrl
+      FROM catalog_metadata WHERE kind='items' AND id=?`).bind(itemId)
+      .first<{description:string|null;imageUrl:string|null}>();
+    const description=cleanText(meta?.description)??cleanText(info.description);
+    const imageUrl=safeItemImage(meta?.imageUrl)??safeItemImage(info.imageUrl);
+    appendInventory(current,{...info,itemId,name:model!.name,section:'BORSA',isStackable:info.isStackable??true,
+      ...(description?{description}:{}),...(imageUrl?{imageUrl}:{}),...{category:model!.category??'Strumento',isFromItemCatalog:true}},input.quantity,info.maxUses??null);
+  }
   else{
     owned!.quantity-=input.quantity;
     owned!.availableQuantity-=input.quantity;
@@ -133,7 +205,7 @@ function applyTransaction(db:D1Database,m:Member,account:string,input:Input,plan
     }))]);
 }
 
-export async function playerDistribution(db:D1Database,m:Member,account:string,req:Request,onInventoryChanged:(trainerId:string)=>void){
+export async function playerDistribution(db:D1Database,m:Member,account:string,req:Request,onInventoryChanged:(trainerId:string)=>void,media?:R2Bucket){
   if(m.role!=='trainer'||!m.trainerId||m.status!=='active')fail(403,'TRAINER_REQUIRED');
   if(req.method!=='POST')fail(405,'METHOD');
   const body:unknown=await req.json().catch(()=>null);
@@ -154,13 +226,36 @@ export async function playerDistribution(db:D1Database,m:Member,account:string,r
     const access=await stationContext(db,m,stationId);
     if(action==='owned'){
       const owned=await ownedStock(db,m,await bag(db,c,t));
-      return {owned:owned.map(item=>({inventoryId:item.dbId,itemId:item.itemId,name:item.name,intact:true,transferableQty:item.quantity}))};
+      const meta=await catalogMetadataById(db,owned.map(item=>Number(item.itemId)));
+      const bagImage=(item:typeof owned[number])=>safeItemImage((item as {imageUrl?:unknown}).imageUrl);
+      const needsLegacy=owned.some(item=>!safeItemImage(meta.get(Number(item.itemId))?.imageUrl)&&!bagImage(item));
+      const legacy=needsLegacy?await legacyBootstrapIcons(db,media,m,account):new Map<number,BootstrapItem>();
+      return {owned:owned.map(item=>{
+        const id=Number(item.itemId);
+        return {
+          inventoryId:item.dbId,itemId:item.itemId,name:item.name,intact:true,transferableQty:item.quantity,
+          ...itemPresentation(meta.get(id),{category:item.category,description:item.description,imageUrl:bagImage(item)},legacy.get(id))
+        };
+      })};
     }
-    const rows=await db.prepare(`SELECT s.id,s.item_id itemId,s.stock_qty stock,s.delivery,s.buy_price buyPrice,s.sell_price sellPrice,i.name,i.category
-      FROM scene_distribution_stock s JOIN scene_loot_catalog i ON i.item=s.item_id WHERE s.campaign=? AND s.entity_id=?
-      AND s.available=1 AND s.legacy_source IS NULL ORDER BY s.id`).bind(c,stationId).all<{delivery:string;buyPrice:number|null;sellPrice:number|null}>();
-    return {stationId,operations:access.operations,items:rows.results.map(({delivery,buyPrice,sellPrice,...item})=>
-      ({...item,...(buyPrice===null?{}:{buyPrice}),...(sellPrice===null?{}:{sellPrice}),deliveries:delivery==='consume'?[]:['bag']}))};
+    const rows=await db.prepare(`SELECT s.id,s.item_id itemId,s.stock_qty stock,s.delivery,s.buy_price buyPrice,s.sell_price sellPrice,i.name,i.category,
+      cm.record->>'$.id' slug,cm.record->>'$.category' metaCategory,cm.record->>'$.description' description,
+      cm.record->>'$.effect' effect,cm.record->>'$.imageUrl' imageUrl
+      FROM scene_distribution_stock s
+      JOIN scene_loot_catalog i ON i.item=s.item_id
+      LEFT JOIN catalog_metadata cm ON cm.kind='items' AND cm.id=s.item_id
+      WHERE s.campaign=? AND s.entity_id=? AND s.available=1 AND s.legacy_source IS NULL ORDER BY s.id`)
+      .bind(c,stationId).all<{id:number;itemId:number;stock:number|null;delivery:string;buyPrice:number|null;sellPrice:number|null;
+        name:string;category:string|null;slug:string|null;metaCategory:string|null;description:string|null;effect:string|null;imageUrl:string|null}>();
+    const needsLegacy=rows.results.some(row=>!safeItemImage(row.imageUrl));
+    const legacy=needsLegacy?await legacyBootstrapIcons(db,media,m,account):new Map<number,BootstrapItem>();
+    return {stationId,operations:access.operations,items:rows.results.map(({delivery,buyPrice,sellPrice,slug,metaCategory,description,effect,imageUrl,category,...item})=>({
+      ...item,
+      ...itemPresentation({slug:slug??undefined,category:metaCategory,description,effect,imageUrl},{category},legacy.get(Number(item.itemId))),
+      ...(buyPrice===null?{}:{buyPrice}),
+      ...(sellPrice===null?{}:{sellPrice}),
+      deliveries:delivery==='consume'?[]:['bag']
+    }))};
   }
   if(action!=='submit'||!keyValid(requestKey)||!entityId(quantity)||quantity>MAX_QUANTITY||
     typeof expectedUnitPrice!=='number'||!Number.isSafeInteger(expectedUnitPrice)||expectedUnitPrice<0)

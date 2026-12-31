@@ -57,5 +57,5 @@ entitiesRouter.all('/admin/distribution',async c=>
 
 entitiesRouter.all('/distribution',async c=>{
   const member=c.get('member');
-  return ok(await playerDistribution(c.env.DB,member,c.get('session').account.id,c.req.raw,inventoryChanged(c)));
+  return ok(await playerDistribution(c.env.DB,member,c.get('session').account.id,c.req.raw,inventoryChanged(c),c.env.MEDIA));
 });

@@ -57,8 +57,86 @@ async function portraits(db:D1Database,member:Member,scene:SceneContext|null,
 function portraitPath(prefix:string,key:string,asset:Portrait|undefined){
   return asset?prefix+key+(asset.asset===null?'':'/'+asset.asset):undefined;
 }
-function withPortraits(markers:ReturnType<typeof scenePresences>,assets:Map<string,Portrait>,prefix:string){
-  return markers.map(marker=>assets.has(marker.publicKey)?{...marker,avatarUrl:portraitPath(prefix,marker.publicKey,assets.get(marker.publicKey))}:marker);
+const pokeApiSpriteRe=/^https:\/\/raw\.githubusercontent\.com\/PokeAPI\/sprites\/master\/sprites\/pokemon\/(?:other\/(?:official-artwork|home)\/)?(?:shiny\/)?[1-9][0-9]*\.png$/;
+
+type PokemonSpriteRow={
+  pokemon:number;
+  profile_sprite?:string|null;
+  dex_sprite?:string|null;
+  admin_sprite?:string|null;
+  species_sprite?:string|null;
+  species_custom?:number|null;
+  pokeapi_id?:string|number|null;
+  dex_number?:string|null;
+};
+
+function pokemonSpriteUrl(row:Omit<PokemonSpriteRow,'pokemon'>):string|null{
+  for(const candidate of [row.profile_sprite,row.dex_sprite,row.admin_sprite,row.species_sprite]){
+    if(typeof candidate==='string'&&pokeApiSpriteRe.test(candidate))return candidate;
+  }
+  if(row.species_custom)return null;
+  const pokeapi=row.pokeapi_id==null?'':String(row.pokeapi_id);
+  if(/^[1-9][0-9]{0,5}$/.test(pokeapi)){
+    return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+pokeapi+'.png';
+  }
+  const dex=typeof row.dex_number==='string'?row.dex_number.replace(/^#/,'').replace(/^0+/,''):'';
+  if(/^\d{1,4}$/.test(dex)){
+    const num=Number(dex);
+    if(num>=1&&num<=1025)return 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+num+'.png';
+  }
+  return null;
+}
+
+async function pokemonSpritesById(db:D1Database,campaign:string,ids:number[]){
+  const unique=[...new Set(ids.filter(id=>Number.isSafeInteger(id)&&id>0))];
+  if(!unique.length)return new Map<number,string>();
+  const {results}=await db.prepare(`WITH wanted AS (SELECT CAST(value AS INTEGER) pokemon FROM json_each(?))
+    SELECT w.pokemon,
+      p.profile->>'$.spriteUrl' profile_sprite,
+      dm.profile->>'$.spriteUrl' dex_sprite,
+      ap.card->>'$.spriteUrl' admin_sprite,
+      ds.profile->>'$.spriteUrl' species_sprite,
+      CAST(coalesce(ds.profile->>'$.isCustom',0) AS INTEGER) species_custom,
+      ds.profile->>'$.pokeapiPokemonId' pokeapi_id,
+      coalesce(ds.profile->>'$.dexNumber',dm.profile->>'$.dexNumber',p.profile->>'$.dexNumber',ap.card->>'$.dexNumber') dex_number
+    FROM wanted w
+    LEFT JOIN profiles p ON p.campaign=? AND p.pokemon=w.pokemon
+    LEFT JOIN dex_members dm ON dm.campaign=? AND dm.pokemon=w.pokemon
+    LEFT JOIN admin_pokemon ap ON ap.campaign=? AND ap.pokemon=w.pokemon
+    LEFT JOIN dex_species ds ON ds.species=CAST(coalesce(p.profile->>'$.speciesId',dm.profile->>'$.speciesId',ap.card->>'$.speciesId') AS INTEGER)`)
+    .bind(JSON.stringify(unique),campaign,campaign,campaign).all<PokemonSpriteRow>();
+  const out=new Map<number,string>();
+  for(const row of results){
+    const url=pokemonSpriteUrl(row);
+    if(url)out.set(Number(row.pokemon),url);
+  }
+  return out;
+}
+
+async function pokemonMarkerSprites(db:D1Database,member:Member,scene:SceneContext|null,
+  markers:ReturnType<typeof scenePresences>){
+  const visible=new Set(markers.filter(p=>p.visibility==='identified'&&p.subjectKind==='pokemon'&&p.x!==null&&p.y!==null)
+    .map(p=>p.publicKey));
+  if(!scene?.snapshot||!visible.size)return new Map<string,string>();
+  const state=JSON.parse(scene.snapshot) as MovementState;
+  const subjects=new Map<string,number>();
+  for(const pos of state.positions){
+    if(pos.public_key&&visible.has(pos.public_key)&&pos.pokemon_id!=null)subjects.set(pos.public_key,Number(pos.pokemon_id));
+  }
+  const byPokemon=await pokemonSpritesById(db,member.campaignId,[...subjects.values()]);
+  return new Map([...subjects].flatMap(([key,id])=>{
+    const url=byPokemon.get(id);
+    return url?[[key,url] as const]:[];
+  }));
+}
+
+function withPortraits(markers:ReturnType<typeof scenePresences>,assets:Map<string,Portrait>,prefix:string,
+  sprites?:Map<string,string>){
+  return markers.map(marker=>{
+    if(assets.has(marker.publicKey))return {...marker,avatarUrl:portraitPath(prefix,marker.publicKey,assets.get(marker.publicKey))};
+    if(sprites?.has(marker.publicKey))return {...marker,avatarUrl:sprites.get(marker.publicKey)};
+    return marker;
+  });
 }
 
 export async function physicalPortrait(db:D1Database,bucket:R2Bucket,member:Member,key:string,version?:string){
@@ -140,8 +218,11 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   }
   const loot=context?await playerLoot(db,member.campaignId,context.location,pois):[];
   const markers=context?scenePresences(member,context,visible,plan):[];
-  const assets=await portraits(db,member,context,markers,point.x!==null);
-  const presences=withPortraits(markers,assets,physicalPortraitPath);
+  const [assets,sprites]=await Promise.all([
+    portraits(db,member,context,markers,point.x!==null),
+    pokemonMarkerSprites(db,member,context,markers)
+  ]);
+  const presences=withPortraits(markers,assets,physicalPortraitPath,sprites);
   const selfAvatarUrl=portraitPath(physicalPortraitPath,'self',assets.get('self'));
   return {
     version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,loot,selfAvatarUrl,dexLevel,dexMed,!!suspended])),
@@ -177,7 +258,7 @@ export async function locationPreview(db:D1Database,bucket:R2Bucket,member:Membe
     map:map&&{...map,imageUrl:base+'/image'},
     selfAvatarUrl:selfAvatarUrl?base+'/avatar/self':undefined,
     presences:presences.map(marker=>({...marker,avatarUrl:'avatarUrl' in marker&&marker.avatarUrl
-      ?base+'/avatar/'+marker.publicKey:undefined}))};
+      ?(marker.avatarUrl.startsWith(physicalPortraitPath)?base+'/avatar/'+marker.publicKey:marker.avatarUrl):undefined}))};
 }
 
 export async function masterScene(db:D1Database,member:Member,request:Request){
@@ -203,8 +284,11 @@ export async function masterScene(db:D1Database,member:Member,request:Request){
   ]);
   if(!state)fail(409,'RUNTIME_NOT_READY','Regia Luoghi non predisposta per questa campagna.');
   const scene=JSON.parse(state.data);
+  const rawPokemon=Array.isArray(scene.pokemon)?scene.pokemon:[];
+  const sprites=await pokemonSpritesById(db,scope,rawPokemon.map((p:{id:number})=>Number(p.id)));
+  const pokemon=rawPokemon.map((p:{id:number;[k:string]:unknown})=>({...p,avatarUrl:sprites.get(Number(p.id))??null}));
   return {...scene,locations:locations.results.map(row=>JSON.parse(row.data)),
-    maps:maps.results.map(row=>JSON.parse(row.data)),entities:scene.entities??[],trainers:trainers.results,pokemon:scene.pokemon??[],requests:requests.results,loot};
+    maps:maps.results.map(row=>JSON.parse(row.data)),entities:scene.entities??[],trainers:trainers.results,pokemon,requests:requests.results,loot};
 }
 
 export async function setMovementMode(db:D1Database,member:Member,input:unknown){
@@ -591,15 +675,16 @@ const activePokemon=`SELECT h.pokemon,h.name,team.value->>'$.values.species' spe
 async function sceneSquad(db:D1Database,member:Member,context:SceneContext|null){
   const {results}=await db.prepare(activePokemon+' ORDER BY h.pokemon').bind(member.campaignId,member.trainerId)
     .all<{pokemon:number;name:string;species:string|null;profile:string|null}>();
+  const sprites=await pokemonSpritesById(db,member.campaignId,results.map(row=>Number(row.pokemon)));
   const state=context?.snapshot?JSON.parse(context.snapshot) as MovementState:null;
   const positions=new Map((state?.positions??[]).filter(pos=>pos.pokemon_id!=null).map(pos=>[Number(pos.pokemon_id),pos]));
   return results.map(row=>{
     const position=positions.get(row.pokemon);
     const mode=position?.pokemon_mode;
     const profile=row.profile?JSON.parse(row.profile):null;
-    const sprite=profile?.spriteUrl??profile?.imageUrl;
-    const avatarUrl=typeof sprite==='string'&&
-      /^https:\/\/raw\.githubusercontent\.com\/PokeAPI\/sprites\/master\/sprites\/pokemon\/(?:other\/(?:official-artwork|home)\/)?(?:shiny\/)?[1-9][0-9]*\.png$/.test(sprite)?sprite:null;
+    const fallback=profile?.spriteUrl??profile?.imageUrl;
+    const avatarUrl=sprites.get(Number(row.pokemon))??
+      (typeof fallback==='string'&&pokeApiSpriteRe.test(fallback)?fallback:null);
     return {pokemonId:row.pokemon,name:row.name,species:row.species??profile?.species??null,avatarUrl,
       publicKey:position?.public_key??null,mode:mode==='ball'||mode==='follow'||mode==='stay'?mode:null,
       positionRevision:position?Number(position.revision):null};
@@ -1018,13 +1103,16 @@ export async function broadcastProjection(db:D1Database,bucket:R2Bucket,member:M
     return renderPlayerMap(bucket,map,plan);
   }
   const markers=map&&plan?scenePresences(member,map,map,plan,true):[];
-  const assets=await portraits(db,member,map,markers);
+  const [assets,sprites]=await Promise.all([
+    portraits(db,member,map,markers),
+    avatar?Promise.resolve(new Map<string,string>()):pokemonMarkerSprites(db,member,map,markers)
+  ]);
   if(avatar){
     const asset=assets.get(avatar);
     if(avatarVersion&&String(asset?.asset)!==avatarVersion)fail(404,'MEDIA_NOT_AVAILABLE');
     return servePortrait(bucket,asset);
   }
-  const presences=withPortraits(markers,assets,livePortraitPath);
+  const presences=withPortraits(markers,assets,livePortraitPath,sprites);
   const meaningful=!!plan&&(plan.full||plan.areas.some(area=>area.visible));
   const pois=map&&plan?scenePois(member,map,map).filter(poi=>poi.x!==null||meaningful)
     .map(({entity,...poi})=>({...poi,...(entity?{entity:{id:entity.id,category:entity.category,stateLabel:entity.stateLabel}}:{})})):[];
