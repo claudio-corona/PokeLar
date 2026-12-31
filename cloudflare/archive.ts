@@ -62,9 +62,19 @@ export async function archive(env:Env,m:Member,account:string,req:Request,path:s
   if(copy&&method==='POST'){
     const [target]=await recipients(db,c,[b.recipientTrainerId]);
     if(target===Number(t))fail(400,'SAME_TRAINER');
-    const changed=await db.prepare(`UPDATE documents SET permissions=json_insert(permissions,?,json('false')),rev=rev+1
-      WHERE campaign=? AND id=? AND json_extract(permissions,?)=1 RETURNING id`)
-      .bind('$."'+target+'"',c,copy[1],'$."'+t+'"').first();
+    const recipient='$."'+target+'"';
+    const [saved]=await db.batch<{id:number}>([
+      db.prepare(`UPDATE documents SET permissions=json_insert(permissions,?,json('false')),
+        rev=rev+(json_type(permissions,?) IS NULL)
+        WHERE campaign=? AND id=? AND json_type(permissions,?)='true'
+          AND EXISTS(SELECT 1 FROM trainers WHERE campaign=? AND id=?)
+          AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='trainer'
+            AND trainerId=? AND revision=?) RETURNING id`)
+        .bind(recipient,recipient,c,copy[1],'$."'+t+'"',c,target,c,account,t,m.revision),
+      db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
+        .bind(c,account,'copy_archive_doc/'+copy[1]+'/'+target)
+    ]);
+    const changed=saved.results[0];
     if(!changed)fail(403,'CANNOT_SHARE');
     notify(['master',String(target)]);
     return changed;
@@ -92,15 +102,17 @@ export async function archive(env:Env,m:Member,account:string,req:Request,path:s
   if(action?assign?method!=='POST':!['PUT','DELETE'].includes(method):path!=='/admin/archive'||method!=='POST')fail(405,'METHOD');
   const old=action?await db.prepare('SELECT * FROM documents WHERE campaign=? AND id=?').bind(c,action[1]).first<Doc>():null;
   if(action&&!old)fail(404,'NOT_FOUND');
-  const targets=['master',...Object.keys(JSON.parse(old?.permissions??'{}'))];
+  const previous:Record<string,boolean>=JSON.parse(old?.permissions??'{}');
+  const targets=['master',...Object.keys(previous)];
   const ops:D1PreparedStatement[]=[];
   if(method==='DELETE'&&old){
     ops.push(db.prepare('DELETE FROM documents WHERE campaign=? AND id=? AND rev=? RETURNING id').bind(c,old.id,old.rev));
   }else{
     const d=old?JSON.parse(old.metadata):{createdAt:new Date().toISOString(),visibility:'restricted',category:'doc',ownerTrainerId:null};
     const ids=assign?b.trainerIds:b.assignedTrainerIds;
+    // Existing recipients keep their copy rights, including read-only copies.
     const permissions=!assign&&ids===undefined?old?.permissions??'{}':
-      JSON.stringify(Object.fromEntries((await recipients(db,c,ids)).map(id=>[id,true])));
+      JSON.stringify(Object.fromEntries((await recipients(db,c,ids)).map(id=>[id,previous[id]??true])));
     targets.push(...Object.keys(JSON.parse(permissions)));
     let ref=old?.file_ref??null;
     if(!assign){

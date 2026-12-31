@@ -17,6 +17,7 @@ Seguire [AGENTS](AGENTS.md): migrazione fedele a `main` salvo modifiche e regole
 Procedere autonomamente tra task liberi e indipendenti, registrando presa in carico e consegna senza chiedere conferme ordinarie; se bloccati, annotare il motivo e passare oltre. Prima di introdurre migrazioni D1, riservare qui numero e ambito dopo verifica su GitHub. Restano valide le autorizzazioni separate per pubblicazione e operazioni sensibili.
 
 ## Riscontri sul codice pubblicato e lavoro residuo
+- **3.05** · ARCHIVE conserva il divieto di inoltro delle copie anche dopo modifiche Master. Ricontrollo del destinatario e registrazione della copia nella stessa transazione. Da provare con due PG.
 - **1.06** · Il Master può caricare il ritratto di PG e PNG alla creazione o modifica. Associazione al salvataggio, con verifica di campagna e autore. Da verificare in Regia e STATUS su staging.
 - **1.06** · Icone strumenti su R2, anteprima riservata e catalogo strumenti aggiornato da D1. Da provare su staging con Master e giocatore.
 
