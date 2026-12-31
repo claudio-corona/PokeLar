@@ -287,8 +287,10 @@ export function PokelarChassis({
   }, [isScreenOff]);
 
   const handleSetScreensaverImage = async (image: string) => {
-    await syncMyTrainerToCloudDb({ screensaverUrl: image });
-    setScreensaverImage(image);
+    try {
+      await syncMyTrainerToCloudDb({ screensaverUrl: image });
+      setScreensaverImage(image);
+    } catch (error) { setPkmnTransferSuccess(String(error)); }
   };
 
   const handleCustomImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
