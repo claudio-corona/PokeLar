@@ -76,7 +76,7 @@ import {planCloseoutScene,type CloseoutSceneRecord} from './battle-closeout-scen
 import {applyCloseoutStats,type StatModifierEntry} from './battle-closeout-stats.ts';
 import type {CopyableAbility} from './battle-effects-helpers.ts';
 import type {SceneRule} from './battle-catalogue.ts';
-import {closeoutDiceBonus} from './battle-closeout-moves.ts';
+import {closeoutDiceBonus,closeoutPool} from './battle-closeout-moves.ts';
 import {type AddedGroup,addedGroups,applyTrait,liveValue,opportunity,traitDelta,traitLabels,type TraitEffects} from './battle-added-effects.ts';
 import {drawIndex,drawTarget,selectTargets,targetCandidates,targetLimit,targetMode,type TargetMode} from './battle-targets.ts';
 import {conditionRecord,persistentConditionRecords} from './battle-condition-state.ts';
@@ -171,7 +171,7 @@ type PendingAction={
   targetPenalties?:Record<string,number>;
   mechanic?:MechanicRule;
   shields?:Record<string,string>;
-  effectProfile?:{timingRule?:import('./battle-protection.ts').ProtectionMechanic;chargeRule?:import('./battle-protection.ts').ProtectionMechanic;masterMove?:string;healRule?:MechanicRule;fieldRule?:import('./battle-protection.ts').ProtectionMechanic&{effect?:string;moveType?:string;preventNewConditions?:boolean};shieldContact?:CatalogShieldContactSpec;shieldRule?:ProfileShieldRule;shieldMove?:'protect'|'detect'|'feint';advancedMove?:AdvancedMove;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
+  effectProfile?:{missRecoil?:number;poolMode?:string;timingRule?:import('./battle-protection.ts').ProtectionMechanic;chargeRule?:import('./battle-protection.ts').ProtectionMechanic;masterMove?:string;healRule?:MechanicRule;fieldRule?:import('./battle-protection.ts').ProtectionMechanic&{effect?:string;moveType?:string;preventNewConditions?:boolean};shieldContact?:CatalogShieldContactSpec;shieldRule?:ProfileShieldRule;shieldMove?:'protect'|'detect'|'feint';advancedMove?:AdvancedMove;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';id:number;version:string;closeoutHit?:CloseoutHitMode;drain?:'one'|'each'};
   drainTarget?:string;
   autoDefense?:boolean;reactionRule?:ReactionRule;reactionRoot?:string;clashDamageApplied?:number;
   profileResolved?:Record<string,boolean>;
@@ -280,7 +280,7 @@ type BattleState={
   itemHistory?:ItemHistoryEvent[];
   heldUsed:Record<string,boolean>;
   heldChoices?:Record<string,import('./battle-held-passives.ts').HeldChoice>;
-  closeout?:Record<string,CloseoutRestrictionRecord&CloseoutSceneRecord&CloseoutFuryRecord>;
+  closeout?:Record<string,CloseoutRestrictionRecord&CloseoutSceneRecord&CloseoutFuryRecord&{ruination?:boolean}>;
   closeoutDelayed?:CloseoutDelayedEntry[];
   v6Wishes?:Record<string,V6WishEntry>;
   sceneAbilities?:Record<number,CopyableAbility[]>;
@@ -1511,7 +1511,7 @@ type DefenseMap=Awaited<ReturnType<typeof damageDefenses>>;
 async function mechanicCards(db:D1Database,campaign:string,state:BattleState,actions:PendingAction[]){
   const keys=new Set<string>();
   for(const a of actions){
-    if(!['damageDice','damageDiceScaled'].includes(a.mechanic?.kind??''))continue;
+    if(a.effectProfile?.poolMode!=='targetAttack'&&!['damageDice','damageDiceScaled'].includes(a.mechanic?.kind??''))continue;
     keys.add(a.key);
     for(const key of a.targets)keys.add(key);
   }
@@ -1580,6 +1580,13 @@ async function damageDefenses(db:D1Database,campaign:string,state:BattleState,ac
 
 // Shared by the Master preview and the authoritative roll. A blocked critical
 // effectively increases priority because that target has fewer dice to roll.
+function closeoutBase(state:BattleState,source:BattleParticipant,target:BattleParticipant,mode:string){
+  const pool=closeoutPool(state,{mechanicsProfile:{mechanics:[{kind:'closeoutPool',mode}]}},
+    {...source,dbId:source.pokemonId},{...target,dbId:target.pokemonId});
+  if(pool===null)fail(409,'COUNTER_UNAVAILABLE','L’ultimo attacco del bersaglio non soddisfa il requisito della contromossa.');
+  return pool;
+}
+
 function damagePlan(state:BattleState,p:PendingAction,reads:DefenseMap,body:Body={}){
   const source=state.participants[p.key],ladder=p.damageLadder;
   const attackType=ladder?.attackType??cleanText(body.attackType||p.move?.type,40);
@@ -2187,6 +2194,11 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   const reads=await damageDefenses(db,row.campaign,state,damageActions);
   const pending=visiblePending.map(p=>{
     const {requestedBody,shields,skipCharge,fieldActions,berryInventory,danceCopy,captureItemId,captureSection,captureProfile,gasAtDamage,mechanic,damageLadder,originalTargets,manualRangeGrant,targetPenalties,profileResolved,effectProfile,autoDefense,...view}=p;
+    if(master&&effectProfile?.poolMode==='knockout')Object.assign(view,{fixedDamage:(state.participants[p.targets[0]]?.hpCurrent??0)+1});
+    if(master&&effectProfile?.poolMode==='targetAttack'&&p.move){
+      const stats=reads.cards.get(p.targets[0])?.stats;
+      if(stats)view.damageBase=computeDamageBase({state:{effects:state.effects,damageMode:state.combatRules.damageMode},move:p.move,rules:{power:p.move.power,closeoutMode:{closeoutPool:'targetAttack'}},attacker:{stats}}).base??undefined;
+    }
     if(master&&effectProfile?.masterMove)Object.assign(view,{masterMove:effectProfile.masterMove});
     if(master&&effectProfile?.healRule&&state.participants[p.key])
       Object.assign(view,{healingAmount:directHealing(state,state.participants[p.key],effectProfile.healRule)?.amount});
@@ -2198,7 +2210,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
         itemProfile:captureProfile??null,targetDex:target.captureDex??null,targetWeightKg:target.weightKg??null,round:state.round}});
     }
     if(!master){
-      if(mechanic?.kind==='dynamicDamagePool'&&mechanic.source==='halfTargetHp')delete view.damageBase;
+      if(effectProfile?.poolMode||mechanic?.kind==='dynamicDamagePool'&&mechanic.source==='halfTargetHp')delete view.damageBase;
       view.targets=p.targets.filter(key=>state.participants[key]&&visible(state.participants[key]));
       if(p.responsesByTarget)view.responsesByTarget=Object.fromEntries(Object.entries(p.responsesByTarget).filter(([key])=>view.targets.includes(key)));
     }
@@ -5026,7 +5038,7 @@ export async function mutateBattle(
           usageRules=moveUsageRulesFromRecord(record);
           ruleTarget=cleanText(record.target,100);
           mode=targetMode(record.target,record.slug);
-          const {groups,masterMove,healRule,fieldRule,chargeRule,timingRule,mechanic:serverRule,shieldContact,shieldRule,closeoutHit,drain,optionalEffect,sceneRule,advancedMove,...metadata}=battleCatalogueMetadata(record);
+          const {groups,masterMove,healRule,fieldRule,chargeRule,timingRule,missRecoil,poolMode,mechanic:serverRule,shieldContact,shieldRule,closeoutHit,drain,optionalEffect,sceneRule,advancedMove,...metadata}=battleCatalogueMetadata(record);
           if(fieldRule?.requiresTerrain&&!activeTerrain(state))fail(409,'TERRAIN_REQUIRED','Ferrorullo richiede un terreno speciale attivo.');
           mechanic=serverRule;
           if(isDanceMove(record.name_en))danceCopy={id:catalogueId,version:await hash(book),
@@ -5047,13 +5059,13 @@ export async function mutateBattle(
               if(attack?.kind!=='move'||attack.key===p.key||!attack.targets.includes(p.key)||attack.shields?.[p.key])fail(409,'INVALID_REACTION_TARGET');
             }
           }
-          if(move.effects&&!masterMove&&!healRule&&!fieldRule&&!chargeRule&&!timingRule&&!move.heldLoss&&!move.recharge&&!move.forcedCritical&&!shieldRule&&!shieldMove&&!groups&&!closeoutHit&&!drain&&!optionalEffect&&!sceneRule&&!advancedMove)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
+          if(move.effects&&!masterMove&&!healRule&&!fieldRule&&!chargeRule&&!timingRule&&!missRecoil&&!poolMode&&!move.heldLoss&&!move.recharge&&!move.forcedCritical&&!shieldRule&&!shieldMove&&!groups&&!closeoutHit&&!drain&&!optionalEffect&&!sceneRule&&!advancedMove)fail(501,'MOVE_EFFECTS_NOT_MIGRATED');
           if(state.closeout?.[p.pokemonId]?.normalElectric&&damageCategory(move.category)!=='support'&&typeKey(move.type??'')==='normal')
             move.type='electric';
-          if(masterMove||healRule||fieldRule||chargeRule||timingRule||move.heldLoss||move.recharge||move.forcedCritical||shieldRule||shieldMove||closeoutHit||groups||drain||optionalEffect||sceneRule||advancedMove||applyHeldAddedGroups([],heldCarrier(p),move).length){
+          if(masterMove||healRule||fieldRule||chargeRule||timingRule||missRecoil||poolMode||move.heldLoss||move.recharge||move.forcedCritical||shieldRule||shieldMove||closeoutHit||groups||drain||optionalEffect||sceneRule||advancedMove||applyHeldAddedGroups([],heldCarrier(p),move).length){
             if(hooks.length||body.condition)fail(400,'MOVE_EFFECTS_FROM_CATALOGUE');
             if(optionalEffect&&damageCategory(move.category)!=='support')fail(409,'MOVE_PROFILE_MISMATCH');
-            effectProfile={id:catalogueId,version:await hash(book),masterMove,healRule,fieldRule,chargeRule,timingRule,shieldContact,shieldRule,shieldMove,closeoutHit,drain,optionalEffect,sceneRule,advancedMove};
+            effectProfile={id:catalogueId,version:await hash(book),masterMove,healRule,fieldRule,chargeRule,timingRule,missRecoil,poolMode,shieldContact,shieldRule,shieldMove,closeoutHit,drain,optionalEffect,sceneRule,advancedMove};
           }
           move.contact=battleIsClosePhysical(move,{properties_text:move.properties},p)&&
             !heldBonus(heldCarrier(p),'suppressContactTriggers',move);
@@ -5138,6 +5150,12 @@ export async function mutateBattle(
           if(!result.ok)fail(409,'MOVE_HP_REQUIRED',result.reason);
           if(result.pool===null)fail(409,'MOVE_DATA_REQUIRED');
           damageBase=result.pool;
+          if(state.combatRules.damageMode==='lucky')lucky={power:0,included:0};
+        }
+        if(effectProfile?.poolMode){
+          const victim=state.participants[targets[0]];
+          if(targets.length!==1||!victim?.pokemonId)fail(400,'SINGLE_TARGET_REQUIRED');
+          damageBase=['targetAttack','knockout'].includes(effectProfile.poolMode)?undefined:closeoutBase(state,p,victim,effectProfile.poolMode);
           if(state.combatRules.damageMode==='lucky')lucky={power:0,included:0};
         }
         if((move.closeoutDice||state.closeout?.[p.pokemonId]?.electricCharge)&&damageBase!==undefined){
@@ -5450,7 +5468,20 @@ export async function mutateBattle(
     if(gas)(pending.gasAtDamage??={})[targetKey]=gas;
     const clearsBurn=pending.effectProfile?.closeoutHit==='clearBurn'&&
       ['burn','majorBurn','severeBurn'].some(id=>state.conditions[target.key]?.[id]);
-    if(!damaging||clearsBurn){
+    if(pending.effectProfile?.poolMode==='knockout'){
+      await checkedEffectRecord(db,pending.effectProfile);
+      const shield=shieldAgainst(state,pending,targetKey);
+      const check=computeDamageWithWeather({rawSuccesses:0,defense:0,attackType:atkType,defenderTypes:target.types??'',
+        damaging:true,weather,terrain,category,...damageAbilityContext(state,source,target,atkType)});
+      const fixedDamage=(target.hpCurrent??0)+1;
+      const damage=check.typeMod===null||shield.negate||shield.reduction||
+        source.team===target.team&&hasAbility(target,'friend-guard','amicoscudo','telepathy','telepatia')?0:fixedDamage;
+      const staged={damage,defenseVersion:currentDefense?.version,typeMod:check.typeMod,beforeDefense:0,weatherMod:0,screenMod:0,
+        details:{effect:check.typeMod,fixedDamage,shieldReduction:shield.reduction,contactId:shield.contactId}};
+      pending.damageByTarget[targetKey]=staged;
+      newEvents.push({kind:'roll_damage',label:pending.label+' · Danno fisso',key:pending.key,targetKey,public:false,...staged});
+      responsePayload={pendingId:id,targetKey,...staged};
+    }else if(!damaging||clearsBurn){
       const staged={damage:0,defenseVersion:currentDefense?.version,typeMod:0,beforeDefense:0,weatherMod:0,screenMod:0,damageRule:damageMode,details:{effect:0,fixedDamage:0,damageRule:damageMode}};
       pending.damageByTarget[targetKey]=staged;
       newEvents.push({kind:'roll_damage',label:`Danno: ${pending.label} → ${target.publicName}`,key:pending.key,targetKey,public:false,...staged});
@@ -5462,10 +5493,14 @@ export async function mutateBattle(
       const field=plan.fieldByTarget[targetKey];
       if(plan.highestDefense!==null&&field.order<plan.highestDefense)
         fail(409,'HIGHER_DEFENSE_FIRST','Risolvi prima i bersagli con la Difesa più alta.');
-      const basePool=ladder?.before??(pending.mechanic?.kind==='dynamicDamagePool'
+      const basePool=pending.effectProfile?.poolMode==='targetAttack'
+        ?computeDamageBase({state:{effects:state.effects,damageMode:state.combatRules.damageMode},move:pending.move??{},rules:{power:pending.move?.power,closeoutMode:{closeoutPool:'targetAttack'}},
+          attacker:{stats:reads.cards.get(targetKey)?.stats}}).base
+        :pending.effectProfile?.poolMode?closeoutBase(state,source,target,pending.effectProfile.poolMode)
+        :ladder?.before??(pending.mechanic?.kind==='dynamicDamagePool'
         ?pending.damageBase:body.beforeDefense??rollObj.beforeDefense??pending.damageBase);
       if(typeof basePool!=='number'||!Number.isInteger(basePool))fail(400,'DAMAGE_BASE_REQUIRED','Indica il pool base del danno prima della difesa.');
-      const luckyPower=damageMode==='lucky'?(ladder?.luckyPower??body.luckyPower??pending.lucky?.power??(!pending.move?.id?pending.move?.power:undefined)):0;
+      const luckyPower=damageMode==='lucky'&&!pending.effectProfile?.poolMode?(ladder?.luckyPower??body.luckyPower??pending.lucky?.power??(!pending.move?.id?pending.move?.power:undefined)):0;
       if(typeof luckyPower!=='number'||!Number.isInteger(luckyPower)||luckyPower<0||luckyPower>100)
         fail(501,'LUCKY_POWER_REQUIRED','Indica la potenza fissa della mossa Lucky.');
       if(basePool<0||basePool>100)fail(400,'INVALID_ROLL_VALUE','Valore numerico fuori intervallo.');
@@ -5509,13 +5544,15 @@ export async function mutateBattle(
         const attack=typeKey(atkType);
         const cancelled=calc.typeMod===null||(weather==='desertico'&&attack==='water')||
           (weather==='temporale'&&attack==='fire');
-        const luckyRaw=Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)-defense+(calc.typeMod??0));
+        const luckyRaw=Math.max(0,luckyPower+(damageRoll.effectiveSuccesses??damageRoll.successes)+(vulnerableInCharge(state,target,pending.move)?2:0)-defense+(calc.typeMod??0));
         const luckyBase=Math.max(0,(luckyRaw>0?Math.max(1,luckyRaw+calc.weatherMod):0)+calc.screenMod-shieldReduction);
         const adjusted=adjustAbilityDamage(luckyBase,{attackType:atkType,category,typeMod:calc.typeMod,...damageAbilityContext(state,source,target,atkType,pending.effectProfile?.closeoutHit)});
         calc.damage=cancelled?0:adjusted.damage;
         if(!cancelled&&Object.keys(adjusted.changes).length)calc.abilityDamageAdjustments=adjusted.changes;
       }
       const damageBreakdown={basePool,stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,abilityDice,weatherDice,terrainDice,defense,fullPool};
+      if(pending.effectProfile?.poolMode==='endeavor')
+        calc.damage=Math.min(calc.damage,Math.max(0,(target.hpCurrent??0)-(source.hpCurrent??0)));
       const staged={damage:calc.damage,typeMod:calc.typeMod,beforeDefense,weatherMod:calc.weatherMod,screenMod:calc.screenMod,damageRule:damageMode,damageRoll,damageBreakdown,defenseVersion:currentDefense?.version,details:{...progress,shieldReduction,contactId,damageRoll,effect:calc.typeMod,beforeDefense:basePool,defense,fullPool,damageRule:damageMode,
         weatherReduction:Math.max(0,-calc.weatherMod),minimumOnHit:damageMode!=='lucky'&&pending.roll?.passed===true,...(calc.abilityDamageAdjustments?{abilityDamageAdjustments:calc.abilityDamageAdjustments}:{}),...(calc.abilityImmunity?{abilityImmunity:calc.abilityImmunity}:{}),...(damageMode==='lucky'?{luckyPower}:{}),...(profile.trace?.length?{mechanicTrace:profile.trace}:{}),poolModifiers:{...(profile.amount?{'Meccanica mossa':profile.amount}:{}),stab:bonuses.stab,critical:bonuses.critical,statStageMod:atkStageMod,extraMods,...(plan.itemDice?{strumento:plan.itemDice}:{}),meteo:weatherDice,terreno:terrainDice,...plan.abilityModifiers}}};
       pending.damageByTarget[targetKey]=staged;
@@ -6028,7 +6065,7 @@ export async function mutateBattle(
           continue;
         }
         const staged=pending.damageByTarget?.[tkey];
-        if(staged?.damageRoll&&((staged.details?.shieldReduction??0)!==shield.reduction||staged.details?.contactId!==shield.contactId))
+        if(staged&&(staged.damageRoll||pending.effectProfile?.poolMode==='knockout')&&((staged.details?.shieldReduction??0)!==shield.reduction||staged.details?.contactId!==shield.contactId))
           fail(409,'BATTLE_SHIELD_CHANGED','Lo scudo è cambiato. Annulla la richiesta e prepara nuovamente il danno.');
         const currentDefense=await currentBattleDefense(db,campaign,target.pokemonId);
         if(staged&&currentDefense&&staged.defenseVersion!==currentDefense.version)
@@ -6062,6 +6099,19 @@ export async function mutateBattle(
           addedEffects.push({group:'futureSight',recipient:tkey,opportunity:[],effects:[plan.message]});
           continue;
         }
+        if(target.pokemonId&&source?.pokemonId&&staged?.damageRoll){
+          const history=(state.closeout??={})[target.pokemonId]??={};
+          if(pending.effectProfile?.poolMode==='targetMax'){
+            if(history.ruination){
+              addedEffects.push({group:'ruination',recipient:tkey,opportunity:[],effects:['Rovina ha già colpito il bersaglio in questa lotta.']});
+              continue;
+            }
+            if(calc.typeMod!==null)history.ruination=true;
+          }
+          history.incoming={...history.incoming,[source.pokemonId]:{pool:staged.damageRoll.pool,special:category==='special'}};
+        }
+        if(pending.effectProfile?.poolMode==='endeavor'&&source)
+          calc.damage=Math.min(calc.damage,Math.max(0,(target.hpCurrent??0)-(source.hpCurrent??0)));
         const infatuated=!!source&&battleInfatuated(state,source.key,tkey);
         if(!infatuated)hookEligible=true;
         const hadDecoy=(tfx?.decoyHp??0)>0;
@@ -6289,7 +6339,14 @@ export async function mutateBattle(
     }
 
     // An area move pays its single sacrifice only after all targets have been resolved.
-    if(pending.effectProfile?.closeoutHit==='sacrifice'&&decision!=='cancel'&&pending.targets.length===1&&source?.pokemonId){
+    if(decision==='fail'&&source?.pokemonId&&pending.effectProfile?.missRecoil&&pending.roll&&!pending.roll.passed&&!pending.counted){
+      await checkedEffectRecord(db,pending.effectProfile);
+      const roll=rollBattlePool({mode:'digital',pool:pending.effectProfile.missRecoil,formula:pending.label});
+      if(roll.successes)await applyParticipantHpDelta(db,campaign,state,source,-roll.successes,0,false);
+      newEvents.push({kind:'damage',key:source.key,label:pending.label+' · Contraccolpo · '+roll.successes+' danni',roll});
+    }
+    const sacrificeAfterHit=pending.effectProfile?.poolMode==='targetCurrentPlusFour'&&(decision==='confirm'||pending.counted);
+    if((pending.effectProfile?.closeoutHit==='sacrifice'||sacrificeAfterHit)&&decision!=='cancel'&&pending.targets.length===1&&source?.pokemonId){
       await refreshActionVitals(db,campaign,state,source);
       const plan=planCloseoutSacrifice(source,source.hpCurrent??0);
       if(plan){

@@ -73,7 +73,7 @@ const seedRule:Record<string,unknown>={kind:'leechSeed',duration:'scene',willCos
 // The roster also includes moves that still require unsupported mechanics.
 // Avoid evaluating effect profiles and constructing API errors for every refresh.
 export function cataloguePreview(record:Record<string,unknown>){
-  const flags:{timingRule?:import('./battle-protection.ts').ProtectionMechanic;chargeRule?:import('./battle-protection.ts').ProtectionMechanic;masterMove?:string;healRule?:MechanicRule;fieldRule?:import('./battle-protection.ts').ProtectionMechanic;heldLoss?:'lost'|'destroyed';recharge?:boolean;forcedCritical?:boolean;shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
+  const flags:{missRecoil?:number;poolMode?:string;timingRule?:import('./battle-protection.ts').ProtectionMechanic;chargeRule?:import('./battle-protection.ts').ProtectionMechanic;masterMove?:string;healRule?:MechanicRule;fieldRule?:import('./battle-protection.ts').ProtectionMechanic;heldLoss?:'lost'|'destroyed';recharge?:boolean;forcedCritical?:boolean;shieldContact?:CatalogShieldContactSpec;shieldRule?:typeof shields[number];advancedMove?:AdvancedMove;furiousChain?:boolean;sceneRule?:SceneRule;optionalEffect?:'strength-sap'|'leech-seed'|'wish';drain?:'one'|'each';closeoutHit?:CloseoutHitMode;closeoutDice?:string;forbidUserType?:string;mechanic?:MechanicRule}={};
   let catalog:Record<string,unknown>|undefined;
   if(record.mechanics_json!=null&&record.mechanics_json!==''){
     let profile:unknown;
@@ -103,6 +103,11 @@ export function cataloguePreview(record:Record<string,unknown>){
         else if(isDrain(second))flags.drain=second.targetSelection?'one':'each';
         else if(second?.kind==='closeoutHit'&&isCloseoutHitMode(second.mode)&&activeHits.has(second.mode)&&
           validateCloseoutRule(second).status==='ok')flags.closeoutHit=second.mode;
+        else if(second?.kind==='missRecoil'&&typeof second.mode==='number'&&validateCloseoutRule(second).status==='ok')
+          flags.missRecoil=second.mode;
+        else if(second?.kind==='closeoutPool'&&typeof second.mode==='string'&&
+          ['knockout','targetAttack','targetCurrentPlusFour','targetMax','endeavor','lastPhysical','lastSpecial','lastDamage'].includes(second.mode)&&
+          validateCloseoutRule(second).status==='ok')flags.poolMode=second.mode;
         else if(second?.kind==='closeoutDice'&&typeof second.mode==='string'&&
           ['firstAction','lastMiss','fusionFire','fusionElectric','echo','misty','psychic'].includes(second.mode)&&
           validateCloseoutRule(second).status==='ok')flags.closeoutDice=second.mode;
