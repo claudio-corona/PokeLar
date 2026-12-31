@@ -72,6 +72,22 @@ function specializations(input:unknown){
   return input.map(value=>text(value,256));
 }
 
+// A Master upload stays private until a successful sheet save in the same campaign.
+function portraitId(url:unknown){
+  const found=typeof url==='string'&&/^\/api\/media\/portrait\/([1-9]\d{0,14})$/.exec(url);
+  if(!found)fail(409,'INVALID_PERSONAL_MEDIA','Carica una nuova immagine allenatore.');
+  return Number(found[1]);
+}
+const pendingPortraitSQL=`(? IS NULL OR EXISTS(SELECT 1 FROM uploads WHERE id=? AND campaign=? AND owner=? AND kind='trainer_avatar'))`;
+function attachPortrait(db:D1Database,c:string,n:number,id:number){
+  return [
+    db.prepare(`INSERT INTO scene_portrait_overrides SELECT campaign,?,id,object_key,mime FROM uploads
+      WHERE campaign=? AND id=? AND changes()=1
+      ON CONFLICT(campaign,trainer) DO UPDATE SET asset=excluded.asset,object_key=excluded.object_key,mime=excluded.mime`).bind(n,c,id),
+    db.prepare("UPDATE uploads SET kind='assigned_portrait' WHERE id=? AND changes()=1").bind(id)
+  ];
+}
+
 export async function saveTrainer(db:D1Database,m:Member,account:string,id:string,revision:number,state:State,req:Request,skillsOnly:boolean){
   if(m.role!=='master')fail(403,'MASTER_REQUIRED');
   const body=object(await req.json()),form=skillsOnly?body:object(body.trainerStatus??body);
@@ -88,6 +104,7 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
       rank:string|null;profile:string;pokedollars:number;asset:number|null;override:number|null;screensaver_preset:string|null;screensaver_asset:number|null;screensaver_override:number|null}>();
   if(!row)fail(503,'TRAINER_IMPORT_REQUIRED');
   const master=JSON.parse(row.master_sheet),player=JSON.parse(row.player_sheet);
+  let portrait:number|null=null;
   const old=master.trainerStatus,patch:Fields={};
   let {name,trnrCode,trainerType,rank,pokedollars}=row;
   const progress=state.trainer.progression??JSON.parse(row.profile) as ItemProgression;
@@ -120,6 +137,10 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
         :old[k]||null;
       const next=text(form[k],2048)||null;
       if(next===before)continue;
+      if(k==='imageUrl'&&next){
+        portrait=portraitId(next);
+        continue;
+      }
       if(next!==null||k==='imageUrl'&&row.asset!==null||k==='screensaverUrl'&&row.screensaver_asset!==null)fail(409,'INVALID_PERSONAL_MEDIA','Usa la gestione dei media personali per cambiare immagine.');
       patch[k]=null;
     }
@@ -141,13 +162,15 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
       WHERE campaign=? AND trainer=? AND master_sheet=? AND player_sheet=?
       AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND role='master' AND status='active')
       AND EXISTS(SELECT 1 FROM roster WHERE campaign=? AND trainer=? AND revision=?)
+      AND ${pendingPortraitSQL}
+      AND (? IS NULL OR (SELECT asset FROM scene_portrait_overrides WHERE campaign=? AND trainer=?) IS ?)
       AND EXISTS(SELECT 1 FROM trainer_balances WHERE campaign=? AND trainer=? AND pokedollars=?)
       AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)
       AND NOT EXISTS(SELECT 1 FROM trainer_sheets WHERE campaign=? AND trainer<>? AND summary->>'$.trnr_code'=? COLLATE NOCASE)
       AND NOT EXISTS(SELECT 1 FROM trainers WHERE campaign=? AND id<>? AND trnrCode=? COLLATE NOCASE)
       AND (?=0 OR NOT EXISTS(SELECT 1 FROM members WHERE campaign=? AND trainer=?))
       AND ${teamUnlockedSQL}`).bind(json(master),json(player),name,trnrCode,trainerType,rank,master.trainerStatus.age??null,
-      c,n,row.master_sheet,row.player_sheet,account,c,m.revision,c,n,revision,c,n,row.pokedollars,c,n,row.profile,
+      c,n,row.master_sheet,row.player_sheet,account,c,m.revision,c,n,revision,portrait,portrait,c,account,portrait,c,n,row.asset,c,n,row.pokedollars,c,n,row.profile,
       c,n,trnrCode,c,n,trnrCode,Number(changedType),c,id,...teamLockArgs(c,null,n,null)),
     db.prepare('UPDATE trainers SET name=?,trnrCode=?,trainerType=?,rank=?,powered=CASE WHEN ?=1 THEN ? ELSE powered END WHERE campaign=? AND id=? AND changes()=1')
       .bind(name,trnrCode,trainerType,rank,Number(changedType),Number(trainerType==='PG'),c,n),
@@ -164,6 +187,7 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
     db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1')
       .bind(c,account,(skillsOnly?'update_trainer_skills/':'update_trainer/')+id)
   ];
+  if(portrait)statements.push(...attachPortrait(db,c,n,portrait));
   if(trainerType==='PG'){
     statements.push(db.prepare(`INSERT INTO scene_trainer_roll_profiles SELECT ?,?,? WHERE changes()=1
       ON CONFLICT(campaign,trainer) DO UPDATE SET profile=excluded.profile`).bind(c,n,roll));
@@ -176,7 +200,7 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
       SELECT ?,?,(SELECT location FROM scene_positions WHERE campaign=? AND trainer=?) WHERE changes()=1
       ON CONFLICT(campaign,trainer) DO UPDATE SET location=excluded.location`).bind(c,n,c,n));
   }
-  if(changedType||name!==row.name)statements.push(db.prepare(`UPDATE scene_master_state SET data=json_set(data,'$.revision',coalesce(data->>'$.revision',0)+1,'$.trainers',
+  if(portrait||changedType||name!==row.name)statements.push(db.prepare(`UPDATE scene_master_state SET data=json_set(data,'$.revision',coalesce(data->>'$.revision',0)+1,'$.trainers',
     json((SELECT json_group_array(json(CASE WHEN CAST(value->>'$.id' AS INTEGER)=? THEN json_set(value,'$.name',?,'$.trainer_type',?) ELSE value END))
       FROM json_each(data,'$.trainers')))) WHERE campaign=? AND changes()=1 AND json_type(data,'$.trainers')='array'`).bind(n,name,trainerType,c));
   if(changedType&&trainerType==='PNG')statements.push(db.prepare(
@@ -213,7 +237,8 @@ export async function createTrainer(db:D1Database,m:Member,account:string,req:Re
   const form=source?.form??object(await req.json());
   const name=text(form.name,255),trainerType=form.trainerType??'PG';
   if(!name||trainerType!=='PG'&&trainerType!=='PNG')fail(400,'INVALID_TRAINER_IDENTITY');
-  if(form.imageUrl||form.screensaverUrl)fail(409,'INVALID_PERSONAL_MEDIA','Crea la scheda prima di associare immagini personali.');
+  const portrait=form.imageUrl?portraitId(form.imageUrl):null;
+  if(form.screensaverUrl)fail(409,'INVALID_PERSONAL_MEDIA','Crea la scheda prima di associare immagini personali.');
   const slug=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').slice(0,12);
   const trnrCode=text(form.trnrCode,128).toUpperCase()||'TRNR-'+(slug||'AG')+'-'+(100+crypto.getRandomValues(new Uint32Array(1))[0]%900);
   const rank=text(form.rank,64)||'Principiante',index=rankIndex(rank);
@@ -247,10 +272,11 @@ export async function createTrainer(db:D1Database,m:Member,account:string,req:Re
   const statements=[
     db.prepare(`INSERT INTO trainers SELECT ?,?,?,?,?,?,?
       WHERE EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE account=? AND campaignId=? AND revision=? AND role='master' AND status='active')
+      AND ${pendingPortraitSQL}
       AND (? IS NULL OR EXISTS(SELECT 1 FROM roster WHERE campaign=? AND trainer=? AND revision=?))
       AND NOT EXISTS(SELECT 1 FROM trainers WHERE id=? OR (campaign=? AND trnrCode=? COLLATE NOCASE))
       AND NOT EXISTS(SELECT 1 FROM trainer_sheets WHERE trainer=? OR (campaign=? AND summary->>'$.trnr_code'=? COLLATE NOCASE))`)
-      .bind(c,n,name,trainerType,trnrCode,rank,Number(pg),account,c,m.revision,sourceId??null,c,sourceId??null,source?.revision??null,n,c,trnrCode,n,c,trnrCode),
+      .bind(c,n,name,trainerType,trnrCode,rank,Number(pg),account,c,m.revision,portrait,portrait,c,account,sourceId??null,c,sourceId??null,source?.revision??null,n,c,trnrCode,n,c,trnrCode),
     db.prepare('INSERT INTO trainer_sheets SELECT ?,?,?,?,? WHERE changes()=1').bind(c,n,json(summary),json(master),json(player)),
     db.prepare("INSERT INTO item_progression SELECT ?,'trainer',?,? WHERE changes()=1").bind(c,n,json(progress)),
     db.prepare('INSERT INTO trainer_balances SELECT ?,?,? WHERE changes()=1').bind(c,n,pokedollars),
@@ -259,6 +285,7 @@ export async function createTrainer(db:D1Database,m:Member,account:string,req:Re
     db.prepare('INSERT INTO team_settings SELECT ?,?,?,NULL WHERE changes()=1').bind(c,n,index),
     db.prepare('INSERT INTO roster SELECT ?,?,0,? WHERE changes()=1').bind(c,n,json(state))
   ];
+  if(portrait)statements.push(...attachPortrait(db,c,n,portrait));
   if(pg)statements.push(
     db.prepare('INSERT INTO batteries SELECT ?,?,100 WHERE changes()=1').bind(c,n),
     db.prepare('INSERT INTO scene_positions SELECT ?,?,NULL,1,NULL WHERE changes()=1').bind(c,n),

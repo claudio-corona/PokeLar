@@ -149,9 +149,11 @@ export async function upload(env:Env,m:Member,account:string,req:Request){
   const form=await req.formData(),file=form.get('file') as unknown;
   if(file instanceof File&&form.get('assetType')==='machinery_image')return uploadMachinery(env,m,account,file);
   if(file instanceof File&&form.get('assetType')==='location_image')return uploadLocationMap(env,m,account,file);
-  const icon=form.get('assetType')==='item_icon';
-  if(!icon&&form.get('assetType')!=='archive_doc')fail(501,'NOT_MIGRATED');
-  if(!(file instanceof File)||!file.size||file.size>max)fail(400,'INVALID_FILE');
+  const kind=form.get('assetType');
+  const portrait=kind==='trainer_avatar';
+  const icon=kind==='item_icon'||portrait;
+  if(!icon&&kind!=='archive_doc')fail(501,'NOT_MIGRATED');
+  if(!(file instanceof File)||!file.size||file.size>(portrait?5*1024*1024:max))fail(400,'INVALID_FILE');
   const h=new Uint8Array(await file.slice(0,16).arrayBuffer());
   const head=String.fromCharCode(...h);
   let mime=head.startsWith('%PDF-')?'application/pdf':head.startsWith('\x89PNG\r\n\x1a\n')?'image/png':
@@ -162,19 +164,20 @@ export async function upload(env:Env,m:Member,account:string,req:Request){
     catch{fail(400,'INVALID_TEXT');}
   }
   if(!mime||(icon&&!mime.startsWith('image/')))fail(400,'UNSUPPORTED_FORMAT');
-  const key=(icon?'pokelar/item-icons/':'pokelar/archive/')+crypto.randomUUID();
+  const key=(portrait?'pokelar/portrait/':icon?'pokelar/item-icons/':'pokelar/archive/')+crypto.randomUUID();
   const filename=file.name.replace(/[\x00-\x1f/\\]/g,'_').slice(0,255);
   await env.MEDIA.put(key,file.stream(),{httpMetadata:{contentType:mime}});
   if(icon){
     try{
       const id=await env.DB.prepare(`INSERT INTO uploads(id,campaign,owner,kind,filename,size,object_key,mime)
-        SELECT (SELECT max(coalesce(max(id),0),1000000000)+1 FROM uploads),NULL,?,'item_icon',?,?,?,?
+        SELECT (SELECT max(coalesce(max(id),0),1000000000)+1 FROM uploads),?,?,?,?,?,?,?
         WHERE EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
-        RETURNING id`).bind(account,filename,file.size,key,mime,m.campaignId,account,m.revision).first<number>('id');
+        RETURNING id`).bind(portrait?m.campaignId:null,account,kind,filename,file.size,key,mime,m.campaignId,account,m.revision).first<number>('id');
       if(!id)fail(403,'MASTER_REQUIRED');
-      return {asset:{id,assetType:'item_icon',url:'/api/media/item/'+id,originalFilename:filename,mimeType:mime,sizeBytes:file.size}};
+      return {asset:{id,assetType:kind,url:(portrait?'/api/media/portrait/':'/api/media/item/')+id,originalFilename:filename,mimeType:mime,sizeBytes:file.size}};
     }catch(error){
-      await env.MEDIA.delete(key);
+      const linked=await env.DB.prepare('SELECT 1 FROM uploads WHERE object_key=?').bind(key).first().catch(()=>true);
+      if(!linked)await env.MEDIA.delete(key);
       throw error;
     }
   }
