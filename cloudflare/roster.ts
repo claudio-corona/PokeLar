@@ -2,7 +2,7 @@ import {campaignHealBlockMessage} from './battle-campaign-time.ts';
 import {saveTrainer,deriveTrainer} from './trainer-editor.ts';
 import {saveTrainerDex} from './trainer-sheets.ts';
 import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
-import {personalPortraitUrl} from './portrait-media.ts';
+import {importedSelfPortraitUrl,personalPortraitUrl} from './portrait-media.ts';
 import {changePersonalScreensaver,personalScreensaverUrl} from './screensaver-media.ts';
 import {projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {defenseModeJoin,isDefensiveTrait,projectDefense,type DefensiveTraits} from './defensive-traits.ts';
@@ -227,8 +227,12 @@ export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:n
       .bind(m.campaignId,id,id).all<RosterProgression>(),
     env.DB.prepare('SELECT pokedollars FROM trainer_balances WHERE campaign=? AND trainer=?')
       .bind(m.campaignId,id).first<number>('pokedollars'),
-    env.DB.prepare('SELECT asset FROM scene_portrait_overrides WHERE campaign=? AND trainer=?')
-      .bind(m.campaignId,id).first<{asset:number|null}>(),
+    env.DB.prepare(`SELECT asset,1 has_override FROM scene_portrait_overrides WHERE campaign=? AND trainer=?
+      UNION ALL
+      SELECT NULL asset,0 has_override FROM scene_portraits p WHERE p.campaign=? AND p.trainer=?
+        AND NOT EXISTS(SELECT 1 FROM scene_portrait_overrides o WHERE o.campaign=p.campaign AND o.trainer=p.trainer)
+      LIMIT 1`)
+      .bind(m.campaignId,id,m.campaignId,id).first<{asset:number|null;has_override:number}>(),
     env.DB.prepare('SELECT asset,preset FROM scene_screensaver_overrides WHERE campaign=? AND trainer=?')
       .bind(m.campaignId,id).first<{asset:number|null;preset:string|null}>()
   ]);
@@ -236,7 +240,11 @@ export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:n
   Object.assign(trainer.trainerStatus,state.trainer);
   trainer.trainerStatus.batteryPercent=base.charge===null?null:Number(base.charge);
   if(balance!==null)trainer.trainerStatus.pokedollars=balance;
-  if(portrait)trainer.trainerStatus.imageUrl=portrait.asset===null?null:personalPortraitUrl(portrait.asset);
+  if(portrait){
+    trainer.trainerStatus.imageUrl=portrait.has_override
+      ? (portrait.asset===null?null:personalPortraitUrl(portrait.asset))
+      : (m.role==='master'?'/api/media/admin/portrait/'+id:importedSelfPortraitUrl);
+  }
   if(screensaver)trainer.trainerStatus.screensaverUrl=screensaver.asset===null?screensaver.preset:personalScreensaverUrl(screensaver.asset);
   trainer.pokelarConfig=config(state.modules);
   trainer.members=await members(env.DB,m,id,state,inventory);

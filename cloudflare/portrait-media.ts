@@ -12,6 +12,17 @@ export async function servePortrait(bucket:R2Bucket,asset:Pick<Portrait,'object_
 }
 
 export const personalPortraitUrl=(asset:number)=>'/api/media/portrait/'+asset;
+export const importedSelfPortraitUrl='/api/media/portrait/self';
+
+export async function selfImportedPortrait(env:Env,m:Member){
+  if(m.role!=='trainer'||!m.trainerId)return servePortrait(env.MEDIA,undefined);
+  const portrait=await env.DB.prepare(`SELECT p.object_key,p.mime FROM scene_portraits p
+    JOIN trainers t ON t.campaign=p.campaign AND t.id=p.trainer
+    WHERE p.campaign=? AND p.trainer=? AND NOT EXISTS(
+      SELECT 1 FROM scene_portrait_overrides o WHERE o.campaign=p.campaign AND o.trainer=p.trainer)`)
+    .bind(m.campaignId,Number(m.trainerId)).first<Pick<Portrait,'object_key'|'mime'>>();
+  return servePortrait(env.MEDIA,portrait??undefined);
+}
 
 export async function personalPortrait(env:Env,m:Member,asset:number){
   const media=await env.DB.prepare(`SELECT object_key,mime FROM scene_portrait_overrides

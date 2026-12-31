@@ -20,16 +20,29 @@ resourcesRouter.get('*',async(c,next)=>{
   if(c.req.raw.method!=='GET')return next();
   const env=c.env,db=env.DB,m=c.get('member'),campaign=m.campaignId;
   const {account}=c.get('session'),path=c.req.path;
-  const resource=await db.prepare(`SELECT object_key,mime FROM resources
+  const exact=await db.prepare(`SELECT object_key,mime FROM resources
     WHERE campaign=? AND account=? AND context=? AND route=?`).bind(campaign,account.id,m.revision,path).first<{object_key:string;mime:string}>();
+  // Shared campaign catalogs may be served from a same-campaign snapshot when an account
+  // revision changed or a player joined after export; private/media routes remain strictly scoped.
+  const resource=exact??(path==='/master/bootstrap'
+    ? await db.prepare(`SELECT object_key,mime FROM resources
+        WHERE campaign=? AND route='/master/bootstrap'
+        ORDER BY (account=?) DESC,
+          EXISTS(SELECT 1 FROM active_members am WHERE am.campaign=resources.campaign AND am.account=resources.account AND am.role=?) DESC,
+          (context=?) DESC, rowid DESC
+        LIMIT 1`).bind(campaign,account.id,m.role,m.revision).first<{object_key:string;mime:string}>()
+    : null);
   if(resource){
     const obj=await env.MEDIA.get(resource.object_key);
     if(!obj)fail(503,'RESOURCE_MISSING');
     if(path==='/master/bootstrap'){
-      const data=await obj.json<{encyclopedias?:{items?:{dbId:number;id:string;imageUrl:string|null}[]}}>();
+      const data=await obj.json<{
+        campaignConfig?:Record<string,unknown>|null;
+        encyclopedias?:{items?:{dbId:number;id:string;imageUrl:string|null}[]};
+      }>();
       const catalog=data.encyclopedias;
       if(Array.isArray(catalog?.items)&&await db.prepare("SELECT 1 FROM imports WHERE name='catalogMetadata'").first()){
-        // D1 owns shared models. Imported icons still use the original account's media grants.
+        // D1 owns shared models. Legacy /api/media/asset icons stay scoped to exact account snapshots.
         const original=new Map(catalog.items.map(i=>[i.dbId,i]));
         const rows=await db.prepare("SELECT record FROM catalog_metadata WHERE kind='items' ORDER BY record->>'$.name' COLLATE NOCASE,id").all<{record:string}>();
         catalog.items=rows.results.map(({record})=>{
@@ -39,11 +52,28 @@ resourcesRouter.get('*',async(c,next)=>{
           const isPokeball=['pokeballs','poke-balls','poke-ball','pokeball','sfere-poke'].includes(category)||
             (category==='customized'&&/(?:^|-)ball$/.test(item.id));
           const medicine=item.useProfile?.effects?.some?.((e:{requiresRest?:boolean})=>e?.requiresRest)?null:itemMedicine(item.name);
-          const imageUrl=item.imageUrl??(old?.id===item.id?old?.imageUrl:null);
+          const fallbackIcon=old?.id===item.id&&old?.imageUrl&&
+            (exact||!/^\/api\/media\/asset\//.test(old.imageUrl))?old.imageUrl:null;
+          const imageUrl=item.imageUrl??fallbackIcon;
           return {...item,imageUrl:imageUrl||null,isFromCatalog:true,isPokeball,medicine,description:item.description??'',effect:item.effect??''};
         });
       }
-      return ok({...data,...await projection(db,m),dexTarget:(await readTarget(db,m)).dexTarget});
+      const campaignConfig=data.campaignConfig&&typeof data.campaignConfig==='object'
+        ? (m.role==='master'?data.campaignConfig:{...data.campaignConfig,settings:[],updatedByEmail:null})
+        : data.campaignConfig??null;
+      const base=exact?{...data,campaignConfig}:{campaignConfig,encyclopedias:data.encyclopedias??null};
+      let live:{moduleDefinitions:unknown[];moduleResponses:Record<string,unknown>;dexTarget:unknown};
+      try{
+        const [proj,target]=await Promise.all([projection(db,m),readTarget(db,m)]);
+        live={...proj,dexTarget:target.dexTarget};
+      }catch(error){
+        const code=error instanceof Response&&error.status===403
+          ? (await error.clone().json().catch(()=>null) as {code?:string}|null)?.code
+          : null;
+        if(m.role==='trainer'&&code==='DEVICE_OFF')live={moduleDefinitions:[],moduleResponses:{},dexTarget:null};
+        else throw error;
+      }
+      return ok({...base,...live});
     }
     return new Response(obj.body,{headers:{...headers,'content-type':resource.mime,'content-length':String(obj.size)}});
   }

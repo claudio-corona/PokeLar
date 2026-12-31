@@ -1,7 +1,7 @@
 import {masterPlacement} from './location-placement.ts';
 import {entityRecord} from './entity-config.ts';
 import {changeVisibility} from './location-visibility.ts';
-import {changePersonalPortrait,personalPortrait,servePortrait,type Portrait} from './portrait-media.ts';
+import {changePersonalPortrait,personalPortrait,selfImportedPortrait,servePortrait,type Portrait} from './portrait-media.ts';
 import {broadcastStatus,masterBroadcast} from './silph-live.ts';
 import {sceneChanged} from './sync.ts';
 import {lootEditor} from './location-loot.ts';
@@ -107,6 +107,7 @@ locationsRouter.get('/media/admin/portrait/:id',async c=>{
     .bind(member.campaignId,Number(id)).first<Pick<Portrait,'object_key'|'mime'>>();
   return servePortrait(c.env.MEDIA,portrait??undefined);
 });
+locationsRouter.get('/media/portrait/self',c=>selfImportedPortrait(c.env,c.get('member')));
 locationsRouter.get('/media/portrait/:id',async(c,next)=>{
   const raw=c.req.param('id');
   if(!/^[1-9]\d{0,14}$/.test(raw))return next();
