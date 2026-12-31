@@ -8,7 +8,7 @@ type Unit={unitIndex:number;usedCount:number;maxUses:number};
 type Item={
   dbId:number;id:string;itemId:number|null;quantity:number;section:string;slotIndex:number;cellLocation:string;
   availableQuantity:number;equippedTo:{pokemonId:number;name:string}[];isStackable:boolean;name:string;
-  category?:string;description?:string;
+  category?:string;description?:string;equipmentKind?:'trainerMega'|'held'|'megaStone'|null;
   units:Unit[];usedCount:number;maxUses:number|null;
   consumable?:boolean;useRevision?:string|null;medicine?:{kind:string;capacity?:number;target:string;note?:string};
   useProfile?:{target:string;rule?:string;effects?:ItemEffect[]};useAction?:string;
@@ -25,6 +25,20 @@ export async function bag(db:D1Database,c:string,t:string){
   for(const item of items){
     const held=reserved.results.find(r=>r.inventory===item.dbId)?.quantity??0;
     item.availableQuantity=Math.max(0,item.quantity-item.equippedTo.length-held);
+  }
+  // In PHP il kind tenuto si deriva dal catalogo a ogni lettura (db_ops.php). Lo
+  // specchio D1 è held_catalog: completiamo gli oggetti il cui JSON della borsa
+  // (import più vecchi o aggiunte lato D1) non porta equipmentKind.
+  const missing=items.filter(item=>item.itemId&&!item.equipmentKind);
+  if(missing.length){
+    const kinds=await db.prepare(`SELECT item,metadata->>'$.kind' kind FROM held_catalog
+      WHERE campaign=? AND item IN (SELECT value FROM json_each(?))`)
+      .bind(c,JSON.stringify(missing.map(item=>item.itemId))).all<{item:number;kind:string}>();
+    const byItem=new Map(kinds.results.map(entry=>[entry.item,entry.kind]));
+    for(const item of missing){
+      const kind=byItem.get(item.itemId!);
+      if(kind==='held'||kind==='megaStone')item.equipmentKind=kind;
+    }
   }
   return {...row,items};
 }
