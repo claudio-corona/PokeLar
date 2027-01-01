@@ -8,10 +8,26 @@ export type ItemProgression = {
   rank:number|null;
   attributes:Record<string,number>;
   social:Record<string,number>;
+  skills?:Record<string,number>;
   pending:Record<string,number>;
   allocated:Record<string,Record<string,number>>;
   limits:Record<string,number>;
 };
+
+/** Skill correnti dell'allenatore: il profilo è la fonte autorevole; se la mappa
+ *  non c'è ancora, la scheda fa da seed senza azzerare i valori storici. */
+export function effectiveTrainerSkills(
+  profileSkills:unknown,sheetSkills:Record<string,number>
+):Record<string,number>{
+  if(profileSkills&&typeof profileSkills==='object'&&!Array.isArray(profileSkills)){
+    const out:Record<string,number>={};
+    for(const [key,value] of Object.entries(profileSkills as Record<string,unknown>)){
+      if(typeof value==='number'&&Number.isFinite(value))out[key]=value;
+    }
+    return out;
+  }
+  return {...sheetSkills};
+}
 
 export function spendItemPoints(progress:ItemProgression,stat:string,amount:number){
   if(progress.rank===null)fail(409,'TRAIT_RANK_REQUIRED','Imposta prima il rango per applicare un incremento permanente.');

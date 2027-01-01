@@ -18,10 +18,10 @@
 // and a CONTEXT_STALE answer (a retry re-reads and self-heals).
 
 import {fail,hash} from './auth.ts';
-import {alphaHpBonus,healPokemonSkills,parseRelationshipValue,POKELAR_RANKS,promotionPreview} from './battle-progression-helpers.ts';
+import {alphaHpBonus,parseRelationshipValue,POKELAR_RANKS,promotionPreview} from './battle-progression-helpers.ts';
 import {planPokemonSkillCleanup} from './battle-pokemon-skill-cleanup.ts';
 import {bag,snapshot} from './inventory.ts';
-import {itemAttributeKeys} from './item-progression.ts';
+import {effectiveTrainerSkills,itemAttributeKeys} from './item-progression.ts';
 import {pokemonSkillKeys,trainerSkillKeys} from './training-catalog.ts';
 import {
   POKEMON_SKILL_BLOCK,
@@ -254,6 +254,7 @@ export async function runProgressionAction(db:D1Database,args:{
   let rankIndex:number|null=null;
   let rankOld:number|null=null;
   let values:{attributes:Record<string,number>;social:Record<string,number>;skills:Record<string,number>};
+  let trainerSkillsSeed:Record<string,number>={};
   let rosterRow:{revision:number;state:string}|null=null;
   let rosterState:Fields|null=null;
   let sheetRaw:string|null=null;
@@ -276,13 +277,10 @@ export async function runProgressionAction(db:D1Database,args:{
         .bind(campaign,owner).first<{revision:number;state:string}>();
       if(rosterRow){try{rosterState=JSON.parse(rosterRow.state) as Fields;}catch{rosterState=null;}}
     }
-    const rawSkills:Record<string,number>={};
+    const skills:Record<string,number>={};
     for(const [key,value] of Object.entries(asRecord(card.skills))){
-      if(!POKEMON_SKILL_BLOCK.has(key))rawSkills[key]=value;
+      if(!POKEMON_SKILL_BLOCK.has(key))skills[key]=value;
     }
-    // Stesso punto unico del payload: la scheda si azzera/limita sulla
-    // dotazione di rango, così allocate scrive indietro valori coerenti.
-    const skills=healPokemonSkills(rawSkills,rankIndex);
     values={attributes:asRecord(card.stats),social:asRecord(card.socialStats),skills};
   }else{
     const profile=await loadProfileRaw(db,campaign,'trainer',targetId);
@@ -299,7 +297,7 @@ export async function runProgressionAction(db:D1Database,args:{
       try{
         const status=asObject(asObject(JSON.parse(sheetRaw)).trainerStatus);
         for(const [key,value] of Object.entries(asRecord(status.skills))){
-          if(!TRAINER_SKILL_BLOCK.has(key))sheetSkills[key]=value;
+          if(typeof value==='number'&&Number.isFinite(value))sheetSkills[key]=value;
         }
       }catch{}
     }
@@ -307,7 +305,13 @@ export async function runProgressionAction(db:D1Database,args:{
     for(const [key,value] of Object.entries(asRecord(state.attributes))){
       if(TRAINER_ATTRIBUTE_KEYS.includes(key))trainerAttributes[key]=value;
     }
-    values={attributes:trainerAttributes,social:asRecord(state.social),skills:sheetSkills};
+    // Il profilo è la fonte autorevole delle skill; la scheda fa solo da seed.
+    trainerSkillsSeed=effectiveTrainerSkills(state.skills,sheetSkills);
+    const trainerSkills:Record<string,number>={};
+    for(const [key,value] of Object.entries(trainerSkillsSeed)){
+      if(!TRAINER_SKILL_BLOCK.has(key))trainerSkills[key]=value;
+    }
+    values={attributes:trainerAttributes,social:asRecord(state.social),skills:trainerSkills};
   }
 
   // (3) Skill-cleanup assert (progression.php:859) — single message on warnings
@@ -555,6 +559,7 @@ export async function runProgressionAction(db:D1Database,args:{
       }else{
         next.attributes=plan.traits.attributes;
         next.social=plan.traits.social;
+        next.skills={...trainerSkillsSeed,...plan.traits.skills};
         if(sheetRaw!==null){
           try{
             const sheet=asObject(JSON.parse(sheetRaw));

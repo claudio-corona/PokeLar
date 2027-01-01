@@ -4,7 +4,7 @@ import {saveTrainerDex} from './trainer-sheets.ts';
 import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 import {importedSelfPortraitUrl,personalPortraitUrl} from './portrait-media.ts';
 import {changePersonalScreensaver,personalScreensaverUrl} from './screensaver-media.ts';
-import {projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
+import {effectiveTrainerSkills,projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {defenseModeJoin,isDefensiveTrait,projectDefense,type DefensiveTraits} from './defensive-traits.ts';
 import {config,type Module} from './devices.ts';
 import {members} from './team.ts';
@@ -241,6 +241,31 @@ export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:n
   ]);
   Object.assign(trainer,{teamVersion,pokedexUpdates,borsaItems:inventory.items,inventorySnapshotToken:inventory.token});
   Object.assign(trainer.trainerStatus,state.trainer);
+  // Il profilo è la fonte autorevole di attributi, statistiche sociali e skill:
+  // lo specchio della scheda (master e player) viene derivato da qui, così le due
+  // viste leggono sempre gli stessi valori senza azzerare quelli storici.
+  const trainerProg=progressions.results.find((p)=>p.kind==='trainer');
+  if(trainerProg){
+    try{
+      const prog=JSON.parse(trainerProg.profile) as ItemProgression;
+      const status=trainer.trainerStatus;
+      const stats={...(status.stats as Record<string,number>??{})};
+      for(const [key,value] of Object.entries(prog.attributes??{})){
+        const field=trainerAttributeFields[key];
+        if(field)stats[field]=value;
+      }
+      status.stats=stats;
+      status.socialStats={...(status.socialStats as Record<string,number>??{}),...(prog.social??{})};
+      const sheetSkills=status.skills&&typeof status.skills==='object'&&!Array.isArray(status.skills)
+        ?status.skills as Record<string,number> : {};
+      const skills=effectiveTrainerSkills(prog.skills,sheetSkills);
+      status.skills=skills;
+      if(Array.isArray(status.skillList))status.skillList=(status.skillList as Fields[]).map((entry)=>{
+        const key=typeof entry.key==='string'?entry.key:'';
+        return key in skills?{...entry,value:skills[key]}:entry;
+      });
+    }catch{}
+  }
   trainer.trainerStatus.batteryPercent=base.charge===null?null:Number(base.charge);
   if(balance!==null)trainer.trainerStatus.pokedollars=balance;
   if(portrait){

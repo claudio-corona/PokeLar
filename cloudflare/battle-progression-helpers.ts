@@ -26,33 +26,6 @@ export const POKELAR_RANKS:readonly RankSpec[]=[
 
 export const TRAINER_ATTRIBUTE_LIMIT=5;
 
-/** Punto unico di lettura delle skill Pokémon: i valori della scheda vengono
- *  riparati sulla dotazione di rango (tetto per chiave e totale non superiore
- *  alla dotazione cumulativa dei ranghi). I valori oltre la dotazione sono
- *  eredità/importazione non guadagnata: la mappa si azzera senza rimborso;
- *  altrimenti ogni chiave resta entro il skillCap del rango. */
-export function healPokemonSkills(
-  skills:Readonly<Record<string,number>>,
-  rankIndex:number|null
-):Record<string,number>{
-  const out:Record<string,number>={};
-  if(rankIndex===null||rankIndex<0||rankIndex>=POKELAR_RANKS.length){
-    for(const [key,value] of Object.entries(skills))out[key]=Math.max(0,value);
-    return out;
-  }
-  let total=0;
-  for(const value of Object.values(skills))total+=Math.max(0,value);
-  let budget=0;
-  for(let index=0;index<=rankIndex;index++)budget+=POKELAR_RANKS[index].skills;
-  if(total>budget){
-    for(const key of Object.keys(skills))out[key]=0;
-    return out;
-  }
-  const cap=POKELAR_RANKS[rankIndex].skillCap;
-  for(const [key,value] of Object.entries(skills))out[key]=Math.min(Math.max(0,value),cap);
-  return out;
-}
-
 export const TRAINER_AGE_BONUSES:Readonly<Record<string,{attributes:number;social:number}>>={
   Child:{attributes:0,social:0},
   Teen:{attributes:2,social:2},

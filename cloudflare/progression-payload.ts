@@ -10,7 +10,6 @@ import {
   alphaHpBonus,
   calculateDerivedStats,
   disobedienceLevelForRanks,
-  healPokemonSkills,
   parseRelationshipValue,
   progressionRankIndex,
   promotionPreview,
@@ -20,7 +19,7 @@ import {
   computeProgressionLimits,
   type ProgressionState,
 } from './progression-planner.ts';
-import {itemAttributeKeys,socialKeys} from './item-progression.ts';
+import {effectiveTrainerSkills,itemAttributeKeys,socialKeys} from './item-progression.ts';
 import {planPokemonSkillCleanup} from './battle-pokemon-skill-cleanup.ts';
 import {parseSpeciesEvolution} from './battle-evolution-helpers.ts';
 import {isMegaDeviceName,stripMegaPreviewCard} from './battle-mega-helpers.ts';
@@ -165,7 +164,7 @@ export async function trainerProgressionPayload(
   const trainerAttributes:Record<string,number>={};
   for(const key of TRAINER_ATTRIBUTE_KEYS)if(key in attributes)trainerAttributes[key]=attributes[key];
   const skills:Record<string,number>={};
-  for(const [key,value] of Object.entries(asRecord(trainerStatus.skills))){
+  for(const [key,value] of Object.entries(effectiveTrainerSkills(state.skills,asRecord(trainerStatus.skills)))){
     if(!TRAINER_SKILL_BLOCK.has(key))skills[key]=value;
   }
   const trainerStats=asObject(roster?.trainer);
@@ -199,7 +198,11 @@ export async function trainerProgressionPayload(
     }),
     values:{attributes:trainerAttributes,social:asRecord(state.social),skills},
     derived,
-    skillList:Array.isArray(trainerStatus.skillList)?trainerStatus.skillList:undefined,
+    skillList:Array.isArray(trainerStatus.skillList)?trainerStatus.skillList.map((entry)=>{
+      const sk=asObject(entry);
+      const key=typeof sk.key==='string'?sk.key:'';
+      return key in skills?{...sk,value:skills[key]}:sk;
+    }):undefined,
     megaDevices,
     megaDevice,
   };
@@ -240,13 +243,10 @@ export async function pokemonProgressionPayload(
   const ownerRank=rankName(ownerRankIndex);
 
   const attributes=asRecord(card.stats);
-  const rawSkills:Record<string,number>={};
+  const skills:Record<string,number>={};
   for(const [key,value] of Object.entries(asRecord(card.skills))){
-    if(!POKEMON_SKILL_BLOCK.has(key))rawSkills[key]=value;
+    if(!POKEMON_SKILL_BLOCK.has(key))skills[key]=value;
   }
-  // Punto unico di lettura: i valori della scheda si riparano sulla dotazione
-  // di rango prima di esporli al pannello e al calcolo dei derived.
-  const skills=healPokemonSkills(rawSkills,rankIndex);
   const alpha=card.battleProfile!=null&&asObject(card.battleProfile).alpha===true;
   const baseHp=asInt(card.hpBase);
   const derived=derivedFor(state,{

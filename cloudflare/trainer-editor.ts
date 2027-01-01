@@ -110,8 +110,15 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
   const old=master.trainerStatus,patch:Fields={};
   let {name,trnrCode,trainerType,rank,pokedollars}=row;
   const progress=state.trainer.progression??JSON.parse(row.profile) as ItemProgression;
-  if(skillsOnly)Object.assign(patch,skills(form.skillList));
-  else{
+  let profileText=row.profile;
+  if(skillsOnly){
+    const known=skills(form.skillList);
+    Object.assign(patch,known);
+    // Le skill correnti seguono il profilo (fonte autorevole), non solo lo specchio.
+    const dbProg=JSON.parse(row.profile) as ItemProgression;
+    dbProg.skills={...known.skills};
+    profileText=JSON.stringify(dbProg);
+  }else{
     name=text(form.name,255);
     trnrCode=text(form.trnrCode??body.trnrCode,128).toUpperCase();
     if(!name||!trnrCode)fail(400,'INVALID_TRAINER_IDENTITY','Inserisci nome e codice TRNR.');
@@ -127,6 +134,12 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
     const socialStats=traits(socialKeys,form.socialStats,old.baseSocialStats??old.socialStats);
     updateProgress(progress,index,stats,socialStats);
     if(state.trainer.progression)state.trainer.progression=progress;
+    if('skillList' in form){
+      const known=skills(form.skillList);
+      Object.assign(patch,known);
+      progress.skills={...known.skills};
+    }
+    profileText=JSON.stringify(progress);
     for(const k of ['hpCurrent','willCurrent'] as const)if(k in form)state.trainer[k]=points(form[k]);
     Object.assign(patch,{name,trnrCode,trainerType,rank,stats,baseStats:stats,socialStats,baseSocialStats:socialStats,pokedollars});
     for(const k of ['age','nature','concept','publicNotes'])if(k in form)
@@ -178,7 +191,7 @@ export async function saveTrainer(db:D1Database,m:Member,account:string,id:strin
     db.prepare('UPDATE trainers SET name=?,trnrCode=?,trainerType=?,rank=?,powered=CASE WHEN ?=1 THEN ? ELSE powered END WHERE campaign=? AND id=? AND changes()=1')
       .bind(name,trnrCode,trainerType,rank,Number(changedType),Number(trainerType==='PG'),c,n),
     db.prepare("UPDATE item_progression SET profile=? WHERE campaign=? AND kind='trainer' AND subject=? AND changes()=1")
-      .bind(skillsOnly?row.profile:json(progress),c,n),
+      .bind(profileText,c,n),
     db.prepare('UPDATE trainer_balances SET pokedollars=? WHERE campaign=? AND trainer=? AND changes()=1').bind(pokedollars,c,n),
     db.prepare(`INSERT INTO team_settings(campaign,trainer,rank_index) SELECT ?,?,? WHERE changes()=1
       ON CONFLICT(campaign,trainer) DO UPDATE SET rank_index=excluded.rank_index`).bind(c,n,rankIndex(rank)),
@@ -231,6 +244,12 @@ async function copySource(db:D1Database,c:string,id:number){
     name:source.name.slice(0,247)+' (Copia)',trainerType:source.trainerType,
     trnrCode:(source.trnrCode??'TRNR').slice(0,56)+'-COPY-'+(10+crypto.getRandomValues(new Uint32Array(1))[0]%90),
     imageUrl:null,screensaverUrl:null};
+  const srcSkills=trainer.progression?.skills;
+  if(srcSkills&&Array.isArray(form.skillList))
+    form.skillList=(form.skillList as Fields[]).map((entry)=>{
+      const key=typeof entry.key==='string'?entry.key:'';
+      return key in srcSkills?{...entry,value:srcSkills[key]}:entry;
+    });
   return {form,revision:source.revision};
 }
 
