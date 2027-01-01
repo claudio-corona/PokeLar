@@ -19,6 +19,7 @@ export type EntityOperationRow={id:number;entity_id:number;trainer_id:number;req
   puzzle_json:string|null;inventory_id:number|null;inventory_item:number|null;reserved_quantity:number;decision_key:string|null;roll_fingerprint:string|null;config_json:string;result_json:string|null};
 type Input=Record<string,unknown>;
 const validId=(id:unknown):id is number=>typeof id==='number'&&Number.isSafeInteger(id)&&id>0;
+const grantKey=async(trainer:unknown,entity:unknown,type:string)=>hash(JSON.stringify([Number(trainer),Number(entity),type]));
 const unavailable=()=>fail(409,'ENTITY_CONTEXT_CHANGED','Condizioni cambiate: rivaluta il tentativo.');
 const publicOperation=(row:EntityOperationRow)=>({operation:{id:row.id,entityId:row.entity_id,type:row.interaction_type,
   status:row.status,result:row.result_json?JSON.parse(row.result_json):null}});
@@ -189,6 +190,7 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
   if(type==='REPAIR')await assertRepairStartGuard(db,c,t,null);
   const planned=await loadAction(db,m,id,type,terminalRequest);
   const {entity,action,context,device,hosts,terminal}=planned;
+  const extraGrants=await grantKey(t,id,type);
   if(action.mode!=='test'&&b.roll!=null)fail(400,'ENTITY_TEST_NOT_CONFIGURED');
   const input=(b.roll??null) as (Input&{pokemonId?:unknown})|null;
   const selected=input?.pokemonId;
@@ -231,12 +233,12 @@ async function start(db:D1Database,m:Member,account:string,b:Input,onInventoryCh
     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard.sql} AND ${memberGuard}
     AND NOT EXISTS(SELECT 1 FROM as_operations o WHERE o.campaign=? AND o.trainer=? AND o.status='started')
     AND (? IS NULL OR (SELECT count(*) FROM scene_entity_operations
-      WHERE campaign=? AND trainer_id=? AND entity_id=? AND interaction_type=?)<?)
+      WHERE campaign=? AND trainer_id=? AND entity_id=? AND interaction_type=?)<?+(SELECT count(*) FROM audit WHERE campaign=? AND action LIKE 'entity.extra_attempt/'||?||'/%'))
     AND (? IS NULL OR EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?))
     AND (? IS NULL OR EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=? AND revision=?))
     ON CONFLICT DO NOTHING`)
     .bind(c,id,t,account,m.revision,key,type,Number(entity.revision),context.location,context.revision,JSON.stringify(config),fingerprint,
-      result?JSON.stringify(result):null,stockId??null,stock?itemId:null,puzzle?JSON.stringify(puzzle):null,stock?quantity:1,...guard.params,...identity(m,account),c,Number(t),action.limit,c,t,id,type,action.limit,
+      result?JSON.stringify(result):null,stockId??null,stock?itemId:null,puzzle?JSON.stringify(puzzle):null,stock?quantity:1,...guard.params,...identity(m,account),c,Number(t),action.limit,c,t,id,type,action.limit,c,extraGrants,
       stock?.token??null,c,t,stock?.token??null,result?device.clockRevision:null,c,device.clockRevision);
   if(testResult?.will){
     const [,will]=await db.batch([insert,db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,?,?)
@@ -371,6 +373,30 @@ export async function prepareEntityRepairResolve(
       return extra;
     }
   };
+}
+
+async function extraAttempt(db:D1Database,m:Member,account:string,b:Input){
+  if(Object.keys(b).some(k=>!['action','id','requestKey'].includes(k)))fail(400,'INVALID_EXTRA_ATTEMPT');
+  const {id,requestKey}=b;
+  if(!validId(id)||typeof requestKey!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(requestKey))fail(400,'INVALID_EXTRA_ATTEMPT');
+  const c=m.campaignId;
+  const row=await db.prepare('SELECT trainer_id,entity_id,interaction_type FROM scene_entity_operations WHERE campaign=? AND id=?')
+    .bind(c,id).first<{trainer_id:number;entity_id:number;interaction_type:string}>();
+  if(!row||row.interaction_type==='distribution')fail(404,'ENTITY_OPERATION_NOT_FOUND','Tentativo non disponibile.');
+  const grant=await grantKey(row.trainer_id,row.entity_id,row.interaction_type);
+  const receiptHash=await hash(requestKey);
+  const receipt='entity.extra_receipt/'+receiptHash+'/'+grant;
+  const old=await db.prepare(`SELECT action FROM audit WHERE campaign=? AND action LIKE 'entity.extra_receipt/'||?||'/%' LIMIT 2`)
+    .bind(c,receiptHash).all<{action:string}>();
+  if(old.results.length){
+    if(old.results.length===1&&old.results[0].action===receipt)return {ok:true,duplicate:true};
+    fail(409,'ENTITY_REQUEST_KEY_CONFLICT','Richiesta già utilizzata.');
+  }
+  await db.batch([
+    db.prepare('INSERT INTO audit(campaign,account,action) VALUES(?,?,?)').bind(c,account,'entity.extra_attempt/'+grant+'/'+id),
+    db.prepare('INSERT INTO audit(campaign,account,action) VALUES(?,?,?)').bind(c,account,receipt)
+  ]);
+  return {ok:true};
 }
 
 async function resolve(db:D1Database,m:Member,account:string,b:Input,onInventoryChanged:(trainerId:string)=>void,onSceneChanged:()=>void){
@@ -568,5 +594,6 @@ export async function entityOperations(db:D1Database,m:Member,account:string,req
   if(!b||typeof b!=='object'||Array.isArray(b))fail(400,'INVALID_ENTITY_OPERATION');
   if(['puzzle_poll','puzzle_memory','puzzle_submit','puzzle_direct'].includes(String(b.action)))
     return playPuzzle(db,m,account,b);
+  if(master&&b.action==='extra_attempt')return extraAttempt(db,m,account,b);
   return master?resolve(db,m,account,b,onInventoryChanged,onSceneChanged):start(db,m,account,b,onInventoryChanged);
 }
