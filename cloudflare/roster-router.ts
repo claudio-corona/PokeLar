@@ -101,7 +101,11 @@ rosterRouter.post('/admin/pokemon/:id{[1-9][0-9]*}/transfer',async c=>{
 
 rosterRouter.get('/trainers/peers',async(c,next)=>{
   if(c.req.raw.method!=='GET')return next();
-  const peers=await c.env.DB.prepare('SELECT id,name,trnrCode,trainerType,rank,NULL imageUrl FROM trainers WHERE campaign=? ORDER BY trainerType,name,id')
+  // Solo personaggi con scheda: una riga trainers senza trainer_sheets è un residuo (scheda e
+  // roster già eliminati) e non deve restare assegnabile come PG.
+  const peers=await c.env.DB.prepare(`SELECT id,name,trnrCode,trainerType,rank,NULL imageUrl FROM trainers t
+    WHERE t.campaign=? AND EXISTS(SELECT 1 FROM trainer_sheets ts WHERE ts.campaign=t.campaign AND ts.trainer=t.id)
+    ORDER BY t.trainerType,t.name,t.id`)
     .bind(c.get('member').campaignId).all();
   return ok({peers:peers.results});
 });

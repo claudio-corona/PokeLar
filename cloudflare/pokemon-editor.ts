@@ -217,7 +217,10 @@ async function loadPokemon(db:D1Database,m:Member,pid:number){
   const owner=row.trainer,state:State|null=row.state?JSON.parse(row.state):null;
   const entry=state?.pokemon.find(p=>p.values.dbId===pid);
   const card:Card=JSON.parse(row.card);
-  if(owner!==null&&!entry||owner===null&&card.trainerId!=null)fail(409,'ROSTER_STALE');
+  // Un holder il cui allenatore non ha più la riga roster (residuo di schede eliminate prima
+  // della correzione) resta caricabile così il Master può riassegnarlo; un disallineamento
+  // reale squadra/roster continua a fallire.
+  if(owner!==null&&row.revision!==null&&!entry||owner===null&&card.trainerId!=null)fail(409,'ROSTER_STALE');
   if(row.blocked||entry?.transferBlock||entry?.mega||card._battleMega)fail(409,'POKEMON_LOCKED','Scheda temporaneamente bloccata.');
   const progress=(entry?.values.progression??JSON.parse(row.progression)) as Progress;
   return {row:{...row,profile:row.profile,progression:row.progression,dex:row.dex},owner,state,entry,card,progress};
@@ -287,7 +290,9 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
       if(index<0)fail(409,'ROSTER_STALE');
       state.pokemon.splice(index,1);
       state.trainer.porygonInsideIds=(state.trainer.porygonInsideIds??[]).filter(id=>id!=='db-pkmn-'+pid);
-    }else if(owner===null&&nextOwner!==null){
+    }else if(nextOwner!==null){
+      // Pokémon allo stato selvatico o residuo (holder senza roster): si costruisce una nuova
+      // voce di squadra dal profilo corrente.
       activeEntry=wildEntry(row.profile,!!row.porygon);
       Object.assign(activeEntry.values,{heldInventoryId:null,heldItemId:null,heldItemName:null,heldEquipment:null});
     }
@@ -419,7 +424,7 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
         LEFT JOIN trainer_sheets ts ON ts.campaign=t.campaign AND ts.trainer=t.id
         WHERE t.campaign=? AND t.id=? AND r.revision=? AND coalesce(CAST(ts.summary->>'$.is_archived' AS INTEGER),0)=0)`
     ]:[]),
-    ...(reassigned&&owner!==null?[
+    ...(reassigned&&owner!==null&&row.revision!==null?[
       `EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=? AND token=?)`,
       ...(previousHeldInventoryId!==null?[`NOT EXISTS(SELECT 1 FROM reservations WHERE campaign=? AND trainer=? AND inventory=?)`]:[])
     ]:[]),
@@ -447,7 +452,7 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
     c,pid,owner,
     c,owner,row.revision,
     ...(reassigned&&nextOwner!==null&&dest?[c,nextOwner,dest.revision]:[]),
-    ...(reassigned&&owner!==null?[c,owner,bagToken,...(previousHeldInventoryId!==null?[c,owner,previousHeldInventoryId]:[])]:[]),
+    ...(reassigned&&owner!==null&&row.revision!==null?[c,owner,bagToken,...(previousHeldInventoryId!==null?[c,owner,previousHeldInventoryId]:[])]:[]),
     c,pid,row.profile,
     c,pid,row.progression,
     c,pid,row.dex,
@@ -468,8 +473,10 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
       db.prepare(`UPDATE ${sourceTable} SET profile=?,rank_index=?,porygon=?${owner===null?'':',master_notes=?'} WHERE campaign=? AND pokemon=? AND ${guard}`)
         .bind(nextProfile,rankIndex(card.rank),newPorygon,...owner===null?[]:[card.masterNotes??null],c,pid,...args)
     );
-    if(state){
+    if(state||(owner!==null&&row.revision===null)){
       writes.push(db.prepare(`UPDATE holders SET name=? WHERE campaign=? AND pokemon=? AND ${guard}`).bind(card.name,c,pid,...args));
+    }
+    if(state){
       rosterWrites.push(db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
         .bind(JSON.stringify(state),c,owner,...args));
     }
@@ -484,6 +491,27 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
     );
     rosterWrites.push(db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
       .bind(JSON.stringify(destState),c,nextOwner,...args));
+  }else if(owner!==null&&row.revision===null&&nextOwner!==null&&destState){
+    // Residuo: holder e profili esistono ma l'allenatore non ha roster. Lo holder passa al
+    // nuovo proprietario e la voce viene accodata al suo roster; i profili sono keyed per
+    // Pokémon, non per allenatore, quindi restano dove sono.
+    writes.push(
+      db.prepare(`UPDATE holders SET trainer=?,name=? WHERE campaign=? AND pokemon=? AND ${guard}`)
+        .bind(nextOwner,card.name,c,pid,...args),
+      db.prepare(`DELETE FROM wild_profiles WHERE campaign=? AND pokemon=? AND ${guard}`)
+        .bind(c,pid,...args)
+    );
+    rosterWrites.push(db.prepare(`UPDATE roster SET revision=revision+1,state=? WHERE campaign=? AND trainer=? AND ${guard}`)
+      .bind(JSON.stringify(destState),c,nextOwner,...args));
+  }else if(owner!==null&&row.revision===null&&nextOwner===null){
+    // Residuo rilasciato allo stato selvatico: via holder e profili, profilo in wild_profiles.
+    writes.push(
+      db.prepare(`DELETE FROM profiles WHERE campaign=? AND pokemon=? AND ${guard}`).bind(c,pid,...args),
+      db.prepare(`DELETE FROM holders WHERE campaign=? AND pokemon=? AND ${guard}`).bind(c,pid,...args),
+      db.prepare(`INSERT INTO wild_profiles(campaign,pokemon,rank_index,porygon,profile,blocked) SELECT ?,?,?,?,?,NULL WHERE ${guard}
+        ON CONFLICT(campaign,pokemon) DO UPDATE SET rank_index=excluded.rank_index,porygon=excluded.porygon,profile=excluded.profile,blocked=NULL`)
+        .bind(c,pid,rankIndex(card.rank),newPorygon,nextProfile,...args)
+    );
   }else if(owner!==null&&nextOwner===null&&state&&bagSnapshot){
     writes.push(
       // Delete profiles before holders because profiles.pokemon references holders(campaign,pokemon).
@@ -601,7 +629,10 @@ async function insertPokemon(db:D1Database,m:Member,account:string,data:Insert){
   if(!slot||!Number.isSafeInteger(slot)||slot<1||group?.some(p=>p.values.slotNumber===slot))fail(409,'INVALID_SLOT');
   if(group&&!reserve&&group.length>=6)fail(409,'TEAM_FULL','Squadra piena o slot non valido.');
   const version=crypto.randomUUID();
-  Object.assign(card,{id:'db-pkmn-'+id,dbId:id,trainerId:owner,slotNumber:slot,progressionVersion:version});
+  // trainerId riflette la proprietà effettiva della copia: se non c'è stato di squadra la copia
+  // è selvatica (anche per i residui senza roster), altrimenti un trainerId obsoleto la
+  // renderebbe di nuovo non caricabile.
+  Object.assign(card,{id:'db-pkmn-'+id,dbId:id,trainerId:state?owner:null,slotNumber:slot,progressionVersion:version});
   const scene=source===null&&!reserve?await planTeamScene(db,c,[{id,name:card.name,trainer:owner,reserve}]):null;
   const profile=project(card,JSON.stringify({megaSummary,spriteUrl:card.spriteUrl}),[...playerFields,'dbId','id','campaignEffects','pendingProgression',
     'potionStabilized','heldItemId','heldInventoryId','heldItemName','pokeballItemId','pokeballName','modifiers']);
