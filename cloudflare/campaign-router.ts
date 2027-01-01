@@ -63,7 +63,8 @@ campaignRouter.on(['POST','PATCH'],'/admin/users/:id?',async(c,next)=>{
   const [prior,result]=await db.batch<{role:string|null;revision:string|null;verified:number;available:number}>([
     db.prepare(`SELECT m.role,m.revision,a.active AND a.google_sub<>'' AND a.google_sub NOT LIKE 'invite:%' verified,
       EXISTS(SELECT 1 FROM trainers WHERE campaign=? AND id=? AND trainerType='PG'
-        AND EXISTS(SELECT 1 FROM trainer_sheets ts WHERE ts.campaign=trainers.campaign AND ts.trainer=trainers.id)) available
+        AND EXISTS(SELECT 1 FROM trainer_sheets ts WHERE ts.campaign=trainers.campaign AND ts.trainer=trainers.id
+          AND coalesce(CAST(ts.summary->>'$.is_archived' AS INTEGER),0)=0)) available
       FROM accounts a LEFT JOIN members m ON m.account=a.id AND m.campaign=? WHERE a.id=?`).bind(campaign,pg,campaign,uid),
     db.prepare(`INSERT INTO members(campaign,account,role,trainer,revision,revoked,pending)
       SELECT ?,a.id,'trainer',CASE WHEN ? THEN m.trainer ELSE ? END,'1',?,?
@@ -72,7 +73,8 @@ campaignRouter.on(['POST','PATCH'],'/admin/users/:id?',async(c,next)=>{
         AND (?=0 OR m.account IS NOT NULL)
         AND (?=0 OR (a.active=1 AND a.google_sub<>'' AND a.google_sub NOT LIKE 'invite:%'))
         AND (?=1 OR ? IS NULL OR EXISTS(SELECT 1 FROM trainers WHERE campaign=? AND id=? AND trainerType='PG'
-          AND EXISTS(SELECT 1 FROM trainer_sheets ts WHERE ts.campaign=trainers.campaign AND ts.trainer=trainers.id)))
+          AND EXISTS(SELECT 1 FROM trainer_sheets ts WHERE ts.campaign=trainers.campaign AND ts.trainer=trainers.id
+            AND coalesce(CAST(ts.summary->>'$.is_archived' AS INTEGER),0)=0)))
         AND EXISTS(SELECT 1 FROM (${membershipSQL}) x JOIN sessions s ON s.account=x.account
           JOIN accounts u ON u.id=s.account AND u.revision=s.revision
           WHERE x.account=? AND x.campaignId=? AND x.role='master' AND x.status='active'
