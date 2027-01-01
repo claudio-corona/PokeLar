@@ -693,7 +693,7 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
     </ListTools>
     <CompactTable headings={['Allenatore', 'Tipo', 'Codice TRNR', '']}>
       {shown.map((trainer) => <tr key={trainer.id} className="hover:bg-cyan-950/35">
-        <td className="px-3 py-1.5 font-medium"><button type="button" className="text-left text-cyan-200 hover:underline" onClick={()=>onQuick({kind:'trainer',id:Number(trainer.id)})}>{trainer.name}</button></td>
+        <td className="px-3 py-1.5 font-medium"><button type="button" className="text-left text-cyan-200 hover:underline" onClick={()=>onQuick({kind:'trainer',id:Number(trainer.id)})}>{trainer.name}</button>{trainer.residual?<span className="ml-1.5 rounded bg-rose-950/70 px-1.5 py-0.5 text-[10px] text-rose-300" title="Riga allenatore residua (scheda assente): eliminabile">residuo</span>:null}</td>
         <td className="px-3 py-1.5 text-cyan-300">{trainer.trainer_type}</td>
         <td className="px-3 py-1.5 font-mono text-slate-400">{trainer.trnr_code}</td>
         <td className="px-3 py-1.5 text-right"><button className={button} disabled={busy}

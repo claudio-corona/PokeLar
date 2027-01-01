@@ -769,6 +769,8 @@ export interface AdminTrainerListRow {
   inventory_count: number;
   dex_caught_count: number;
   linked_emails: string | null;
+  // 1 per gli allenatori residui (riga trainers senza scheda: residui di eliminazioni parziali).
+  residual?: number;
 }
 
 export interface OperationLogEntry {

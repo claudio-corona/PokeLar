@@ -82,7 +82,7 @@ export default function CampaignRosterWorkspace({client,membership,onRosterChang
       {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
       {busy&&<p role="status" className="text-xs">Caricamento…</p>}
       {master&&<CompactTable headings={['Nome','Tipo','TRNR','']}>
-        {rows.map(t=><tr key={t.id}><td className="p-2 break-words"><button type="button" className="text-cyan-200 text-left hover:underline" onClick={()=>setQuick({kind:'trainer',id:Number(t.id)})}>{t.name}</button></td><td className="p-2">{t.trainer_type}</td><td className="p-2 break-words">{t.trnr_code}</td><td className="p-2"><button className={silphSecondary} disabled={busy} onClick={()=>void run(async()=>{
+        {rows.map(t=><tr key={t.id}><td className="p-2 break-words"><button type="button" className="text-cyan-200 text-left hover:underline" onClick={()=>setQuick({kind:'trainer',id:Number(t.id)})}>{t.name}</button>{t.residual?<span className="ml-1 rounded bg-rose-950/70 px-1 text-[10px] text-rose-300" title="Riga allenatore residua (scheda assente)">residuo</span>:null}</td><td className="p-2">{t.trainer_type}</td><td className="p-2 break-words">{t.trnr_code}</td><td className="p-2"><button className={silphSecondary} disabled={busy} onClick={()=>void run(async()=>{
           setForm(null);setPokemonDraft(null);setBundle(null);const res=await client.scoped<{trainer:CloudTrainerBundle}>('/api/admin/trainers/'+t.id);
           if(alive.current)setBundle(res.trainer);
         })}>Apri</button></td></tr>)}

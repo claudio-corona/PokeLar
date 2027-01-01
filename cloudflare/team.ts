@@ -39,6 +39,31 @@ export async function members(db:D1Database,m:Member,t:string,state:State,invent
     return p;
   });
 }
+// Residuo di eliminazione parziale: scheda e stato squadra possono essere incoerenti, pertanto
+// la squadra viene ricostruita da holders+profili (valori vivi dal roster se ancora presente),
+// senza il controllo di coerenza squadra/roster di members().
+export async function residualMembers(db:D1Database,m:Member,t:string,inventory:Awaited<ReturnType<typeof bag>>){
+  const data=await db.prepare(`SELECT p.profile,p.pokemon,p.rank_index rank,p.porygon,s.rank_index ownerRank,s.device,
+    (SELECT j.value FROM json_each(r.state,'$.pokemon') j WHERE j.value->>'$.values.dbId'=p.pokemon) entry,
+    CASE WHEN ?='master' THEN p.master_notes END masterNotes
+    FROM holders h JOIN profiles p ON h.campaign=p.campaign AND h.pokemon=p.pokemon
+    LEFT JOIN roster r ON r.campaign=h.campaign AND r.trainer=h.trainer
+    LEFT JOIN team_settings s ON s.campaign=h.campaign AND s.trainer=h.trainer WHERE h.campaign=? AND h.trainer=?`)
+    .bind(m.role,m.campaignId,t).all<{profile:string;pokemon:number;rank:number|null;ownerRank:number|null;
+      porygon:number;device:number|null;entry:string|null;masterNotes:string|null}>();
+  return data.results.map((row)=>{
+    const values=row.entry===null?null:(JSON.parse(row.entry) as {values:Record<string,unknown>}).values;
+    const p={...JSON.parse(row.profile),...(values??{}),masterNotes:row.masterNotes};
+    p.disobedience=disobedienceLevel(row.rank,row.ownerRank);
+    if(p.megaSummary){
+      const device=inventory.items.find(i=>i.dbId===row.device&&i.quantity>0);
+      p.megaSummary.deviceName=device?.name??null;
+      p.megaSummary.invalidDevice=!!row.device&&!device;
+      for(const form of p.megaSummary.forms)form.stoneEquipped=!!p.heldInventoryId&&!!form.stoneName&&p.heldItemName===form.stoneName;
+    }
+    return p;
+  });
+}
 export async function gift(db:D1Database,m:Member,account:string,pid:number,req:Request){
   const source=Number(m.trainerId);
   if(m.role!=='trainer'||!source)fail(403,'TRAINER_REQUIRED');
@@ -53,12 +78,13 @@ export async function masterTransfer(db:D1Database,m:Member,account:string,pid:n
   const body=await req.json<{targetTrainerId:number;isReserve?:boolean}>();
   if(!Number.isSafeInteger(pid)||!Number.isSafeInteger(body?.targetTrainerId)||body.targetTrainerId<1||
       (body.isReserve!==undefined&&typeof body.isReserve!=='boolean'))fail(400,'INVALID_DESTINATION');
-  const row=await db.prepare(`SELECT h.trainer,a.card->>'$.trainerId' originalOwner FROM admin_pokemon a
+  // holders è l'unica fonte autorevole della proprietà: un card specchio con un allenatore
+  // ormai inesistente (residuo) non blocca il trasferimento, che parte dal pool selvatico.
+  const row=await db.prepare(`SELECT h.trainer FROM admin_pokemon a
     LEFT JOIN holders h ON h.campaign=a.campaign AND h.pokemon=a.pokemon
     WHERE a.campaign=? AND a.pokemon=? AND EXISTS(SELECT 1 FROM imports WHERE name='adminPokemon')`)
-    .bind(m.campaignId,pid).first<{trainer:number|null;originalOwner:number|null}>();
+    .bind(m.campaignId,pid).first<{trainer:number|null}>();
   if(!row)fail(404,'POKEMON_NOT_AVAILABLE');
-  if(row.trainer===null&&row.originalOwner!==null)fail(409,'TRAINER_NOT_AVAILABLE');
   return transfer(db,m,account,pid,row.trainer,body.targetTrainerId,body.isReserve??false,null);
 }
 
@@ -114,6 +140,9 @@ async function transfer(db:D1Database,m:Member,account:string,pid:number,source:
       SELECT w.campaign,w.pokemon,w.rank_index,w.porygon,w.profile,a.card->>'$.masterNotes'
       FROM wild_profiles w JOIN admin_pokemon a USING(campaign,pokemon)
       WHERE w.campaign=? AND w.pokemon=? AND changes()=1`).bind(c,pid));
+    // Il claim toglie il Pokémon dal pool selvatico: la riga wild_profiles va rimossa nella stessa
+    // catena (changes()=1), altrimenti un possessedore resterebbe elencato due volte.
+    saved.push(db.prepare('DELETE FROM wild_profiles WHERE campaign=? AND pokemon=? AND changes()=1').bind(c,pid));
   }
   if(b.pokemon.some(p=>p.values.dbId===pid))fail(409,'ROSTER_STALE');
   const group=b.pokemon.filter(p=>p.values.isReserve===reserve);

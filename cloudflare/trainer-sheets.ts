@@ -22,7 +22,7 @@ export async function trainerIndex(db:D1Database,m:Member){
     WHERE s.campaign=? ORDER BY s.summary->>'$.is_archived',s.summary->>'$.trainer_type',s.summary->>'$.name' COLLATE NOCASE,s.trainer`)
     .bind(m.campaignId).all<{summary:string;override_id:number|null;asset:number|null;imported:number|null;name:string|null;trnrCode:string|null;trainerType:string;rank:string|null;
       hp:number|null;hpMax:number;will:number;willMax:number;active:number;reserve:number;caught:number;inventory:number|null;pokedollars:number|null}>();
-  return {trainers:rows.results.map(r=>{
+  const mapped=rows.results.map(r=>{
     const summary=JSON.parse(r.summary);
     if(r.override_id)summary.image_url=r.asset?personalPortraitUrl(r.asset):null;
     else if(r.imported)summary.image_url='/api/media/admin/portrait/'+r.imported;
@@ -32,7 +32,32 @@ export async function trainerIndex(db:D1Database,m:Member){
     if(r.hp!==null)Object.assign(summary,{hp_current:r.hp,hp_max:r.hpMax,will_current:r.will,will_max:r.willMax,
       team_count:r.active,reserve_count:r.reserve});
     return summary;
-  })};
+  });
+  // Residui di eliminazioni parziali: allenatori senza scheda restano visibili (ed eliminabili)
+  // dal Master, marcati come residuali.
+  const leftover=await db.prepare(`SELECT t.id,t.name,t.trnrCode,t.trainerType,t.rank,
+    r.state->>'$.trainer.hpCurrent' hp,r.state->>'$.trainer.hpMax' hpMax,
+    r.state->>'$.trainer.willCurrent' will,r.state->>'$.trainer.willMax' willMax,
+    (SELECT count(*) FROM json_each(r.state,'$.pokemon') WHERE value->>'$.values.isReserve'=0) active,
+    (SELECT count(*) FROM json_each(r.state,'$.pokemon') WHERE value->>'$.values.isReserve'=1) reserve,
+    (SELECT count(*) FROM pokedex d WHERE d.campaign=t.campaign AND d.trainer=t.id AND d.caught=1) caught,
+    json_array_length(b.items) inventory,bal.pokedollars,o.trainer override_id,o.asset,p.trainer imported
+    FROM trainers t
+    LEFT JOIN scene_portrait_overrides o ON o.campaign=t.campaign AND o.trainer=t.id
+    LEFT JOIN scene_portraits p ON p.campaign=t.campaign AND p.trainer=t.id
+    LEFT JOIN roster r ON r.campaign=t.campaign AND r.trainer=t.id
+    LEFT JOIN bags b ON b.campaign=t.campaign AND b.trainer=t.id
+    LEFT JOIN trainer_balances bal ON bal.campaign=t.campaign AND bal.trainer=t.id
+    WHERE t.campaign=? AND NOT EXISTS(SELECT 1 FROM trainer_sheets s WHERE s.campaign=t.campaign AND s.trainer=t.id)
+    ORDER BY t.name COLLATE NOCASE,t.id`).bind(m.campaignId).all<{id:number;name:string;trnrCode:string|null;trainerType:string;rank:string|null;
+      hp:number|null;hpMax:number;will:number;willMax:number;active:number;reserve:number;caught:number;inventory:number|null;pokedollars:number|null;
+      override_id:number|null;asset:number|null;imported:number|null}>();
+  return {trainers:[...mapped,...leftover.results.map(r=>({
+    id:r.id,name:r.name,trnr_code:r.trnrCode??'',trainer_type:r.trainerType,rank_label:r.rank,age:null,nature:null,
+    image_url:r.override_id?(r.asset?personalPortraitUrl(r.asset):null):(r.imported?'/api/media/admin/portrait/'+r.imported:null),
+    hp_current:r.hp,hp_max:r.hpMax,will_current:r.will,will_max:r.willMax,pokedollars:r.pokedollars,
+    is_archived:0,team_count:r.active,reserve_count:r.reserve,inventory_count:r.inventory,dex_caught_count:r.caught,
+    linked_emails:null,residual:1}))]};
 }
 
 type DexEntry={speciesId:number;seen:boolean;caught:boolean;notes?:string|null};

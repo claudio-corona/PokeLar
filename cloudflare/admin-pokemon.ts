@@ -36,6 +36,13 @@ export async function adminPokemon(db:D1Database,m:Member,id:number|null){
     if(row.trainer!==null){
       if(!row.currentValues||row.trainerName===null)fail(409,'ROSTER_STALE');
       Object.assign(card,JSON.parse(row.currentValues),{trainerId:row.trainer,trainerName:row.trainerName,trnrCode:row.trnrCode});
+    }else{
+      // Selvatico: holders è l'unica fonte autorevole della proprietà; i riferimenti
+      // denormalizzati residui nel card vengono allineati a null così la vista non mostra un
+      // allenatore inesistente.
+      card.trainerId=null;
+      card.trainerName=null;
+      card.trnrCode=null;
     }
     if(card.skills)card.skills=filterRemovedPokemonSkills(card.skills as Record<string,unknown>);
     return card;

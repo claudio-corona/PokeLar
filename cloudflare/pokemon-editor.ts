@@ -217,13 +217,23 @@ async function loadPokemon(db:D1Database,m:Member,pid:number){
   const owner=row.trainer,state:State|null=row.state?JSON.parse(row.state):null;
   const entry=state?.pokemon.find(p=>p.values.dbId===pid);
   const card:Card=JSON.parse(row.card);
-  // Un holder il cui allenatore non ha più la riga roster (residuo di schede eliminate prima
-  // della correzione) resta caricabile così il Master può riassegnarlo; un disallineamento
-  // reale squadra/roster continua a fallire.
-  if(owner!==null&&row.revision!==null&&!entry||owner===null&&card.trainerId!=null)fail(409,'ROSTER_STALE');
+  // Il card è uno specchio della proprietà: per un selvatico (nessun holder) i riferimenti
+  // denormalizzati vengono allineati subito, così vista e salvataggio non riportano più un
+  // allenatore inesistente (residui di eliminazioni parziali).
+  const cardOwner=card.trainerId==null?null:Number(card.trainerId);
+  if(owner===null){
+    card.trainerId=null;
+    card.trainerName=null;
+    card.trnrCode=null;
+  }
+  // L'holder è l'unica fonte autorevole della proprietà: un holder il cui allenatore non ha più
+  // la riga roster (residuo di schede eliminate prima della correzione) resta caricabile così il
+  // Master può riassegnarlo; un disallineamento reale squadra/roster continua a fallire. Un
+  // selvatico non viene mai bloccato dal suo card specchio.
+  if(owner!==null&&row.revision!==null&&!entry)fail(409,'ROSTER_STALE');
   if(row.blocked||entry?.transferBlock||entry?.mega||card._battleMega)fail(409,'POKEMON_LOCKED','Scheda temporaneamente bloccata.');
   const progress=(entry?.values.progression??JSON.parse(row.progression)) as Progress;
-  return {row:{...row,profile:row.profile,progression:row.progression,dex:row.dex},owner,state,entry,card,progress};
+  return {row:{...row,profile:row.profile,progression:row.progression,dex:row.dex},owner,state,entry,card,progress,cardOwner};
 }
 
 export async function editPokemon(db:D1Database,m:Member,account:string,pid:number,req:Request){
@@ -231,7 +241,7 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
   if(!Number.isSafeInteger(pid))fail(404,'POKEMON_NOT_AVAILABLE');
   const body=fields(await req.json()),c=m.campaignId;
   if('dbId' in body&&body.dbId!==pid)fail(400,'INVALID_POKEMON_ID');
-  const {row,owner,state,entry,card,progress}=await loadPokemon(db,m,pid);
+  const {row,owner,state,entry,card,progress,cardOwner}=await loadPokemon(db,m,pid);
   if(!body.progressionVersion||body.progressionVersion!==card.progressionVersion)
     fail(409,'PROGRESSION_CHANGED','La progressione è cambiata. Riapri la scheda prima di salvare.');
   const keys=Object.keys(body).filter(k=>!['dbId','progressionVersion','expectedSkills'].includes(k));
@@ -481,6 +491,9 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
         .bind(JSON.stringify(state),c,owner,...args));
     }
   }else if(owner===null&&nextOwner!==null&&destState){
+    // Se il vecchio card specchio puntava allo stesso destinatario, il suo roster obsoleto può
+    // elencare ancora questo Pokémon: la voce va esclusa prima di costruire il nuovo stato.
+    if(cardOwner===nextOwner)destState.pokemon=destState.pokemon.filter(p=>p.values.dbId!==pid);
     writes.push(
       db.prepare(`INSERT INTO holders(campaign,trainer,pokemon,name,blocked) SELECT ?,?,?,?,NULL WHERE ${guard}`)
         .bind(c,nextOwner,pid,card.name,...args),
@@ -542,6 +555,17 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
     );
   }else{
     fail(409,'ROSTER_STALE');
+  }
+  // Residui di eliminazioni parziali possono lasciare il Pokémon ancora elencato nel roster del
+  // vecchio allenatore (holder ormai assente): la voce obsoleta viene rimossa da qui, così il
+  // roster residuo non blocca più la vista squadra di quel trainer.
+  if(owner===null&&cardOwner!==null){
+    writes.push(db.prepare(`UPDATE roster SET revision=revision+1,
+      state=json_set(state,'$.pokemon',coalesce((SELECT json_group_array(value) FROM json_each(state,'$.pokemon')
+        WHERE CAST(value->>'$.values.dbId' AS INTEGER)<>?),json_array()))
+      WHERE campaign=? AND trainer=? AND ${guard}
+      AND EXISTS(SELECT 1 FROM json_each(state,'$.pokemon') WHERE CAST(value->>'$.values.dbId' AS INTEGER)=?)`)
+      .bind(c,pid,cardOwner,...args,c,pid));
   }
   writes.push(
     db.prepare(`UPDATE dex_members SET profile=? WHERE campaign=? AND pokemon=? AND ${guard}`)

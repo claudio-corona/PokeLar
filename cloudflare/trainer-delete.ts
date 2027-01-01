@@ -2,7 +2,7 @@ import {fail,membershipSQL,type Member} from './auth.ts';
 import {teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 
 type BagItem={quantity:number;equippedTo?:{pokemonId:number}[]};
-type Scene={revision:number;pokemon?:{trainer_id:number|null}[];positions?:{pokemon_id:number|null;revision:number;pokemon_mode:string|null}[]};
+type Scene={revision:number;pokemon?:{id?:number;trainer_id:number|null}[];positions?:{pokemon_id:number|null;revision:number;pokemon_mode:string|null}[]};
 
 // Trainer deletion mirrors pokelar_delete_trainer() from public/api (PHP spec): confirm the sheet
 // with name/pokemonIds/inventoryToken, block on started activities, equipment linked to another
@@ -33,12 +33,20 @@ const guardRosterSQL=`${guardHead} AND ${guardNoBags} AND ${guardRoster} ${guard
 const guardTrainerSQL=`${guardHead} AND ${guardNoBags} AND ${guardNoRoster} ${guardTail}`;
 
 // A released Pokémon leaving the team keeps its map place: following its owner becomes staying in
-// place, like planTeamScene's non-reserve path (team-scene.ts).
+// place, like planTeamScene's non-reserve path (team-scene.ts). The affected set also covers scene
+// members whose trainer_id points at the deleted trainer but who are not in the team (residues of
+// partially deleted trainers), so their follow positions become stay as well.
 function releaseScene(before:string,tid:number,ids:number[]){
   const scene:Scene=JSON.parse(before);
-  for(const member of scene.pokemon??[])if(Number(member.trainer_id)===tid)member.trainer_id=null;
+  const affected=new Set(ids);
+  for(const member of scene.pokemon??[]){
+    if(Number(member.trainer_id)===tid){
+      member.trainer_id=null;
+      if(member.id!==undefined)affected.add(Number(member.id));
+    }
+  }
   for(const position of scene.positions??[]){
-    if(position.pokemon_id!==null&&ids.includes(Number(position.pokemon_id))&&position.pokemon_mode==='follow'){
+    if(position.pokemon_id!==null&&affected.has(Number(position.pokemon_id))&&position.pokemon_mode==='follow'){
       position.pokemon_mode='stay';
       position.revision=Number(position.revision)+1;
     }
@@ -81,7 +89,11 @@ export async function deleteTrainer(db:D1Database,m:Member,account:string,id:str
   if(equipped.length){
     const held=await db.prepare(`SELECT pokemon,trainer FROM holders WHERE campaign=? AND pokemon IN (SELECT CAST(value AS INTEGER) FROM json_each(?))`).bind(c,JSON.stringify(equipped)).all<{pokemon:number;trainer:number}>();
     const owner=new Map(held.results.map(h=>[h.pokemon,h.trainer]));
-    if(equipped.some(p=>owner.get(p)!==tid))fail(409,'EQUIPMENT_LINKED','Equipaggiamento collegato a un altro personaggio. Controlla la Borsa.');
+    // L'equipaggiamento conta come collegato solo se il Pokémon ha un holder reale: un Pokémon
+    // selvatico residuo (holder assente, ad esempio residuo di un'eliminazione parziale) non
+    // appartiene a nessun altro personaggio e il riferimento scompare insieme alla borsa.
+    if(equipped.some(p=>{const holder=owner.get(p);return holder!==undefined&&holder!==tid;}))
+      fail(409,'EQUIPMENT_LINKED','Equipaggiamento collegato a un altro personaggio. Controlla la Borsa.');
   }
   const locked=await db.prepare(`SELECT 1 FROM pokemon_training_locks l JOIN holders h ON h.campaign=l.campaign AND h.pokemon=l.pokemon WHERE l.campaign=? AND h.trainer=? LIMIT 1`).bind(c,tid).first();
   if(locked)fail(409,'TRAINING_ACTIVE','Concludi l’allenamento prima di eliminare il Pokémon.');

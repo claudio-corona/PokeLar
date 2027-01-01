@@ -7,7 +7,7 @@ import {changePersonalScreensaver,personalScreensaverUrl} from './screensaver-me
 import {effectiveTrainerSkills,projectItemTraits,itemProgressionKeys,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
 import {defenseModeJoin,isDefensiveTrait,projectDefense,type DefensiveTraits} from './defensive-traits.ts';
 import {config,type Module} from './devices.ts';
-import {members} from './team.ts';
+import {members,residualMembers} from './team.ts';
 import {bag,reorder,snapshot,changeEquipment} from './inventory.ts';
 import {entries} from './dex.ts';
 import {fail,membershipSQL,type Env,type Member} from './auth.ts';
@@ -205,12 +205,23 @@ export function projectRoster(trainerStatus:Fields|null,pokemonCards:Fields[],cl
 
 export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:number){
   const column=m.role==='master'?'master_sheet':'player_sheet';
-  const base=await env.DB.prepare(`SELECT ${column},
+  let base=await env.DB.prepare(`SELECT ${column},
     (SELECT rank FROM trainers t WHERE t.campaign=trainer_sheets.campaign AND t.id=trainer_sheets.trainer) liveRank,
     (SELECT charge FROM batteries b WHERE b.campaign=trainer_sheets.campaign AND b.trainer=trainer_sheets.trainer) charge,
     (SELECT settings->>'$.defenseMode' FROM rules WHERE campaign=trainer_sheets.campaign) mode FROM trainer_sheets WHERE campaign=? AND trainer=?
     AND EXISTS(SELECT 1 FROM imports WHERE name='trainerSheets')`).bind(m.campaignId,id).first<Record<string,string>>();
-  if(!base?.[column])fail(503,'TRAINER_IMPORT_REQUIRED');
+  let residual=false;
+  if(!base?.[column]){
+    // Residuo di eliminazione parziale: la scheda è sparita ma la riga allenatore e il roster
+    // restano. Il Master può comunque aprire la vista (sola lettura ed eliminazione); lo specchio
+    // viene ricostruito dalla riga trainers, i valori vivi dal roster.
+    if(m.role!=='master')fail(503,'TRAINER_IMPORT_REQUIRED');
+    const live=await env.DB.prepare('SELECT name,trnrCode,trainerType,rank FROM trainers WHERE campaign=? AND id=?')
+      .bind(m.campaignId,id).first<{name:string;trnrCode:string|null;trainerType:string;rank:string}>();
+    if(!live)fail(404,'TRAINER_NOT_AVAILABLE');
+    base={[column]:JSON.stringify({trainerStatus:{name:live.name,trnrCode:live.trnrCode,trainerType:live.trainerType,rank:live.rank},members:[],pokelarConfig:{installedSlots:[]}})};
+    residual=true;
+  }
   const trainer=JSON.parse(base[column]) as {trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}};
   // Il rango vivo (colonna trainers, come rank_label in PHP) prevale sullo specchio della scheda.
   if(typeof base.liveRank==='string')trainer.trainerStatus.rank=base.liveRank;
@@ -266,7 +277,7 @@ export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:n
       });
     }catch{}
   }
-  trainer.trainerStatus.batteryPercent=base.charge===null?null:Number(base.charge);
+  trainer.trainerStatus.batteryPercent=base.charge==null?null:Number(base.charge);
   if(balance!==null)trainer.trainerStatus.pokedollars=balance;
   if(portrait){
     trainer.trainerStatus.imageUrl=portrait.has_override
@@ -275,7 +286,7 @@ export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:n
   }
   if(screensaver)trainer.trainerStatus.screensaverUrl=screensaver.asset===null?screensaver.preset:personalScreensaverUrl(screensaver.asset);
   trainer.pokelarConfig=config(state.modules);
-  trainer.members=await members(env.DB,m,id,state,inventory);
+  trainer.members=residual?await residualMembers(env.DB,m,id,inventory):await members(env.DB,m,id,state,inventory);
   projectRoster(trainer.trainerStatus,trainer.members,clock,effects.results,defenses.results,progressions.results);
   deriveTrainer(trainer.trainerStatus,base.mode??'tabletop');
   trainer.members.sort((a,b)=>Number(a.isReserve)-Number(b.isReserve)||a.slotNumber-b.slotNumber);
