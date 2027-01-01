@@ -82,14 +82,18 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
     try {
       const payload = JSON.stringify([id,action,data]);
       if (lastRequest.current?.payload !== payload) lastRequest.current = {payload,id:crypto.randomUUID(),revision:battle?.revision};
-      if(campaignClient) await request(battleEndpoint(id),'POST',{
-        ...data, action, requestId:lastRequest.current.id, expectedRevision:lastRequest.current.revision,
-      });
-      else await sendBattle(id,action,data,lastRequest.current.id);
+      const command={...data,expectedRevision:lastRequest.current.revision};
+      const result=campaignClient
+        ? await request<{pendingId?:string}>(battleEndpoint(id),'POST',{...command,action,requestId:lastRequest.current.id})
+        : await sendBattle(id,action,command,lastRequest.current.id) as {pendingId?:string};
       lastRequest.current = null;
       readGeneration.current++;
       setSyncPending(true);
       await refreshBattle(id);
+      if(action==='submit'&&data.kind==='move'&&result?.pendingId&&(overlay==='action'||overlay==='priority')){
+        setPendingId(result.pendingId);
+        setOverlay(current=>current===overlay?'resolve':current);
+      }
       if (['settings','start','pause','resume','end'].includes(action)) {
         await loadList().catch(() => setNotice('Azione registrata. L’elenco degli incontri non è stato aggiornato.'));
       }
@@ -134,6 +138,12 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
     } catch (reason) { setError(String(reason)); }
     finally { running.current=false; setBusy(false); }
   };
+  const previousActor=useRef<string|null|undefined>(undefined);
+  useEffect(()=>{
+    const previous=previousActor.current;
+    previousActor.current=battle?.state.activeKey;
+    if(previous&&previous!==battle?.state.activeKey&&(!overlay||overlay==='resolve'))setSelected(current=>current===previous?'':current);
+  },[battle?.state.activeKey,overlay]);
   const combatant = battle?.state.participants.find((entry) => entry.key === (selected || battle.state.activeKey));
   const availablePokemon = battle?.state.participants.filter((entry) => entry.active && entry.pokemon) ?? [];
   const changeId = (next: number) => {
@@ -746,7 +756,8 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
   const [response, setResponse] = useState('');
   const pending = Object.values(battle.state.pending);
   const attacking = battle.state.participants.find((entry) => entry.key === action.key);
-  const subject = battle.state.participants.find((entry) => entry.key === defender);
+  const subject = !action.responsesByTarget?.[defender] && !action.damageByTarget?.[defender] &&
+    action.availableDefenses?.[defender]?.length!==0 && battle.state.participants.find(entry=>entry.key===defender);
   const defenseOptions = action.availableDefenses?.[defender] ?? (action.move?.abilityCannotEvadeTargets?.includes(defender)
     ? action.defenseOptions?.filter((option) => option !== 'evade')
     : action.defenseOptions);
@@ -782,7 +793,7 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
               onClick={() => { setDefender(''); setResponse(entry.id); }}><Shield size={14} /> {entry.label}</button>)}
             {outcome && <span className="text-xs text-cyan-200">{outcome.kind === 'noDefense' ? 'Nessuna risposta'
               : outcome.kind === 'evade' ? (outcome.passed ? 'Evasione riuscita' : 'Evasione fallita')
-                : (outcome.passed ? 'Contrasto riuscito' : 'Contrasto fallito')}</span>}
+                : ['clash','specialClash'].includes(outcome.kind) ? (outcome.passed ? 'Contrasto riuscito' : 'Contrasto fallito') : 'Reazione registrata'}</span>}
             {!action.askFate && action.availableDefenses?.[key]?.length!==0 && !linked.length && !outcome && !action.damageByTarget?.[key] && <button type="button" className={tacticalButton}
               onClick={() => { setResponse(''); setDefender(key); }}>Decidi risposta</button>}
           </li>;
@@ -887,6 +898,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const staged = action?.damageByTarget?.[target];
   const response = action?.responsesByTarget?.[target];
   const awaitingDefense = !!action && (action.waitingForReaction || Object.values(battle.state.pending).some((entry) => entry.reactionTo === action.id && entry.reactionTiming !== 'late' && entry.key === target));
+  const blocked = action?.blockedByTarget?.[target] ?? (response?.passed && response.kind==='evade'?'evade':
+    response?.passed && ['clash','specialClash'].includes(response.kind)?'clash':null);
+  const needsReply = battle.state.combatRules?.autoRoll && !!action?.availableDefenses?.[target]?.length && !response && !staged;
   const defensive = action && ['evade','clash','specialClash'].includes(action.kind);
   const needsPrecision = isMove && (!action.roll || !action.targets.length);
   const passed = action?.roll?.passed === true && !action.fieldByTarget?.[target]?.missed;
@@ -903,7 +917,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const guaranteedSeal=capture?.itemProfile?.effects.some(e=>e.kind==='guaranteedSeal');
   const sealRoll = {...seal,pool:structuredPool ?? capture?.pool ?? capturePool,difficulty:capture?.difficulty ?? captureDifficulty,automatic:capture?.bonus ?? 0};
   const needsSeal = isCapture && action.roll?.passed && !captureDefended;
-  const canConfirm = !awaitingDefense && (isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove && (!action?.deferredSkill || Boolean(action.roll)) || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged)));
+  const canConfirm = !awaitingDefense && (isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove && (!action?.deferredSkill || Boolean(action.roll)) || Boolean(target) && !needsPrecision && passed && !needsReply && (support || !!blocked || Boolean(staged)));
   const targetMember = battle.state.participants.find((entry) => entry.key === target);
   const victim = targetMember?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
@@ -1043,7 +1057,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           {needsPrecision ? <p className="text-xs text-slate-400">Completa la precisione per accedere al danno.</p>
             : !passed ? <p className="text-xs text-slate-400">La mossa non ha colpito.</p>
             : awaitingDefense ? <p className="text-sm text-amber-200">Risolvi prima le azioni con precedenza.</p>
-            : response?.passed ? <p className="text-sm text-cyan-200">{response.kind === 'evade'
+            : needsReply ? <p className="text-sm text-amber-200">In attesa della difesa. Il giocatore può rispondere oppure puoi usare «Decidi risposta».</p>
+            : blocked==='cover-full' ? <p className="text-sm text-cyan-200">Copertura completa · conferma senza danno.</p>
+            : blocked ? <p className="text-sm text-cyan-200">{blocked === 'evade'
               ? 'Evasione riuscita · danno ed effetti annullati.' : 'Contrasto riuscito · si applica il danno da Contrasto a entrambi.'}</p>
             : action.chargePreparation ? <p className="text-xs text-slate-400">Conferma la preparazione e conserva il tiro di precisione.</p>
             : support ? <p className="text-xs text-slate-400">Mossa di supporto · puoi confermare l’effetto.</p>
@@ -1095,7 +1111,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
             </>)}
         </section>
       </>}
-      {!isDeployment && !defensive && !isCapture && !response?.passed && <div className="grid grid-cols-2 gap-1 text-xs">
+      {!isDeployment && !defensive && !isCapture && !blocked && <div className="grid grid-cols-2 gap-1 text-xs">
         {!isMove && <label>Danno finale<input className={masterField} type="number" min={0} value={damage} onChange={(e) => setDamage(e.target.value)} /></label>}
         {!isMove && Number(damage) > 0 && <label>Fonte del danno
           <select className={masterField} value={damageSource} onChange={(e) => setDamageSource(e.target.value)}>
@@ -1113,19 +1129,19 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           <input type="checkbox" checked={activateHealing} onChange={(e) => setActivateHealing(e.target.checked)} /> {action.healingAmount < 0 ? 'Megalancio · cura completa' : `Cura fino a ${action.healingAmount} PS`} · 1 Will
         </label> : <label>Cure<input className={masterField} type="number" min={0} value={heal} onChange={(e) => setHeal(e.target.value)} /></label>}
       </div>}
-      {isMove && passed && canAbsorb && response?.kind !== 'evade' && <label className="flex items-center gap-2 text-xs">
+      {isMove && passed && canAbsorb && blocked !== 'evade' && <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={absorbHealing} onChange={(e) => setAbsorbHealing(e.target.checked)} /> {absorption} · Recupera 1 PS
       </label>}
       {isMove && passed && field?.counterAbsorption && <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={counterAbsorbHealing} onChange={(e) => setCounterAbsorbHealing(e.target.checked)} /> {field.counterAbsorption} · L’attaccante recupera 1 PS
       </label>}
-      {isMove && passed && response?.kind !== 'evade' && field?.contactDamage && <label className="flex items-center gap-2 text-xs">
+      {isMove && passed && blocked !== 'evade' && field?.contactDamage && <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={contactDice} onChange={(e) => setContactDice(e.target.checked)} /> {field.contactDamage} · Tira 2 dadi invece di 1 danno
       </label>}
       {isMove && passed && field?.counterContactDamage && <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={counterContactDice} onChange={(e) => setCounterContactDice(e.target.checked)} /> {field.counterContactDamage} sul Contrasto · Tira 2 dadi invece di 1 danno
       </label>}
-      {isMove && passed && !response?.passed && <div className="flex flex-wrap gap-3 text-xs">
+      {isMove && passed && !blocked && <div className="flex flex-wrap gap-3 text-xs">
         {(optionalV6 || sacrifice) && <label className="flex gap-2 text-xs">
           <input type="checkbox" checked={sacrifice ? confirmSacrifice : activateHealing} onChange={event=>sacrifice ? setConfirmSacrifice(event.target.checked) : setActivateHealing(event.target.checked)} />
           {sacrifice ? 'Conferma il sacrificio' : v6==='sappy-seed' ? 'Attiva il danno di fine round · 1 Volontà' : 'Attiva l’effetto curativo · 1 Volontà'}

@@ -1206,7 +1206,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   applyRoundOrder(state,newEvents);
   syncAbilityWeather(state,new Set(Object.keys(state.participants)),newEvents);
   await resolveExtremeWeather(db,campaign,state,newEvents);
-  state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state)).find(k=>(state.participants[k].hpCurrent??0)>0)??null;
+  state.activeKey=currentTurnOrder(state).find(k=>(state.participants[k].hpCurrent??0)>0)??null;
 }
 
 function currentTurnOrder(state:BattleState){
@@ -1217,7 +1217,7 @@ async function continueAutomaticPass(db:D1Database,campaign:string,state:BattleS
   delete state.roundComplete;
   const {autoPass,autoRoll}=state.combatRules;
   if(status!=='active'||(!autoPass&&!autoRoll)||state.ambush||Object.keys(state.pending).length)return;
-  const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
+  const order=currentTurnOrder(state);
   if(!order.length)return;
   for(const effects of Object.values(state.combatEffects)){
     const special=effects as CombatEffectsEntry&{escapeOptions?:unknown;dance?:unknown;charge?:unknown};
@@ -2548,6 +2548,8 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       return target?.isPokemon?[[key,defenseChoices(state,p,target,counters.get(key)??[])]]:[];
     })):undefined;
     const plan=damageActions.includes(p)?damagePlan(state,p,reads):null;
+    const blockedByTarget=master&&p.kind==='move'?Object.fromEntries(p.targets.filter(key=>state.participants[key])
+      .map(key=>[key,moveBlocked(state,p,key)])):undefined;
     const timing=reactionRule(p);
     const blocked=!reactionReady(state,p)||pendingDefense(state,p,p.kind==='move'?'':p.key);
     return {
@@ -2557,7 +2559,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       ...(master&&effectProfile?.fieldRule?{fieldChoices:fieldChoices({mechanicsProfile:{mechanics:[effectProfile.fieldRule]}})}:{}),
       ...(effectProfile?.optionalEffect==='leech-seed'?{fieldChoices:fieldChoices({mechanicsProfile:{mechanics:[{kind:'leechSeed'}]}})}:{}),
       ...(effectProfile?.optionalEffect&&effectProfile.optionalEffect!=='leech-seed'?{mechanismV6:effectProfile.optionalEffect}:{}),
-      ...(master?{damageLadder,originalTargets,targetPenalties,availableDefenses,waitingForReaction:blocked,reactionTiming:timing?.timing}:{}),
+      ...(master?{damageLadder,originalTargets,targetPenalties,availableDefenses,blockedByTarget,waitingForReaction:blocked,reactionTiming:timing?.timing}:{}),
       ...(plan?{damageBonuses:plan.damageBonuses,fieldByTarget:plan.fieldByTarget,
         highestDefense:plan.highestDefense,
         conditionalDamageDice:{...plan.abilityModifiers,...(plan.itemDice?{strumento:plan.itemDice}:{})}}:{}),
@@ -2576,7 +2578,8 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       if(!reactionReady(state,p))continue;
       queue[p.id]={id:p.id,key:p.key,kind:p.kind,targets:p.targets,roll:p.roll,
         move:{category:damageCategory(p.move?.category)},chargePreparation:p.chargePreparation,
-        responsesByTarget:p.responsesByTarget,damageByTarget:p.damageByTarget};
+        responsesByTarget:Object.fromEntries(p.targets.filter(k=>p.responsesByTarget?.[k]||entry.blockedByTarget?.[k])
+          .map(k=>[k,{passed:!!entry.blockedByTarget?.[k]}])),damageByTarget:p.damageByTarget};
     }
     // Keep an explicit response cancellable until the Master client commits it.
     const declined=Object.values(queue).find(r=>r.kind==='noDefense'&&!byId.get(r.id)?.waitingForReaction);
@@ -2598,7 +2601,8 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
         target.active&&source.active&&!p.chargePreparation&&!p.hooks?.length&&!p.mechanic&&!p.move.heldLoss&&
         !p.effectProfile?.masterMove&&!p.effectProfile?.optionalEffect&&!p.effectProfile?.fieldRule&&
         !p.effectProfile?.advancedMove&&!p.effectProfile?.extras?.length&&!p.effectProfile?.drain&&
-        !p.effectProfile?.closeoutHit&&!p.move.contact&&!p.responsesByTarget?.[key]?.move&&
+        !p.effectProfile?.closeoutHit&&!p.responsesByTarget?.[key]?.move&&
+        p.responsesByTarget?.[key]?.kind!=='react'&&
         !hasAbility(source,'sheer-force','forzabruta')&&!hasAbility(target,'oblivious','indifferenza')&&
         !absorbsDamageByAbility(p.damageByTarget?.[key]?.details?.abilityImmunity as string|undefined);
       if(!v.waitingForReaction&&!pendingDefense(state,p,key)&&
@@ -2610,9 +2614,18 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
     .filter(e=>master||e.public!==false&&(
       typeof e.key!=='string'||state.participants[e.key]?.visible||state.participants[e.key]?.trainerId===myTrainer))
     .map(event=>{
-      if(master)return event;
+      // Show actual HP changes only on sheets this viewer controls.
+      const hpChanges=event.kind==='resolve'&&event.actionKind==='move'&&event.details
+        ?Object.entries(event.details as Record<string,{before?:number;after?:number}>).flatMap(([key,result])=>{
+          const target=state.participants[key];
+          if(!target||(!master&&(!myTrainer||target.trainerId!==myTrainer))||
+             typeof result?.before!=='number'||typeof result.after!=='number')return [];
+          return [{name:target.name,before:result.before,after:result.after}];
+        }):[];
+      const summary=hpChanges.length?{hpChanges}:{};
+      if(master)return {...event,...summary};
       const {details,applied,actionTargets,actionMoveId,...publicEvent}=event;
-      return publicEvent;
+      return {...publicEvent,...summary};
     });
 
   return {
@@ -5657,7 +5670,10 @@ export async function mutateBattle(
       }
       const order=currentTurnOrder(state);
       const index=state.activeKey?order.indexOf(state.activeKey):-1;
-      state.activeKey=state.ambush?(order[0]??null):order.length?order[(index+1)%order.length]:null;
+      await refreshTargetHp(db,campaign,state,()=>true);
+      // Keep the departing actor's position even if it just fainted.
+      const following=state.ambush?order:order.slice(index+1).concat(order.slice(0,index+1));
+      state.activeKey=following.find(k=>(state.participants[k].hpCurrent??0)>0)??null;
       state.ambush=null;
       state.turnSequence+=1;
       newEvents.push({kind:'turn',key:state.activeKey,label:'Turno successivo',public:false});
@@ -6323,7 +6339,7 @@ export async function mutateBattle(
       ...(move?.slug==='shell-trap'||move?.slug==='bide'?{chargePreparation:true}:{}),
       ...(chargeCount?{chargePreparation:true,chargeActions:chargeCount}:continuing?{chargeRelease:true}:{}),
       ...(continuing?{accuracyLocked:true,fatePrompt:false}:{}),
-      id,key,trainerId:p.trainerId??0,kind,deferredSkill,label:skillLabel??(kind==='recharge'?'Ricarica obbligatoria':(body.moveId!==undefined?move?.name:cleanText(body.label,120))||move?.name||kind),note:cleanText(body.note,500),
+      id,key,trainerId:p.trainerId??0,kind,deferredSkill,label:skillLabel??(kind==='noDefense'?'Nessuna risposta':kind==='evade'?'Schivata':kind==='recharge'?'Ricarica obbligatoria':(body.moveId!==undefined?move?.name:cleanText(body.label,120))||move?.name||kind),note:cleanText(body.note,500),
       ...(autoDefense?{autoDefense:true}:{}),
       ...(parent?{reactionRoot:parent.reactionRoot??parent.id}:{}),...(rule?{reactionRule:rule}:{}),
       targets,roll,module,actionKey:key,actionCost:isFree?0:1,countsAction:!isFree,
@@ -6958,7 +6974,11 @@ export async function mutateBattle(
     }else if((isDefense(pending.kind)||pending.kind==='react')&&pending.reactionTo&&state.pending[pending.reactionTo]){
       const parent=state.pending[pending.reactionTo];
       recordResponse(parent,pending,decision);
-      newEvents.push({kind:'reaction',label:`${source?.publicName??pending.key}: ${pending.kind}`,key:pending.key});
+      const passed=parent.responsesByTarget![pending.key].passed;
+      const outcome=pending.kind==='noDefense'?'Nessuna risposta':pending.kind==='evade'?'Schivata':
+        isClash(pending.kind)?'Contrasto':'Reazione';
+      newEvents.push({kind:'reaction',label:(source?.publicName??pending.key)+' · '+outcome+
+        (pending.kind==='noDefense'?'':passed?' · riuscita':' · fallita'),key:pending.key});
     }else if(pending.kind==='flee'&&source){
       if(decision!=='cancel'&&!await pursuitDamage(db,campaign,state,source,newEvents))decision='fail';
       if(decision==='apply'||decision==='hit'||decision==='confirm'){

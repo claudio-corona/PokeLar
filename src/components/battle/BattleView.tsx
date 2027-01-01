@@ -187,7 +187,7 @@ export function BattleLog({ battle }: { battle: Battle }) {
         {event.decision && <span className="ml-1 text-slate-400">· {{confirm:'risolta',cancel:'annullata',fail:'fallita'}[event.decision]}</span>}
         {event.note && <p className="break-words text-slate-300">{event.note}</p>}
         {event.roll && <RollLine roll={event.roll} />}
-        {Boolean(event.details?.damageRoll) && <RollLine roll={event.details?.damageRoll as Roll} />}
+        {!event.roll && Boolean(event.details?.damageRoll) && <RollLine roll={event.details?.damageRoll as Roll} />}
         {event.details && <CombatDamageBreakdown details={event.details as DamageDetails} />}
         {Boolean(event.details?.sealRoll) && <RollLine roll={event.details?.sealRoll as Roll} />}
         {Array.isArray(event.details?.roundEffects) && event.details.roundEffects.map((entry) => <p key={entry.key}>
@@ -213,6 +213,9 @@ export function BattleLog({ battle }: { battle: Battle }) {
         {['moveEffect','ability','abilityImmunity','shield'].map((key) => typeof event.details?.[key] === 'string' &&
           <p key={key} className="text-cyan-200">{String(event.details[key])}</p>)}
         {Array.isArray(event.details?.effectMessages) && event.details.effectMessages.map((message,index) => <p key={index}>{String(message)}</p>)}
+        {event.hpChanges?.map((change,i)=><p key={i} className="font-mono text-cyan-200">
+          {change.name} · PS {change.before} → {change.after}{change.after===0 && ' · K.O.'}
+        </p>)}
         {event.applied && <p>PS {event.applied.before} → {event.applied.after}</p>}
         {event.will && <p className="font-mono text-cyan-200">Volontà {event.will.before} → {event.will.after}
           {event.will.after === 0 && <span className="text-amber-200"> · Svenimento a fine scena</span>}</p>}
