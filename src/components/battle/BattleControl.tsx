@@ -107,6 +107,18 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
     }
     finally { setBusy(false); running.current = false; }
   };
+  const lastAuto=useRef('');
+  useEffect(()=>{
+    const step=battle?.state.automaticStep;
+    if(!battle||!step||readOnly||busy||running.current||syncPending||syncError||
+       battle.id!==id||battle.status!=='active'||!battle.state.combatRules?.autoRoll)return;
+    const stamp=JSON.stringify([id,battle.revision,step]);
+    if(lastAuto.current===stamp)return;
+    lastAuto.current=stamp;
+    const {action,...data}=step;
+    void execute(action,{...data,expectedRevision:battle.revision});
+  },[battle,id,readOnly,busy,syncPending,syncError]);
+
 
   useEffect(()=>{
     if(overlay==='resolve'&&battle?.state.combatRules?.autoRoll&&!Object.values(battle.state.pending).some(p=>p.id===pendingId))setOverlay(undefined);
@@ -203,11 +215,10 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
             <h2 className={tacticTitle}><Swords size={16} /> Azioni in attesa <span className="rounded bg-amber-950 px-1.5 text-amber-200">{Object.values(battle.state.pending).length}</span></h2>
             {!Object.values(battle.state.pending).length && <p className="text-xs text-slate-400">Nessuna richiesta.</p>}
             <div className="flex flex-wrap gap-2">
-              {Object.values(battle.state.pending).filter((action) => !action.reactionTo ||
-                !Object.values(battle.state.pending).some((entry) => entry.id === action.reactionTo)).map((action) => {
+              {Object.values(battle.state.pending).map((action) => {
                 const reactions = Object.values(battle.state.pending).filter((entry) => entry.reactionTo === action.id).length;
                 return <button type="button" key={action.id} className={tacticalButton} onClick={() => { setPendingId(action.id); setOverlay('resolve'); }}>
-                  <Swords size={14} /> {action.label}{reactions > 0 && <span className="text-amber-200"> · {reactions} {reactions === 1 ? 'risposta' : 'risposte'}</span>}
+                  <Swords size={14} /> {action.reactionTo && '↳ '}{action.label}{action.waitingForReaction && ' · in attesa'}{reactions > 0 && <span className="text-amber-200"> · {reactions} {reactions === 1 ? 'risposta' : 'risposte'}</span>}
                 </button>;
               })}
             </div>
@@ -674,7 +685,7 @@ function CampaignResolution({action,battle,run,busy}:{action:Pending;battle:Batt
   const move=action.kind==='move';
   const reaction=target?action.responsesByTarget?.[target]:undefined;
   const staged=target?action.damageByTarget?.[target]:undefined;
-  const linked=Object.values(battle.state.pending).some(entry=>entry.reactionTo===action.id);
+  const linked=Object.values(battle.state.pending).some(entry=>entry.reactionTo===action.id&&entry.reactionTiming!=='late');
   const needsDefense=move&&action.roll?.passed&&target&&!reaction&&!linked;
   const needsDamage=move&&action.roll?.passed&&target&&!linked&&reaction&&!reaction.passed&&!staged&&!isSupportMove(action.move?.category);
   const canConfirm=move
@@ -753,7 +764,7 @@ function AttackResolution({ action, battle, run, busy }: { action: Pending; batt
         {replies.map((reply) => <button type="button" className={tacticalButton} key={reply.id} onClick={() => setResponse(reply.id)}>
           <Shield size={14} /> {reply.label}
         </button>)}
-        <ResolveForm action={action} battle={battle} run={run} busy={busy || replies.length > 0} />
+        <ResolveForm action={action} battle={battle} run={run} busy={busy} />
       </>}
     </div>;
   }
@@ -875,7 +886,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const fixedDamage = action?.fixedDamage;
   const staged = action?.damageByTarget?.[target];
   const response = action?.responsesByTarget?.[target];
-  const awaitingDefense = !!action && Object.values(battle.state.pending).some((entry) => entry.reactionTo === action.id && entry.key === target);
+  const awaitingDefense = !!action && (action.waitingForReaction || Object.values(battle.state.pending).some((entry) => entry.reactionTo === action.id && entry.reactionTiming !== 'late' && entry.key === target));
   const defensive = action && ['evade','clash','specialClash'].includes(action.kind);
   const needsPrecision = isMove && (!action.roll || !action.targets.length);
   const passed = action?.roll?.passed === true && !action.fieldByTarget?.[target]?.missed;
@@ -892,7 +903,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const guaranteedSeal=capture?.itemProfile?.effects.some(e=>e.kind==='guaranteedSeal');
   const sealRoll = {...seal,pool:structuredPool ?? capture?.pool ?? capturePool,difficulty:capture?.difficulty ?? captureDifficulty,automatic:capture?.bonus ?? 0};
   const needsSeal = isCapture && action.roll?.passed && !captureDefended;
-  const canConfirm = isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove && (!action?.deferredSkill || Boolean(action.roll)) || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged));
+  const canConfirm = !awaitingDefense && (isCapture ? Boolean(action.roll) && (!needsSeal || guaranteedSeal || isRollReady(sealRoll)) : !isMove && (!action?.deferredSkill || Boolean(action.roll)) || Boolean(target) && !needsPrecision && passed && !awaitingDefense && (support || response?.passed || Boolean(staged)));
   const targetMember = battle.state.participants.find((entry) => entry.key === target);
   const victim = targetMember?.pokemon;
   const special = ['special','speciale'].includes(action?.move?.category?.toLowerCase() ?? '');
@@ -1031,7 +1042,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
           </p>)}
           {needsPrecision ? <p className="text-xs text-slate-400">Completa la precisione per accedere al danno.</p>
             : !passed ? <p className="text-xs text-slate-400">La mossa non ha colpito.</p>
-            : awaitingDefense ? <p className="text-sm text-amber-200">Risolvi prima la risposta difensiva di questo bersaglio.</p>
+            : awaitingDefense ? <p className="text-sm text-amber-200">Risolvi prima le azioni con precedenza.</p>
             : response?.passed ? <p className="text-sm text-cyan-200">{response.kind === 'evade'
               ? 'Evasione riuscita · danno ed effetti annullati.' : 'Contrasto riuscito · si applica il danno da Contrasto a entrambi.'}</p>
             : action.chargePreparation ? <p className="text-xs text-slate-400">Conferma la preparazione e conserva il tiro di precisione.</p>
@@ -1210,8 +1221,9 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
         <label><input type="checkbox" checked={publicEvent} onChange={(e) => setPublic(e.target.checked)} /> Pubblica nel registro</label>
       </div>
       <div className="flex flex-wrap gap-1">
+        {!isMove && awaitingDefense && <p className="text-sm text-amber-200">In attesa delle azioni con precedenza.</p>}
         <button className={tacticalButton} type="submit" disabled={busy || !canConfirm}><Check size={15} /> {isMove ? 'Conferma mossa' : isDeployment ? 'Conferma schieramento' : defensive ? 'Risolvi risposta' : 'Conferma'}</button>
-        {action && <><button className={tacticalButton} type="button" disabled={busy || Boolean(isMove && (!target || needsPrecision))} onClick={() => void resolve('fail')}>{isMove ? 'Segna mossa fallita' : 'Fallita'}</button>
+        {action && <><button className={tacticalButton} type="button" disabled={busy || awaitingDefense || Boolean(isMove && (!target || needsPrecision))} onClick={() => void resolve('fail')}>{isMove ? 'Segna mossa fallita' : 'Fallita'}</button>
           <button className={tacticalButton} type="button" disabled={busy} onClick={() => void resolve('cancel')}>Annulla</button></>}
       </div>
     </form>

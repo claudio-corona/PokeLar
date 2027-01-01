@@ -114,7 +114,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
           <button type="button" className={tacticalButton} disabled={busy||!operational} onClick={()=>{if(panel!=='action')resetForm();}}>Azioni</button>
           {available.length>0&&<button type="button" className={tacticalButton} disabled={locked||panel==='incoming'} onClick={()=>{resetForm();setPanel('module');setDialogOpen(true);}}>Moduli Silph</button>}
         </div>}
-        {panel==='action'&&(selected.megaReady||selected.megaRequested)&&<MegaBattleCommand entry={selected} busy={locked} run={()=>void execute('request_mega',{key:selected.key})}/>}
+        {panel==='action'&&(!!selected.megaRequirements?.length||selected.megaReady||selected.megaRequested)&&<MegaBattleCommand entry={selected} busy={locked} run={()=>void execute('request_mega',{key:selected.key})}/>}
         {panel==='incoming'&&incomingAttack&&<div className={tacticalPanel}>
           <p className={tacticTitle}><Shield size={16}/> {incomingAttack.label}</p>
           <p className="text-sm">{incomingAttack.attacker} → {selected.name}</p>

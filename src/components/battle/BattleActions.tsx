@@ -134,6 +134,7 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
   const [heldBerry,setHeldBerry] = useState(0);
   const [qty,setQty] = useState(1);
   const [note,setNote] = useState('');
+  const [reactionTag,setReactionTag] = useState('');
   const [reaction,setReaction] = useState(initialReaction ?? '');
   const [withRoll,setWithRoll] = useState(Boolean(initialDefense) || initialKind === 'skill');
   const [roll,setRoll] = useState<Roll>(initialDefense
@@ -248,7 +249,7 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
 
   const minimumAccuracy = nextBattleActionDifficulty(combatant);
   const reactionOptions = battle.state.reactable?.filter((action) => !action.targetKey || action.targetKey === combatant.key) ??
-    Object.values(battle.state.pending).filter((action) => action.key !== combatant.key && action.targets.includes(combatant.key))
+    Object.values(battle.state.pending).filter((action) => action.key !== combatant.key && (action.targets.includes(combatant.key) || (master && kind==='react' && !!action.reactionTo)))
       .map((action) => ({ id: action.id, label: action.label, accuracy: action.roll ? effectiveBattleSuccesses(action.roll) : undefined }));
   const incomingAccuracy = reactionOptions.find((action) => action.id === reaction)?.accuracy;
   const defenseDifficulty = defensive && incomingAccuracy != null ? Math.max(1, incomingAccuracy) : undefined;
@@ -371,7 +372,7 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
           deferAccuracy:kind==='move'?deferAccuracy:undefined,
           roll:kind==='move'?accuracy:withRoll?roll:undefined};
     const ok = await execute('submit',scoped?scopedBody:{fatePrompt:showFate && reservationOnly ? reservedRoll===rollKey : undefined,maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,manualRangeGrant:master&&kind==='move'&&targets.length===1&&targets[0]===manualRangeGrant?manualRangeGrant:undefined,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
-      reactionTo:reaction || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : (medicineRoll ? {...medicineRoll,difficulty:Math.max(medicineRoll.difficulty,itemDifficulty)} : launchRoll ?? (withRoll ? roll : undefined))});
+      reactionTo:reaction || undefined,reactionTag:master && kind==='react' && reactionTag || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : (medicineRoll ? {...medicineRoll,difficulty:Math.max(medicineRoll.difficulty,itemDifficulty)} : launchRoll ?? (withRoll ? roll : undefined))});
     if (ok) {
       setReservedRoll('');
       setNote(''); setTargets([]); setTableTarget('');setManualRangeGrant(''); setJumpFly('');
@@ -545,6 +546,12 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
           })}
         {targetMode === 'randomEnemy' && master && <p className="text-xs text-slate-300">Seleziona il risultato del sorteggio al tavolo oppure usa il sorteggio digitale.</p>}
       </fieldset>}
+      {master && kind==='react' && <label className="block text-xs">Priorità della reazione
+        <select className={masterField} value={reactionTag} onChange={e=>setReactionTag(e.target.value)}>
+          <option value="">Al tavolo</option>
+          {['Reazione','Reazione tardiva'].flatMap(label=>[1,2,3,4,5,6].map(n=><option key={label+n}>{label} {n}</option>))}
+        </select>
+      </label>}
       {!initialReaction && (priorityOnly || ['evade','clash','specialClash','react'].includes(kind)) && <label className="block text-xs">Azione a cui rispondere
         <select className={masterField} value={reaction} onChange={(e) => { setReaction(e.target.value); setMove(0); }}><option value="">{priorityOnly ? 'Mossa nel proprio turno' : 'Seleziona l’azione in arrivo'}</option>
           {reactionOptions.map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}

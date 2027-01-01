@@ -1,3 +1,4 @@
+import {planAutoMoveStep,type AutoPending} from './battle-automation-planner.ts';
 import {validateRecallMember,findLineupTrainer,planDeployQuote,planLineupCost,validateOfficialLineup} from './battle-lineup-and-deploy.ts';
 import {planImposter} from './battle-identity-abilities.ts';
 import {planFieldApply} from './battle-field-apply.ts';
@@ -1652,10 +1653,12 @@ function finishAutomaticDefenses(state:BattleState,status:string,events:Record<s
   if(status!=='active'||!state.combatRules.autoRoll)return;
   const pending=Object.values(state.pending);
   if(pending.some(r=>r.askFate))return;
-  for(const reply of pending){
-    if(!reply.autoDefense||!reply.reactionTo||!reactionReady(state,reply)||pendingDefense(state,reply,reply.key))continue;
+  for(let remaining=pending.length;remaining>0;remaining--){
+    const reply=pending.find(r=>state.pending[r.id]&&r.autoDefense&&r.reactionTo&&reactionReady(state,r)&&
+      !pendingDefense(state,r,r.key)&&state.pending[r.reactionTo]?.roll&&state.participants[r.key]?.active&&
+      state.pending[r.reactionTo].targets.includes(r.key)&&!state.pending[r.reactionTo].responsesByTarget?.[r.key]);
+    if(!reply?.reactionTo)break;
     const parent=state.pending[reply.reactionTo],p=state.participants[reply.key];
-    if(!parent?.roll||!p?.active||!parent.targets.includes(reply.key)||parent.responsesByTarget?.[reply.key])continue;
     const cost=actionCost(reply);
     assertActionCapacity(state,reply.key,cost,reply.id);
     recordResponse(parent,reply,'confirm');
@@ -2269,28 +2272,35 @@ function masterAbilityMenus(state:BattleState,p:BattleParticipant,nowUnixSeconds
 
 async function battleMegaOption(db:D1Database,campaign:string,state:BattleState,p:BattleParticipant){
   const id=p.pokemonId,t=p.trainerId;
-  if(!id||!t||state.megaUsed?.[t]||state.battleForms[id]||state.transformations?.[id])return;
+  if(!id||!t||state.battleForms[id]?.mega?.active)return;
   const row=await db.prepare(`SELECT d.profile species,a.card->>'$.speciesId' base,r.rank_index rank,
+    CASE WHEN json_type(m.value,'$.values.heldItemId') IS NULL THEN r.profile ELSE m.value->'$.values' END gear,
     g.profile pokemon,h.profile trainer FROM admin_pokemon a JOIN dex_species d ON d.species=a.card->>'$.speciesId'
     JOIN holders o ON o.campaign=a.campaign AND o.pokemon=a.pokemon
     JOIN profiles r ON r.campaign=a.campaign AND r.pokemon=a.pokemon
-    JOIN item_progression g ON g.campaign=a.campaign AND g.kind='pokemon' AND g.subject=a.pokemon
-    JOIN item_progression h ON h.campaign=a.campaign AND h.kind='trainer' AND h.subject=o.trainer
+    JOIN roster team ON team.campaign=a.campaign AND team.trainer=o.trainer
+    JOIN json_each(team.state,'$.pokemon') m ON m.value->>'$.values.dbId'=a.pokemon
+    LEFT JOIN item_progression g ON g.campaign=a.campaign AND g.kind='pokemon' AND g.subject=a.pokemon
+    LEFT JOIN item_progression h ON h.campaign=a.campaign AND h.kind='trainer' AND h.subject=o.trainer
     WHERE a.campaign=? AND a.pokemon=? AND o.trainer=?`).bind(campaign,id,t)
-    .first<{species:string;base:number;rank:number;pokemon:string;trainer:string}>();
+    .first<{species:string;base:number;rank:number;gear:string;pokemon:string|null;trainer:string|null}>();
   if(!row)return;
   const species=JSON.parse(row.species);
   const links=await megaCatalog(db,species);
   if(!links.size)return;
   const inventory=await bag(db,campaign,String(t));
+  if(!row.trainer)return {reasons:['Configura il dispositivo Mega dell’allenatore.']};
+  if(!row.pokemon)return {reasons:['Configura la scheda Mega del Pokémon.']};
   const deviceId=Number(JSON.parse(row.trainer).megaDevice);
   const device=inventory.items.find(i=>i.dbId===deviceId&&isMegaDeviceName(i.name)&&i.availableQuantity>0);
-  const stone=inventory.items.find(i=>i.quantity>0&&i.equippedTo.some(e=>e.pokemonId===id));
-  const reasons=checkMegaStateReasons({active:p.active,isTurnOwner:state.activeKey===p.key,trainerAlreadyUsedMega:false,
-    hasActiveTransformation:!!p.stanceHp,hasPendingActions:!!Object.keys(state.pending).length,
+  const gear=JSON.parse(row.gear);
+  const stone=inventory.items.find(i=>i.quantity>0&&i.dbId===gear.heldInventoryId&&i.itemId===gear.heldItemId&&i.equippedTo.some(e=>e.pokemonId===id));
+  const reasons=checkMegaStateReasons({active:p.active,isTurnOwner:state.activeKey===p.key,trainerAlreadyUsedMega:!!state.megaUsed?.[t],
+    hasActiveTransformation:!!(p.stanceHp||state.battleForms[id]||state.transformations?.[id]),hasPendingActions:!!Object.keys(state.pending).length,
     isCharging:!!(state.combatEffects[p.key] as {charge?:unknown}|undefined)?.charge,rechargeDue:rechargeDue(state.rechargeDebts,id,state.round),
     hpCurrent:p.hpCurrent??null,willCurrent:p.willCurrent??null,speciesMatchesBase:p.speciesId===Number(row.base),
-    hasValidMegaDevice:!!device,hasLinkedMegaStone:!!stone&&!state.heldUsed[p.key]&&[...links.values()].some(l=>l.stoneId===stone.itemId)});
+    hasValidMegaDevice:!!device,hasLinkedMegaStone:!!stone&&!Object.hasOwn(state.heldSources??{},p.key)&&!state.heldUsed[p.key]&&[...links.values()].some(l=>l.stoneId===stone.itemId)});
+  if((p.readyRound??0)>state.round||state.finishedActions?.[p.key])reasons.push('Attendi il prossimo round.');
   if(reasons.length)return {reasons};
   const rank=rankName(row.rank);
   if(!rank)return {reasons:['Verifica il rango del Pokémon.']};
@@ -2304,7 +2314,7 @@ async function battleMegaOption(db:D1Database,campaign:string,state:BattleState,
     const raw=await db.prepare('SELECT record FROM battle_ability_catalog WHERE id=?').bind(plan.abilityId).first<string>('record');
     if(!raw)continue;
     const a=JSON.parse(raw);
-    const ability={id:plan.abilityId,slug:a.slug,name:a.name_it,nameEn:a.name_en,isActive:true};
+    const ability={id:plan.abilityId,slug:a.slug,name:a.name_it??a.name,nameEn:a.name_en??a.nameEn,isActive:true};
     const mode=await loadDefenseMode(db,campaign);
     const preview=buildMegaPreviewCard({name:p.name},option,plan,mode);
     const derived=calculateDerivedStats({attributes:plan.traits.attributes,skills:plan.traits.skills,rank,
@@ -2535,9 +2545,11 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
     }
     const availableDefenses=master&&p.kind==='move'?Object.fromEntries(p.targets.flatMap(key=>{
       const target=state.participants[key];
-      return target?.pokemonId?[[key,defenseChoices(state,p,target,counters.get(key)??[])]]:[];
+      return target?.isPokemon?[[key,defenseChoices(state,p,target,counters.get(key)??[])]]:[];
     })):undefined;
     const plan=damageActions.includes(p)?damagePlan(state,p,reads):null;
+    const timing=reactionRule(p);
+    const blocked=!reactionReady(state,p)||pendingDefense(state,p,p.kind==='move'?'':p.key);
     return {
       ...view,
       ...(master&&(p.move?.slug==='healing-wish'||p.move?.slug==='lunar-dance')?{mechanismV6:p.move.slug}:{}),
@@ -2545,7 +2557,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       ...(master&&effectProfile?.fieldRule?{fieldChoices:fieldChoices({mechanicsProfile:{mechanics:[effectProfile.fieldRule]}})}:{}),
       ...(effectProfile?.optionalEffect==='leech-seed'?{fieldChoices:fieldChoices({mechanicsProfile:{mechanics:[{kind:'leechSeed'}]}})}:{}),
       ...(effectProfile?.optionalEffect&&effectProfile.optionalEffect!=='leech-seed'?{mechanismV6:effectProfile.optionalEffect}:{}),
-      ...(master?{damageLadder,originalTargets,targetPenalties,availableDefenses}:{}),
+      ...(master?{damageLadder,originalTargets,targetPenalties,availableDefenses,waitingForReaction:blocked,reactionTiming:timing?.timing}:{}),
       ...(plan?{damageBonuses:plan.damageBonuses,fieldByTarget:plan.fieldByTarget,
         highestDefense:plan.highestDefense,
         conditionalDamageDice:{...plan.abilityModifiers,...(plan.itemDice?{strumento:plan.itemDice}:{})}}:{}),
@@ -2554,6 +2566,45 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       ]))}:{})
     };
   });
+  // The Master client submits only the next deterministic command, guarded by this revision.
+  let automaticStep;
+  if(master&&row.status==='active'&&state.combatRules.autoRoll&&pending.length&&!pending.some(p=>p.askFate)){
+    const queue:Record<string,AutoPending>={};
+    const byId=new Map(pending.map(p=>[p.id,p]));
+    for(const entry of pending){
+      const p=state.pending[entry.id];
+      if(!reactionReady(state,p))continue;
+      queue[p.id]={id:p.id,key:p.key,kind:p.kind,targets:p.targets,roll:p.roll,
+        move:{category:damageCategory(p.move?.category)},chargePreparation:p.chargePreparation,
+        responsesByTarget:p.responsesByTarget,damageByTarget:p.damageByTarget};
+    }
+    // Keep an explicit response cancellable until the Master client commits it.
+    const declined=Object.values(queue).find(r=>r.kind==='noDefense'&&!byId.get(r.id)?.waitingForReaction);
+    const step=declined?{action:'resolve' as const,pendingId:declined.id,decision:'confirm' as const,targetKey:undefined}:
+      planAutoMoveStep({state:{pending:queue,round:state.round,participants:state.participants},
+      inspectPending:id=>{
+        const p=state.pending[id],v=byId.get(id)!;
+        return {targetAccuracy:key=>targetAccuracy(p,key),
+          targetDefenses:key=>v.availableDefenses?.[key]??[],
+          damageOrderDefense:key=>v.fieldByTarget?.[key]?.order??0,
+          hasComputableDamage:typeof p.damageBase==='number'||!!p.damageLadder};
+      }});
+    if(step.action==='resolve'||step.action==='roll_damage'){
+      const p=state.pending[step.pendingId],v=byId.get(p.id)!;
+      const key=step.targetKey??'';
+      const source=state.participants[p.key],target=state.participants[key];
+      // Stop at manual adjudication, optional effects and non-catalogue actions.
+      const simple=p.kind==='move'&&p.move?.id&&p.move.moveId&&source?.pokemonId&&target?.isPokemon&&
+        target.active&&source.active&&!p.chargePreparation&&!p.hooks?.length&&!p.mechanic&&!p.move.heldLoss&&
+        !p.effectProfile?.masterMove&&!p.effectProfile?.optionalEffect&&!p.effectProfile?.fieldRule&&
+        !p.effectProfile?.advancedMove&&!p.effectProfile?.extras?.length&&!p.effectProfile?.drain&&
+        !p.effectProfile?.closeoutHit&&!p.move.contact&&!p.responsesByTarget?.[key]?.move&&
+        !hasAbility(source,'sheer-force','forzabruta')&&!hasAbility(target,'oblivious','indifferenza')&&
+        !absorbsDamageByAbility(p.damageByTarget?.[key]?.details?.abilityImmunity as string|undefined);
+      if(!v.waitingForReaction&&!pendingDefense(state,p,key)&&
+         (simple||p.kind==='noDefense'||p.kind==='pass'||p.kind==='recharge'))automaticStep=step;
+    }
+  }
   const projectedEvents=events
     .map(e=>({round:e.round_number,time:e.created_at,...(JSON.parse(e.data_json) as Record<string,unknown>)}) as Record<string,unknown>&{round:number;time:string})
     .filter(e=>master||e.public!==false&&(
@@ -2575,7 +2626,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       combatRules:state.combatRules,conditionCatalog:CONDITION_CATALOG,
       ...(master?{dexGrants:state.dexGrants??{},trainerModuleGrants:state.moduleGrants??{}}:{dexGrantedTargets:Object.keys(state.dexGrants?.[String(myTrainer)]??{}),moduleGrants:state.moduleGrants?.[String(myTrainer)]??[]}),
       fieldPresets:CORE_FIELD_PRESETS,participants,effects,pending,...(master?{}:{reactable}),
-      ...(master?{fieldItemOptions:Object.fromEntries(Object.entries(state.fieldItems??{}).map(([id,f])=>[id,{name:f.item.name,team:f.team}])),notes:state.notes,awards:state.awards,ambush:state.ambush}:{})
+      ...(master?{automaticStep,fieldItemOptions:Object.fromEntries(Object.entries(state.fieldItems??{}).map(([id,f])=>[id,{name:f.item.name,team:f.team}])),notes:state.notes,awards:state.awards,ambush:state.ambush}:{})
     }
   };
 }
@@ -5160,7 +5211,7 @@ export async function mutateBattle(
       (state.sceneAbilities??={})[p.pokemonId]=[option.ability];
       Object.assign(p,{types:card.types,abilities:abilitySlugs([option.ability]),defense:card.def,specialDefense:card.spd,
         hpCurrent:card.hpMax,hpMax:card.hpMax,willCurrent:card.willMax,willMax:card.willMax});
-      newEvents.push({kind:'mega',key,label:p.publicName+' megaevolve in '+card.species});
+      newEvents.push({kind:'mega',key,label:p.publicName+' megaevolve in '+card.species,public:p.visible,details:{transformationWill:{before:applied.willBefore,after:applied.willAfter}}});
       responsePayload={mega:true,transformationWill:{before:applied.willBefore,after:applied.willAfter}};
     }
   }else if(action==='condition_check'){
@@ -5354,7 +5405,7 @@ export async function mutateBattle(
         delete p.enterAfterChoice;
       }
       if(body.rollInitiative===true){
-        const base=p.pokemonId?(await actorValues(db,campaign,p))?.derived?.initiative:
+        const base=p.pokemonId?(state.battleForms[p.pokemonId]?.mega?.card??await actorValues(db,campaign,p))?.derived?.initiative:
           p.trainerId?await db.prepare("SELECT master_sheet->>'$.trainerStatus.derived.initiative' base FROM trainer_sheets WHERE campaign=? AND trainer=?")
             .bind(campaign,p.trainerId).first<number>('base'):null;
         if(typeof base!=='number'||!Number.isSafeInteger(base))fail(409,'INITIATIVE_MISSING','Iniziativa base mancante. Inserisci il risultato del tavolo.');
