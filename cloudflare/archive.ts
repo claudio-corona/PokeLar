@@ -193,11 +193,19 @@ export async function upload(env:Env,m:Member,account:string,req:Request){
       throw error;
     }
   }
-  const [saved]=await env.DB.batch<{id:number}>([
-    env.DB.prepare("INSERT INTO uploads(id,campaign,owner,kind,filename,size,object_key,mime) SELECT coalesce(max(id),1000000000)+1,?,?,'archive_doc',?,?,?,? FROM uploads RETURNING id")
-      .bind(m.campaignId,account,filename,file.size,key,mime),
-    env.DB.prepare('INSERT INTO archive_files VALUES(?,?,?,?)').bind(m.campaignId,key,key,mime)
-  ]);
+  let saved:{results:{id:number}[]};
+  try{
+    [saved]=await env.DB.batch<{id:number}>([
+      env.DB.prepare("INSERT INTO uploads(id,campaign,owner,kind,filename,size,object_key,mime) SELECT coalesce(max(id),1000000000)+1,?,?,'archive_doc',?,?,?,? FROM uploads RETURNING id")
+        .bind(m.campaignId,account,filename,file.size,key,mime),
+      env.DB.prepare('INSERT INTO archive_files VALUES(?,?,?,?)').bind(m.campaignId,key,key,mime)
+    ]);
+  }catch(error){
+    let linked=true;
+    try{linked=Boolean(await env.DB.prepare('SELECT 1 FROM uploads WHERE object_key=?').bind(key).first());}catch{}
+    if(!linked)await env.MEDIA.delete(key);
+    throw error;
+  }
   const id=saved.results[0].id;
   return {asset:{id,assetType:'archive_doc',url:'/api/media/admin/attachment/'+id,storagePath:key,originalFilename:filename,mimeType:mime,sizeBytes:file.size}};
 }
