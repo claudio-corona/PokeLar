@@ -219,7 +219,7 @@ export async function sheet(env:Env,m:Member,state:State,id:string,teamVersion:n
     const live=await env.DB.prepare('SELECT name,trnrCode,trainerType,rank FROM trainers WHERE campaign=? AND id=?')
       .bind(m.campaignId,id).first<{name:string;trnrCode:string|null;trainerType:string;rank:string}>();
     if(!live)fail(404,'TRAINER_NOT_AVAILABLE');
-    base={[column]:JSON.stringify({trainerStatus:{name:live.name,trnrCode:live.trnrCode,trainerType:live.trainerType,rank:live.rank},members:[],pokelarConfig:{installedSlots:[]}})};
+    base={[column]:JSON.stringify({trainerId:Number(id),trnrCode:live.trnrCode,trainerType:live.trainerType,trainerStatus:{name:live.name,trnrCode:live.trnrCode,trainerType:live.trainerType,rank:live.rank},members:[],pokelarConfig:{installedSlots:[]}})};
     residual=true;
   }
   const trainer=JSON.parse(base[column]) as {trainerStatus:Fields;members:Pokemon[];pokelarConfig:{installedSlots:string[]}};

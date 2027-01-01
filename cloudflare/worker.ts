@@ -53,6 +53,7 @@ export default {
     } catch(error) {
       if(error instanceof Response)return error;
       if(error instanceof SyntaxError)return Response.json({ok:false,error:'JSON non valido.'},{status:400,headers});
+      console.error(error);
       return Response.json({ok:false,error:'Servizio temporaneamente non disponibile.'},{status:503,headers});
     }
   }

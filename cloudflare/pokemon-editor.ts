@@ -565,7 +565,7 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
         WHERE CAST(value->>'$.values.dbId' AS INTEGER)<>?),json_array()))
       WHERE campaign=? AND trainer=? AND ${guard}
       AND EXISTS(SELECT 1 FROM json_each(state,'$.pokemon') WHERE CAST(value->>'$.values.dbId' AS INTEGER)=?)`)
-      .bind(c,pid,cardOwner,...args,c,pid));
+      .bind(pid,c,cardOwner,...args,pid));
   }
   writes.push(
     db.prepare(`UPDATE dex_members SET profile=? WHERE campaign=? AND pokemon=? AND ${guard}`)
