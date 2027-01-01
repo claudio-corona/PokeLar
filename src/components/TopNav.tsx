@@ -155,7 +155,7 @@ export function TopNav({
         )}
 
         {/* Zone 3: PWA Install, Console Master, Google Auth & Audio */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2 md:flex-none">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
           <PWAInstallButton compact={isFramelessMobile} />
 
           {onOpenAdmin&&<button type="button" title="Console Admin" className="silph-tasto-menu" onClick={onOpenAdmin}>Admin</button>}
@@ -177,7 +177,7 @@ export function TopNav({
 
           {/* Authenticated User & TRNR Badge */}
           {user ? (
-            <div className="flex min-w-0 max-w-full flex-1 items-center gap-1 p-1 bg-slate-900 border border-emerald-500/30 rounded-lg text-xs font-mono sm:flex-none">
+            <div className="flex min-w-0 max-w-full flex-1 items-center gap-1 p-1 bg-slate-900 border border-emerald-500/30 rounded-lg text-xs font-mono sm:flex-initial">
               <div
                 title={`${user.displayName || user.email}${trainerName ? ` · ${trainerName}` : ''}`}
                 className="flex min-w-0 flex-1 items-center gap-1.5 px-1 sm:px-2 py-1 rounded-md text-emerald-300"
