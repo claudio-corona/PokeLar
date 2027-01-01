@@ -5,7 +5,7 @@ import {applyHeldMoveRules,heldTraits,itemMoveCategory,resolveHeldProfile,
 import {traitLabels,type TraitEffects} from './battle-added-effects.ts';
 
 type Member={key:string;pokemonId:number|null;trainerId:number|null;heldItem?:string;abilities?:string[]};
-type State={participants:Record<string,Member>;heldChoices?:Record<string,HeldChoice>;effects:Record<string,{kind:string;presetId?:string}>};
+type State={heldSources?:Record<string,string|null>;participants:Record<string,Member>;heldChoices?:Record<string,HeldChoice>;effects:Record<string,{kind:string;presetId?:string}>};
 type Context={carrier:HeldCarrier;identity:string;choices:Record<string,{label:string;options:Record<string,string>}>;missing?:string};
 type Read={trainer:number;revision:number;pokemon:number;profile:string;item:number;inventory:number|null;
   metadata:string;species:number|null;name:string;dex:string;form:string|null;formKey:string|null;base:number;custom:number|null;stage:number|null};
@@ -29,15 +29,19 @@ export function chooseEquipment(state:State,p:Member,ability:string,value:unknow
   return option.label;
 }
 export async function readEquipment(db:D1Database,campaign:string,state:State,tx?:{targetRevisions:Map<number,number>;profileReads:Map<number,string>}){
-  const ids=Object.values(state.participants).filter(p=>p.heldItem&&p.trainerId&&p.pokemonId).map(p=>[p.trainerId,p.pokemonId]);
+  const ids=Object.values(state.participants).flatMap(p=>{
+    const owner=state.participants[state.heldSources?.[p.key]??p.key];
+    return p.heldItem&&p.pokemonId&&owner?.trainerId&&owner.pokemonId?[[owner.trainerId,p.pokemonId,owner.pokemonId]]:[];
+  });
   if(!ids.length)return;
   // A roster overlay with an explicit null means that the item was removed or consumed.
   const {results}=await db.prepare(`WITH cards AS (
     SELECT r.trainer,r.revision,p.pokemon,p.profile,
-      CASE WHEN json_type(m.value,'$.values.heldItemId') IS NULL THEN p.profile ELSE m.value->'$.values' END AS gear
+      CASE WHEN json_type(m.value,'$.values.heldItemId') IS NULL THEN original.profile ELSE m.value->'$.values' END AS gear
     FROM json_each(?) j JOIN roster r ON r.campaign=? AND r.trainer=j.value->>0
     JOIN profiles p ON p.campaign=r.campaign AND p.pokemon=j.value->>1
-    JOIN json_each(r.state,'$.pokemon') m ON m.value->>'$.values.dbId'=p.pokemon
+    JOIN profiles original ON original.campaign=r.campaign AND original.pokemon=j.value->>2
+    JOIN json_each(r.state,'$.pokemon') m ON m.value->>'$.values.dbId'=original.pokemon
   ) SELECT c.trainer,c.revision,c.pokemon,c.profile,h.item,h.metadata,c.gear->>'$.heldInventoryId' inventory,
       s.id species,s.name,s.dex,s.form,s.base,f.form_key formKey,b.custom,b.stage FROM cards c
     JOIN held_catalog h ON h.campaign=? AND h.item=c.gear->>'$.heldItemId'
@@ -46,7 +50,7 @@ export async function readEquipment(db:D1Database,campaign:string,state:State,tx
   const magicRoom=Object.values(state.effects).some(e=>e.kind==='magic-room'||e.presetId==='magic-room');
   for(const row of results){
     const p=state.participants['p:'+row.pokemon],item=JSON.parse(row.metadata);
-    if(!p||p.trainerId!==row.trainer||item.kind!=='held'||item.name!==p.heldItem||!item.heldEffects?.length)continue;
+    if(!p||state.participants[state.heldSources?.[p.key]??p.key]?.trainerId!==row.trainer||item.kind!=='held'||item.name!==p.heldItem||!item.heldEffects?.length)continue;
     tx?.targetRevisions.set(row.trainer,row.revision);
     tx?.profileReads.set(row.pokemon,row.profile);
     const card=JSON.parse(row.profile);

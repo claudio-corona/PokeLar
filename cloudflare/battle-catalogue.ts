@@ -92,7 +92,29 @@ export function cataloguePreview(record:Record<string,unknown>){
     const extra=(...rules:typeof parts)=>{flags.extras=rules;};
     const [a,b]=parts;
     const phase=a?.kind==='phaseSix'&&a.move===record.slug;
-    if(parts.length===1&&(
+    const change=parts.at(-1);
+    if(change?.kind==='switcher'&&['user','resolved_target'].includes(String(change.recipient))&&
+      typeof change.wildEndAllowed==='boolean'&&(parts.length===1||
+        combination==='switcherWeather+switcher'&&a.weather==='snow'&&a.durationRounds===4||
+        combination==='switcherIndependentStat+switcher'&&record.slug==='parting-shot'))extra(...parts);
+    else if(combination==='repeatModifiers'&&Array.isArray(a.hits)||
+      combination==='repeatModifiers+powerOverride'&&Array.isArray(a.hits)&&b.power===2||
+      combination==='chainReward'&&[3,5].includes(Number(a.successfulHits))||
+      combination==='repeatConditionLimit'&&a.condition==='flinch'&&a.maxAppliedPerChain===1||
+      combination==='repeatHitEffect'&&a.scope==='each_hit')extra(...parts);
+    else if(combination==='closeoutHit'&&a.mode==='physicalShell'||combination==='redirectToAlly'&&a.reaction===3)extra(a);
+    else if(combination==='substituteDecoy'&&a.hp===2&&a.selfDamage===2)flags.fieldRule=a;
+    else if(combination==='heldThrow'&&a.disposition==='field'||combination==='naturalGift'&&a.consume===true||
+      combination==='eatHeldBerry'&&a.consumer==='user'||combination==='heldDamageDice+eatHeldBerry'&&a.itemFilter==='berry'&&b.consume===true)extra(...parts);
+    else if(combination==='heldTransfer'&&['give','steal','swap'].includes(String(a.mode)))extra(a);
+    else if(combination==='requiresFoodEvent'&&a.window==='currentRoundBeforeMove'&&a.usesPerEvent===1||
+      combination==='requiresItemPresence'&&a.holder==='resolved_target'&&a.orSideUsedItem===true)extra(a);
+    else if(combination==='recharge+actionWillCost'&&a.actions===1&&a.due==='next_round'&&b.amount===1&&b.durationRounds===1){
+      flags.recharge=true;extra(b);
+    }else if(combination==='heldLoss+itemUseRestriction'&&a.disposition==='lost'&&b.scope==='targetTrainerAndPartners'&&b.duration==='scene'){
+      flags.heldLoss='lost';extra(b);
+    }else if(combination==='pursuitMark'&&a.damage===2&&a.duration==='scene')extra(a);
+    else if(parts.length===1&&(
       (['battleDamageDice','attackReactionOnly','healTeamConditions','usageWindow','sacrificeUser','delayedCondition'].includes(combination)&&validateCatalogMoveRule(a).ok)||
       (['damageMoveType','damageDefense','damageHpFloor','sunWaterDamage','sceneMoveBoost','otherAllies','recipientTypes',
         'clearAilments','moveSelfDamage','stackStat','sceneType'].includes(combination)&&validateMoveExtension(a).status==='ok')||
@@ -195,7 +217,7 @@ export function cataloguePreview(record:Record<string,unknown>){
       }else if(p.mechanics.length===1&&first?.kind==='heal'&&validateHealMechanic(first).ok){
         flags.healRule=first;
       }else if(p.mechanics.length===1&&first?.kind==='fieldEffect'&&
-        ['weather','terrain','initiativeReverse','forceField','entryHazard','chanceDice','block','sideStat','damageTypeConversion','preventStatReduction','typePowerSuppression'].includes(String(first.effect))){
+        ['weather','terrain','initiativeReverse','forceField','entryHazard','chanceDice','block','sideStat','damageTypeConversion','preventStatReduction','typePowerSuppression','gravity','defenseBasis','periodicDamage'].includes(String(first.effect))){
         flags.fieldRule={...first,kind:'fieldEffect'};
       }else if(p.mechanics.length===1&&first?.kind==='fieldRemove'&&Array.isArray(first.remove)){
         flags.fieldRule={...first,kind:'fieldRemove'};
