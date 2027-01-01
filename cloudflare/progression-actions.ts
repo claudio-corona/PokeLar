@@ -18,7 +18,7 @@
 // and a CONTEXT_STALE answer (a retry re-reads and self-heals).
 
 import {fail,hash} from './auth.ts';
-import {alphaHpBonus,parseRelationshipValue,POKELAR_RANKS,promotionPreview} from './battle-progression-helpers.ts';
+import {alphaHpBonus,healPokemonSkills,parseRelationshipValue,POKELAR_RANKS,promotionPreview} from './battle-progression-helpers.ts';
 import {planPokemonSkillCleanup} from './battle-pokemon-skill-cleanup.ts';
 import {bag,snapshot} from './inventory.ts';
 import {itemAttributeKeys} from './item-progression.ts';
@@ -276,10 +276,13 @@ export async function runProgressionAction(db:D1Database,args:{
         .bind(campaign,owner).first<{revision:number;state:string}>();
       if(rosterRow){try{rosterState=JSON.parse(rosterRow.state) as Fields;}catch{rosterState=null;}}
     }
-    const skills:Record<string,number>={};
+    const rawSkills:Record<string,number>={};
     for(const [key,value] of Object.entries(asRecord(card.skills))){
-      if(!POKEMON_SKILL_BLOCK.has(key))skills[key]=value;
+      if(!POKEMON_SKILL_BLOCK.has(key))rawSkills[key]=value;
     }
+    // Stesso punto unico del payload: la scheda si azzera/limita sulla
+    // dotazione di rango, così allocate scrive indietro valori coerenti.
+    const skills=healPokemonSkills(rawSkills,rankIndex);
     values={attributes:asRecord(card.stats),social:asRecord(card.socialStats),skills};
   }else{
     const profile=await loadProfileRaw(db,campaign,'trainer',targetId);

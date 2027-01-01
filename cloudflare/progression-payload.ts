@@ -10,6 +10,7 @@ import {
   alphaHpBonus,
   calculateDerivedStats,
   disobedienceLevelForRanks,
+  healPokemonSkills,
   parseRelationshipValue,
   progressionRankIndex,
   promotionPreview,
@@ -239,10 +240,13 @@ export async function pokemonProgressionPayload(
   const ownerRank=rankName(ownerRankIndex);
 
   const attributes=asRecord(card.stats);
-  const skills:Record<string,number>={};
+  const rawSkills:Record<string,number>={};
   for(const [key,value] of Object.entries(asRecord(card.skills))){
-    if(!POKEMON_SKILL_BLOCK.has(key))skills[key]=value;
+    if(!POKEMON_SKILL_BLOCK.has(key))rawSkills[key]=value;
   }
+  // Punto unico di lettura: i valori della scheda si riparano sulla dotazione
+  // di rango prima di esporli al pannello e al calcolo dei derived.
+  const skills=healPokemonSkills(rawSkills,rankIndex);
   const alpha=card.battleProfile!=null&&asObject(card.battleProfile).alpha===true;
   const baseHp=asInt(card.hpBase);
   const derived=derivedFor(state,{
