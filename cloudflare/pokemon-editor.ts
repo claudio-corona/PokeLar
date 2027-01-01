@@ -561,8 +561,8 @@ export async function editPokemon(db:D1Database,m:Member,account:string,pid:numb
   // roster residuo non blocca più la vista squadra di quel trainer.
   if(owner===null&&cardOwner!==null){
     writes.push(db.prepare(`UPDATE roster SET revision=revision+1,
-      state=json_set(state,'$.pokemon',coalesce((SELECT json_group_array(value) FROM json_each(state,'$.pokemon')
-        WHERE CAST(value->>'$.values.dbId' AS INTEGER)<>?),json_array()))
+      state=json_set(state,'$.pokemon',json(coalesce((SELECT json_group_array(value) FROM json_each(state,'$.pokemon')
+        WHERE CAST(value->>'$.values.dbId' AS INTEGER)<>?),json_array())))
       WHERE campaign=? AND trainer=? AND ${guard}
       AND EXISTS(SELECT 1 FROM json_each(state,'$.pokemon') WHERE CAST(value->>'$.values.dbId' AS INTEGER)=?)`)
       .bind(pid,c,cardOwner,...args,pid));

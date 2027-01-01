@@ -74,10 +74,10 @@ export async function pokemonCenter(db:D1Database,m:Member,req:Request,notify:(t
       AND NOT EXISTS(SELECT 1 FROM audio_encounters WHERE campaign=? AND status IN ('active','paused'))
       RETURNING hour`).bind(c,revision,c),
     db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,'$.pokemon',
-        (SELECT json_group_array(json_set(j.value,
+        json((SELECT json_group_array(json_set(j.value,
           '$.values.hpCurrent',j.value->>'$.values.hpMax','$.values.hpPercent',100,
           '$.values.statusCondition','Sano','$.values.potionStabilized',json('false')))
-          FROM json_each(roster.state,'$.pokemon') j))
+          FROM json_each(roster.state,'$.pokemon') j)))
       WHERE campaign=? AND changes()=1 AND trainer IN (SELECT id FROM trainers WHERE campaign=? AND trainerType='PG')
       RETURNING trainer,json_array_length(state,'$.pokemon') n`).bind(c,c)
   ]);
@@ -116,7 +116,7 @@ export async function collectiveMeal(db:D1Database,m:Member,req:Request,notify:(
       )
     ) WHERE campaign=? AND revision=? AND hour IS NOT NULL RETURNING hour`).bind(c,revision),
     db.prepare(`UPDATE roster SET revision=revision+1,state=json_set(state,'$.trainer.hungerPercent',100,'$.pokemon',
-      (SELECT json_group_array(json_set(value,'$.values.hungerPercent',100)) FROM json_each(roster.state,'$.pokemon')))
+      json((SELECT json_group_array(json_set(value,'$.values.hungerPercent',100)) FROM json_each(roster.state,'$.pokemon'))))
       WHERE campaign=? AND changes()=1 AND trainer IN (SELECT id FROM trainers WHERE campaign=? AND trainerType='PG')
       RETURNING trainer`).bind(c,c)
   ]);
