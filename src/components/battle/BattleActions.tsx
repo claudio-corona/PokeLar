@@ -1,3 +1,5 @@
+import type {BoundCampaignClient} from '../../services/campaignSession';
+import type {CloudTrainerBundle} from '../../types/pokelar';
 import type {ReactNode} from 'react';
 import {BattleDialog} from './BattleBoard';
 import { MoveLegend } from '../MoveLegend';
@@ -87,9 +89,9 @@ export function isRollReady(roll: Roll, willReroll = false) {
   return roll.pool > 0;
 }
 
-export function BattleActions({ battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly, onModules, dockMode, onExpand, onTargetsChange, playerDialog, deferResources=false }: {
+export function BattleActions({ campaignClient, battle, combatant, execute, busy, initialKind, initialTarget, initialReaction, defenseOptions, master, priorityOnly, onModules, dockMode, onExpand, onTargetsChange, playerDialog, deferResources=false }: {
   battle: Battle; combatant: Combatant; initialKind?: string; initialTarget?: string; initialReaction?: string; defenseOptions?: string[]; master?: boolean; priorityOnly?: boolean; onModules?: () => void; dockMode?:'ridotto'|'normale'|'espanso'; onExpand?:()=>void; onTargetsChange?:(keys:string[])=>void;
-  deferResources?:boolean;
+  campaignClient?:BoundCampaignClient;deferResources?:boolean;
   playerDialog?:{open:boolean;onClose:()=>void;notice?:ReactNode;header?:ReactNode};
   execute: (action: string, body: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
   const limit=combatant.finishedRound?0:(battle.state.combatRules?.actionLimit??5);
@@ -139,7 +141,13 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     : emptyRoll);
   const [accuracy,setAccuracy] = useState<Roll>({...emptyRoll,mode:'digital',successes:undefined});
   const [catalog,setCatalog] = useState<CloudMasterBootstrap['encyclopedias']>();
-  useEffect(() => { if(!scoped)void fetchMasterBootstrapFromCloudDb().then((response) => setCatalog(response?.encyclopedias)); }, [scoped]);
+  useEffect(() => {
+    if(scoped)return;
+    let current=true;
+    const request=campaignClient?campaignClient.scoped<CloudMasterBootstrap>('/api/master/bootstrap'):fetchMasterBootstrapFromCloudDb();
+    void request.then(response=>{if(current)setCatalog(response?.encyclopedias);}).catch(()=>{if(current)setCatalog(undefined);});
+    return ()=>{current=false;};
+  }, [scoped,campaignClient]);
   const moves = combatant.pokemon?.moves?.filter((move) => move.isLearned !== false) ?? [];
   const move = moves.find((item) => item.id === moveId);
   const book = move ? findMatchingMoveInEncyclopedia(move.name,catalog?.moves ?? []) : undefined;
@@ -150,10 +158,11 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
     if (scoped || !master || !itemPick || !trainerId) return;
     let current = true;
     setInventoryError('');
-    void fetchAdminTrainerDetail(trainerId).then((bundle) => { if (current) setMasterInventory(bundle.borsaItems); })
+    const request=campaignClient?campaignClient.scoped<{trainer:CloudTrainerBundle}>(`/api/admin/trainers/${trainerId}`).then(r=>r.trainer):fetchAdminTrainerDetail(trainerId);
+    void request.then((bundle) => { if (current) setMasterInventory(bundle.borsaItems); })
       .catch((error) => { if (current) setInventoryError(String(error)); });
     return () => { current = false; };
-  }, [master,itemPick,combatant.trainerId,scoped]);
+  }, [master,itemPick,combatant.trainerId,scoped,campaignClient]);
   const isTrainerSkill = kind === 'skill' && Boolean(combatant.trainerSkills);
   const trainerSkill = combatant.trainerSkills?.[skillId];
   const itemRows = (master ? masterInventory : battle.state.inventory ?? []).filter((item) => item.dbId && (item.availableQuantity ?? item.quantity) > 0 &&

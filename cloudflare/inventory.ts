@@ -24,6 +24,7 @@ export async function bag(db:D1Database,c:string,t:string){
     .bind(c,t).all<{inventory:number;quantity:number}>();
   for(const item of items){
     const held=reserved.results.find(r=>r.inventory===item.dbId)?.quantity??0;
+    item.equippedTo??=[];
     item.availableQuantity=Math.max(0,item.quantity-item.equippedTo.length-held);
   }
   // In PHP il kind tenuto si deriva dal catalogo a ogni lettura (db_ops.php). Lo
@@ -473,6 +474,7 @@ export async function adminInventory(db:D1Database,m:Member,account:string,id:st
   // availableQuantity is derived on every read (bag()); refresh it on both
   // PATCH paths so the stored item never contradicts quantity and assignments.
   if(req.method!=='DELETE'){
+    item.equippedTo??=[];
     item.availableQuantity=Math.max(0,item.quantity-item.equippedTo.length-held);
     if(item.useRevision!=null&&('quantityDelta' in body||adminLedgerFields.some(field=>field in body)))
       item.useRevision=crypto.randomUUID();

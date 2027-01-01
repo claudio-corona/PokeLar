@@ -3115,7 +3115,9 @@ assert.equal((await call('1',`battle/${ledger}`,'POST',{...precision,pendingId:s
 assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'resolve',pendingId:secondQueue,decision:'confirm'})).status,200);
 assert.equal((await queue()).status,409);
 assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'next'})).status,200);
-assert.equal((await queue()).status,200);
+const queuedAfterReset=await queue();
+assert.equal(queuedAfterReset.status,200);
+await call('1',`battle/${ledger}`,'POST',{action:'resolve',pendingId:(await queuedAfterReset.json()).pendingId,decision:'cancel'});
 assert.equal((await call('1',`battle/${ledger}`,'POST',{action:'end'})).status,200);
 assert.equal((await call('1',`battle/${ledger}`,'DELETE')).status,200);
 
@@ -4572,8 +4574,9 @@ assert.equal((await call('1',`battle/${minBattle}`,'DELETE')).status,200);
   await post({...move,tableTarget:Other},'2',403);
   const random=await post({...move,tableTarget:Enemy});
   await post({action:'resolve',pendingId:random.pendingId,decision:'cancel'});
-  await post({...move,tableTarget:Other});
+  const lastRandom=await post({...move,tableTarget:Other});
   assert.deepEqual((await view()).pending[0].targets,[Enemy]);
+  await post({action:'resolve',pendingId:lastRandom.pendingId,decision:'cancel'});
   await post({action:'end'});
   assert.equal((await call('1',path,'DELETE')).status,200);
   sql.prepare("UPDATE profiles SET profile=? WHERE campaign='master' AND pokemon=80").run(priorProfile);

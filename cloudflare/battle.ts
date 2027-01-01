@@ -1,4 +1,4 @@
-import {planDeployQuote,planLineupCost,validateOfficialLineup} from './battle-lineup-and-deploy.ts';
+import {validateRecallMember,findLineupTrainer,planDeployQuote,planLineupCost,validateOfficialLineup} from './battle-lineup-and-deploy.ts';
 import {planImposter} from './battle-identity-abilities.ts';
 import {planFieldApply} from './battle-field-apply.ts';
 import {progressionRankIndex,calculateDerivedStats} from './battle-progression-helpers.ts';
@@ -163,7 +163,8 @@ type BattleParticipant={
   statusCondition?:string|null;abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
 };
 type PendingAction={
-  deployPokemonId?:number;lineupOperations?:number;
+  deferredSkill?:{id:string;formula:string};
+  recallKey?:string;deployPokemonId?:number;lineupOperations?:number;
   encoreStep?:number;
   moveHeldIdentity?:string;skipCharge?:string;chargePreparation?:boolean;chargeRelease?:boolean;chargeActions?:number;
   fieldActions?:Record<string,boolean>;
@@ -356,7 +357,7 @@ const ALLOWED_STATUS_TRANSITIONS:Record<string,BattleStatus[]>={
 function defaultState():BattleState{
   return {
     round:1,activeKey:null,turnSequence:0,official:false,sceneEnded:false,
-    allowNormal:true,description:'',notes:'',registerDex:true,location:'',outcome:'',
+    allowNormal:false,description:'',notes:'',registerDex:true,location:'',outcome:'',
     moduleRules:{DEX:'approval',MED:'approval',SCAN:'approval',TRACE:'approval'},
     combatRules:{actionLimit:5,autoPass:false,autoRoll:false,damageMode:'standard'},
     participants:{},effects:{},pending:{},conditions:{},awards:{},roundActions:{},finishedActions:{},will:{},obedience:{},
@@ -1163,6 +1164,12 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   state.obedience={};
   state.roundActions={};
   state.lineupChanges={};
+  for(const p of Object.values(state.participants)){
+    delete p.coverTurnDeferred;
+    if(p.pendingArena===undefined)continue;
+    if(p.active&&p.kind==='trainer'&&!(state.official&&p.pendingArena))p.inArena=p.pendingArena;
+    delete p.pendingArena;
+  }
   for(const fx of Object.values(state.combatEffects))delete fx.moveChains;
   state.healing={};
   state.finishedActions={};
@@ -2314,6 +2321,23 @@ async function battleMegaOption(db:D1Database,campaign:string,state:BattleState,
   return {reasons:reasons.length?reasons:['Configura la scheda Mega.']};
 }
 
+// Battle skill pools follow pokelar_battle_trainer_skills, without the module rank bonus.
+function battleTrainerSkills(row:RollProfile,id:number){
+  const card=trainerRollSheet(row,String(id));
+  if(!card)return undefined;
+  const str=card.stats?.strength??0,dex=card.stats?.dexterity??0,tough=card.socialStats?.tough??0;
+  const bases:Record<string,[string,number]>={
+    throw:dex>=str?['Destrezza',dex]:['Forza',str],
+    athletic:str>=dex?['Forza',str]:['Destrezza',dex],
+    intimidate:str>=tough?['Forza',str]:['Grinta',tough],
+    medicine:['Acume',card.socialStats?.clever??0],charm:['Intuito',card.stats?.insight??0]
+  };
+  return Object.fromEntries(trainerSkillEntries(card).map(skill=>{
+    const [label,value]=bases[skill.key]??[skill.baseAttrName,skill.baseAttrVal];
+    return [skill.key,{name:skill.name,formula:label+' + '+skill.name,pool:value+skill.value}];
+  }));
+}
+
 async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],member:Member){
   const master=member.role==='master';
   const myTrainer=member.trainerId?Number(member.trainerId):null;
@@ -2321,6 +2345,14 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   if(row.status!=='ended')await loadGas(db,row.campaign,state);
   await readEquipment(db,row.campaign,state);
   const projection=await abilitySelectionView(db,row.campaign,state,member,row.status);
+  const trainers=Object.values(state.participants).filter(p=>p.kind==='trainer'&&p.trainerId&&(master||myTrainer===p.trainerId)).map(p=>p.trainerId);
+  const sheets=trainers.length?(await db.prepare(`SELECT r.trainer,${profileColumns} FROM roster r ${profileJoins}
+    WHERE r.campaign=? AND r.trainer IN (SELECT value FROM json_each(?))`)
+    .bind(row.campaign,JSON.stringify(trainers)).all<RollProfile&{trainer:number}>()).results:[];
+  const skills=new Map(sheets.map(s=>[s.trainer,battleTrainerSkills(s,s.trainer)]));
+  const inventory=!master&&myTrainer&&trainers.includes(myTrainer)&&row.status!=='ended'&&
+    await db.prepare('SELECT 1 FROM bags WHERE campaign=? AND trainer=?').bind(row.campaign,myTrainer).first()
+    ?(await bag(db,row.campaign,String(myTrainer))).items:undefined;
   const roster=!master&&myTrainer?projection.rosters.get(myTrainer)?.pokemon.flatMap(mon=>{
     const v=projection.valuesByPokemon.get(mon.values.dbId);
     if(!v||v.isReserve)return [];
@@ -2377,7 +2409,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
         ...(quote?{actionPreviews:{deploy:{available:!!available,actionCharges:charges,revision:row.revision,
           reasonLabel:quote.ok?'Azioni esaurite':quote.error.message}}}:{}),
         key:p.key,team:p.team,trainerId:p.trainerId??undefined,pokemonId:p.pokemonId??undefined,
-        isPlayer:p.isPlayer,isPokemon:p.isPokemon,active:p.active,initiative:p.initiative,
+        isPlayer:p.isPlayer,isPokemon:p.isPokemon,active:p.active,readyRound:p.readyRound,initiative:p.initiative,
         initiativeBase:p.initiativeBase,turnOrder:p.turnOrder,abilityInitiative:p.abilityInitiative,inArena:p.inArena,pendingArena:p.pendingArena,
         coverTurnDeferred:p.coverTurnDeferred,manualOutOfRange:p.manualOutOfRange,outOfRange:p.outOfRange,
         publicName:p.publicName,owner:p.owner,
@@ -2396,6 +2428,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
             megaRequested:state.megaRequests?.[p.key]?.[0]===state.round&&state.megaRequests[p.key][1]===state.turnSequence}:{}),
           pokemon:p.pokemonId?{...projection.valuesByPokemon.get(p.pokemonId),...(mega?.active?{hpCurrent:p.hpCurrent,hpMax:p.hpMax,willCurrent:p.willCurrent,willMax:p.willMax,
             statusCondition:battleStatusLabel(Object.keys(state.conditions[p.key]??{}),'')}: {})}:undefined,
+          ...(p.kind==='trainer'&&p.trainerId?{trainerSkills:skills.get(p.trainerId)}:{}),
           name:p.name,hp:{current:p.hpCurrent??0,max:p.hpMax??0},roundActions:reservedActions(state,p.key),
           rechargeActions:rechargeDue(state.rechargeDebts,p.pokemonId,state.round),
           finishedRound:Boolean(state.finishedActions?.[p.key]),
@@ -2538,7 +2571,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       environment:v6EnvironmentView(state,terrainV6(state),master),
       allowNormal:state.allowNormal,description:state.description,registerDex:state.registerDex,
       location:state.location,outcome:state.outcome,moduleRules:state.moduleRules,
-      ...(roster?{roster}:{}),abilitySelection:projection.rows,abilitySelectionReady:abilitiesReady(state),
+      ...(roster?{roster,inventory}:{}),abilitySelection:projection.rows,abilitySelectionReady:abilitiesReady(state),
       combatRules:state.combatRules,conditionCatalog:CONDITION_CATALOG,
       ...(master?{dexGrants:state.dexGrants??{},trainerModuleGrants:state.moduleGrants??{}}:{dexGrantedTargets:Object.keys(state.dexGrants?.[String(myTrainer)]??{}),moduleGrants:state.moduleGrants?.[String(myTrainer)]??[]}),
       fieldPresets:CORE_FIELD_PRESETS,participants,effects,pending,...(master?{}:{reactable}),
@@ -2575,6 +2608,17 @@ function battlePokemonValues(values:RosterPokemon['values'],profile?:Record<stri
   const derived=(p.derived??{}) as Record<string,number>;
   return {...p,type1:p.type1??types[0],type2:p.type2??types[1],def:p.def??derived.defense,spd:p.spd??derived.specialDefense};
 }
+async function recallCandidate(db:D1Database,campaign:string,state:BattleState,trainer:BattleParticipant,key:string){
+  const valid=validateRecallMember({state,trainer,key});
+  if(!valid.ok)fail(409,'INVALID_RECALL',valid.error.message);
+  const old=state.participants[key];
+  await assertCanSwitch(db,campaign,state,old);
+  if(!trainer.active||!trainer.hpCurrent)fail(409,'TRAINER_UNAVAILABLE','Allenatore non disponibile.');
+  if(Object.values(state.pending).some(a=>a.key===key||a.targets.includes(key)))
+    fail(409,'BATTLE_PENDING_ACTIONS','Risolvi prima le azioni che coinvolgono questo Pokémon.');
+  return old;
+}
+
 async function deployCandidate(db:D1Database,campaign:string,state:BattleState,trainer:BattleParticipant,id:number){
   if(!trainer.active||!trainer.trainerId||trainer.isPokemon||!trainer.hpCurrent)fail(409,'TRAINER_UNAVAILABLE','Allenatore non disponibile.');
   const loaded=await loadBattleRoster(db,campaign,trainer.trainerId);
@@ -4204,6 +4248,8 @@ export async function deleteBattle(db:D1Database,member:Member,accountId:string,
   const row=await db.prepare('SELECT * FROM battle_encounters WHERE campaign=? AND id=?')
     .bind(member.campaignId,battleId).first<BattleRow>();
   if(!row)fail(404,'BATTLE_NOT_AVAILABLE');
+  if(row.status==='ended'&&JSON.parse(row.state_json).sceneEnded===false)
+    fail(409,'SCENE_OPEN','Chiudi la scena prima di eliminare questo combattimento.');
   if(row.status==='active'||row.status==='paused')fail(409,'BATTLE_ACTIVE','Concludi lo scontro prima di eliminarlo.');
   const nonce=crypto.randomUUID(),campaign=member.campaignId;
   const guard='EXISTS(SELECT 1 FROM battle_encounters WHERE campaign=? AND id=? AND last_nonce=?)';
@@ -4915,6 +4961,7 @@ export async function mutateBattle(
     fail(409,'BATTLE_STALE','Incontro aggiornato in un’altra finestra.');
   }
 
+  if(row.status==='ended'&&action!=='award'&&action!=='close_scene')fail(409,'BATTLE_ENDED','Combattimento concluso.');
   const state=hydrateState(row.state_json);
   tx.wild=await wildCards(db,campaign,wildIds(state.participants));
   wildVitals(tx.wild,campaign,state.participants);
@@ -4947,6 +4994,8 @@ export async function mutateBattle(
     if(action==='start'&&ambushPending)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi le richieste prima di iniziare.');
     if((action==='start'||action==='resume')&&!abilitiesReady(state))
       fail(409,'BATTLE_ABILITIES_REQUIRED','Conferma una sola abilità per ogni Pokémon prima della lotta.');
+    if(action==='end'&&Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi o annulla le azioni ancora in attesa.');
+    state.allowNormal=action==='pause'&&body.allowNormal===true;
     status=action==='start'||action==='resume'?'active':action==='pause'?'paused':'ended';
     if(action==='start'){
       await refreshTargetHp(db,campaign,state,()=>true);
@@ -5318,8 +5367,41 @@ export async function mutateBattle(
       if(typeof body.trapped==='boolean')p.trapped=body.trapped;
       if(!body.rollInitiative&&(typeof body.initiative==='number'||body.initiative===null))p.initiative=body.initiative;
       if(typeof body.turnOrder==='number')p.turnOrder=body.turnOrder;
-      if(typeof body.inArena==='boolean')p.inArena=body.inArena;
+      if(typeof body.appearance==='string')p.appearance=cleanText(body.appearance,500);
+      if(body.outOfRange!==undefined){
+        if(!Array.isArray(body.outOfRange)||body.outOfRange.some(k=>typeof k!=='string'||k===key||!Object.hasOwn(state.participants,k)))
+          fail(400,'INVALID_RANGE','Portata non valida.');
+        p.outOfRange=[...new Set(body.outOfRange)];
+      }
+      if(typeof body.inArena==='boolean'){
+        if(!p.active||p.isPokemon)fail(400,'INVALID_ZONE','Cambio zona non disponibile.');
+        if(body.inArena&&state.official)fail(409,'OFFICIAL_ZONE','Nelle lotte ufficiali gli Allenatori restano nella propria area.');
+        if(status==='draft')p.inArena=body.inArena;
+        if(body.inArena===!!p.inArena)delete p.pendingArena;
+        else p.pendingArena=body.inArena;
+      }
+      if(!p.active)delete p.pendingArena;
+      if(body.focus===true){
+        if(!currentTurnOrder(state).includes(key))fail(409,'INVALID_TURN','Il partecipante non ha un turno ordinario.');
+        if(Object.keys(state.pending).length)fail(409,'BATTLE_PENDING_ACTIONS','Risolvi prima le azioni in attesa.');
+        if(state.activeKey!==key){
+          const leaving=state.activeKey&&state.participants[state.activeKey];
+          if(leaving)await updateFury(db,campaign,state,leaving,newEvents);
+          state.turnSequence++;
+          state.activeKey=key;
+        }
+      }
       if(typeof body.manualOutOfRange==='boolean')p.manualOutOfRange=body.manualOutOfRange;
+      if(body.hp!==undefined||body.will!==undefined){
+        await refreshActionVitals(db,campaign,state,p);
+        for(const [field,current,max] of [['hp',p.hpCurrent,p.hpMax],['will',p.willCurrent,p.willMax]] as const){
+          const value=body[field];
+          if(value===undefined)continue;
+          if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0||max==null||current==null||value>max||body[field+'Delta']!==undefined)
+            fail(400,'INVALID_VITALS','PS o Volontà fuori dai limiti della scheda.');
+          body[field+'Delta']=value-current;
+        }
+      }
       if(typeof body.hpDelta==='number'||typeof body.willDelta==='number'){
         const hpDelta=typeof body.hpDelta==='number'&&Number.isInteger(body.hpDelta)?body.hpDelta:0;
         const willDelta=typeof body.willDelta==='number'&&Number.isInteger(body.willDelta)?body.willDelta:0;
@@ -5528,22 +5610,36 @@ export async function mutateBattle(
     }else{
       await finishBattleRound(db,campaign,state,newEvents);
     }
-  }else if(action==='submit'&&body.kind==='deploy'){
+  }else if(action==='submit'&&(body.kind==='deploy'||body.kind==='switch'||body.kind==='withdraw')){
     if(status!=='active'||ambushPending||state.ambush)fail(409,'BATTLE_NOT_ACTIVE');
-    const trainerId=Number(master?body.trainerId:member.trainerId);
-    const trainer=Object.values(state.participants).find(t=>t.kind==='trainer'&&t.trainerId===trainerId);
-    const pokemon=body.pokemonId;
-    if(!trainer||typeof pokemon!=='number'||!Number.isSafeInteger(pokemon)||pokemon<1)fail(400,'INVALID_DEPLOY');
-    if(Object.keys(state.pending).length>=120||Object.values(state.pending).some(a=>a.deployPokemonId===pokemon))
+    const kind=body.kind;
+    const source=kind==='deploy'?Object.values(state.participants).find(t=>t.kind==='trainer'&&t.trainerId===Number(master?body.trainerId:member.trainerId)):
+      state.participants[cleanText(body.key,80)];
+    if(!source?.active||!source.trainerId||(!master&&source.trainerId!==Number(member.trainerId)))fail(403,'FORBIDDEN_PARTICIPANT');
+    const trainerId=source.trainerId;
+    const found=findLineupTrainer(state,source);
+    if(!found.ok)fail(409,'TRAINER_UNAVAILABLE',found.error.message);
+    const trainer=state.participants[found.trainer.key];
+    const recallKey=kind==='deploy'?undefined:cleanText(body.recallKey??source.key,80);
+    if(body.reactionTo||(source.pokemonId&&source.key!==recallKey))fail(400,'INVALID_RECALL');
+    const pokemon=kind==='deploy'?body.pokemonId:body.deployPokemonId;
+    const deployPokemonId=kind==='withdraw'?undefined:typeof pokemon==='number'&&Number.isSafeInteger(pokemon)&&pokemon>0?pokemon:0;
+    if(deployPokemonId===0||recallKey==='')fail(400,'INVALID_DEPLOY');
+    if(Object.keys(state.pending).length>=120||Object.values(state.pending).some(a=>
+      (deployPokemonId&&a.deployPokemonId===deployPokemonId)||(recallKey&&a.recallKey===recallKey)))
       fail(409,'DEPLOY_PENDING','Schieramento già in attesa o coda piena.');
-    const {mon}=await deployCandidate(db,campaign,state,trainer,pokemon);
-    const quote=planDeployQuote({state,trainer});
+    const old=recallKey?await recallCandidate(db,campaign,state,trainer,recallKey):null;
+    const next=deployPokemonId?await deployCandidate(db,campaign,state,trainer,deployPokemonId):null;
+    const operations=kind==='switch'?2:1;
+    const quote=planDeployQuote({state,trainer,operations});
     if(!quote.ok)fail(409,'DEPLOY_UNAVAILABLE',quote.error.message);
     const cost=quote.charges[0]?.cost??0;
     assertActionCapacity(state,trainer.key,cost);
-    const id=crypto.randomUUID().slice(0,12),label='Metti in campo · '+(mon.values.name||mon.values.species||'Pokémon');
-    state.pending[id]={id,createdAt:new Date().toISOString(),kind:'deploy',key:trainer.key,trainerId,deployPokemonId:pokemon,label,note:'',targets:[],
-      actionKey:trainer.key,countsAction:cost>0,actionCost:cost,lineupOperations:1};
+    const id=crypto.randomUUID().slice(0,12);
+    const label=(kind==='switch'?'Cambio':old?'Richiamo':'Metti in campo')+' · '+
+      [old?.name,next?.mon.values.name||next?.mon.values.species].filter(Boolean).join(' → ');
+    state.pending[id]={id,createdAt:new Date().toISOString(),kind,key:trainer.key,trainerId,recallKey,deployPokemonId,label,note:'',targets:[],
+      actionKey:trainer.key,countsAction:cost>0,actionCost:cost,lineupOperations:operations};
     newEvents.push({kind:'submit',label,key:trainer.key,trainerId,public:false});
     responsePayload={pendingId:id};
   }else if(action==='submit'||action==='disobedience_decision'){
@@ -5996,6 +6092,27 @@ export async function mutateBattle(
     const defense=!!parent?.roll&&isDefense(kind);
     const autoDefense=defense&&state.combatRules.autoRoll&&!!p.trainerId&&!!p.pokemonId;
     let inputRoll=kind==='noDefense'?undefined:body.roll;
+    let deferredSkill:PendingAction['deferredSkill'];
+    let skillLabel:string|undefined;
+    if(kind==='skill'){
+      if(!p.trainerId||p.isPokemon||typeof body.skill!=='string')fail(400,'INVALID_SKILL','Seleziona una competenza dell’Allenatore.');
+      const sheet=await db.prepare(`SELECT ${profileColumns} FROM roster r ${profileJoins} WHERE r.campaign=? AND r.trainer=?`)
+        .bind(campaign,p.trainerId).first<RollProfile>();
+      const skills=sheet&&battleTrainerSkills(sheet,p.trainerId);
+      const skill=skills&&Object.hasOwn(skills,body.skill)&&skills[body.skill];
+      if(!skill||!Number.isSafeInteger(skill.pool)||skill.pool<1)fail(409,'SKILL_UNAVAILABLE','Competenza non disponibile sulla scheda.');
+      skillLabel=skill.name;
+      if(body.deferAccuracy===true){
+        deferredSkill={id:body.skill,formula:skill.formula};
+        accuracyBase=skill.pool;
+        inputRoll=undefined;
+      }else{
+        const raw:Body=state.combatRules.autoRoll?{mode:'digital'}:body.roll&&typeof body.roll==='object'?body.roll as Body:{mode:'digital'};
+        if((raw.mode??'successes')==='successes'&&Number(raw.successes)>skill.pool)fail(400,'INVALID_SKILL_SUCCESSES');
+        inputRoll={...raw,pool:skill.pool,automatic:0,chanceDie:false,formula:skill.formula,
+          difficulty:Math.max(Number(raw.difficulty??1),reservedActions(state,key)+1)};
+      }
+    }
     if(kind==='capture'&&(state.combatRules.autoRoll||body.roll!==undefined))
       inputRoll=await prepareBallThrow(db,campaign,state,p,body.roll);
     if(kind==='ambush'){
@@ -6150,7 +6267,7 @@ export async function mutateBattle(
       ...(move?.slug==='shell-trap'||move?.slug==='bide'?{chargePreparation:true}:{}),
       ...(chargeCount?{chargePreparation:true,chargeActions:chargeCount}:continuing?{chargeRelease:true}:{}),
       ...(continuing?{accuracyLocked:true,fatePrompt:false}:{}),
-      id,key,trainerId:p.trainerId??0,kind,label:kind==='recharge'?'Ricarica obbligatoria':(body.moveId!==undefined?move?.name:cleanText(body.label,120))||move?.name||kind,note:cleanText(body.note,500),
+      id,key,trainerId:p.trainerId??0,kind,deferredSkill,label:skillLabel??(kind==='recharge'?'Ricarica obbligatoria':(body.moveId!==undefined?move?.name:cleanText(body.label,120))||move?.name||kind),note:cleanText(body.note,500),
       ...(autoDefense?{autoDefense:true}:{}),
       ...(parent?{reactionRoot:parent.reactionRoot??parent.id}:{}),...(rule?{reactionRule:rule}:{}),
       targets,roll,module,actionKey:key,actionCost:isFree?0:1,countsAction:!isFree,
@@ -6230,7 +6347,7 @@ export async function mutateBattle(
     if(status!=='active')fail(409,'BATTLE_NOT_ACTIVE');
     const id=cleanText(body.pendingId||body.id,60);
     const pending=Object.hasOwn(state.pending,id)?state.pending[id]:undefined;
-    if(!pending||pending.kind!=='move')fail(404,'PENDING_NOT_FOUND');
+    if(!pending||(pending.kind!=='move'&&!pending.deferredSkill))fail(404,'PENDING_NOT_FOUND');
     assertReactionReady(state,pending);
     if(pending.askFate)fail(409,'FATE_DECISION_PENDING','Attendi la scelta sulla Volontà.');
     if(pending.accuracyLocked)fail(409,'ACCURACY_ALREADY_ROLLED','Tiro precisione già registrato per questa mossa.');
@@ -6253,7 +6370,7 @@ export async function mutateBattle(
       const jump=(body.roll as {jumpFly?:boolean})?.jumpFly;
       if(gravity&&typeof jump!=='boolean')fail(409,'GRAVITY_CHOICE','Indica se la mossa richiede salto o volo.');
       const prepared=pending.accuracyBase===undefined?rollInput:{...rollInput,pool:Math.min(100,pending.accuracyBase),automatic:0,
-        difficulty:Math.min(100,Math.max(Number(rollInput.difficulty??1),reservedActions(state,pending.actionKey??pending.key,id)+1)+(gravity&&jump?2:0)),formula:pending.move?.accuracyFormula};
+        difficulty:Math.min(100,Math.max(Number(rollInput.difficulty??1),reservedActions(state,pending.actionKey??pending.key,id)+1)+(gravity&&jump?2:0)),formula:pending.deferredSkill?.formula??pending.move?.accuracyFormula};
       if(pending.accuracyBase!==undefined&&(prepared.mode??'successes')==='successes'&&typeof prepared.successes==='number'&&prepared.successes>pending.accuracyBase)
         fail(400,'INVALID_ACCURACY_SUCCESSES');
       roll=rollBattlePool(prepared,false);
@@ -6268,7 +6385,7 @@ export async function mutateBattle(
       pending.roll=roll;
     }
     assertActionCapacity(state,pending.actionKey??pending.key,actionCost(pending),id);
-    if(hadRoll)pending.accuracyLocked=true;
+    if(hadRoll||pending.deferredSkill)pending.accuracyLocked=true;
     newEvents.push({kind:'roll_accuracy',label:`Precisione: ${pending.label}`,key:pending.key,public:false,roll});
     responsePayload={pendingId:id,...(targetKey?{targetKey}:{}),roll};
   }else if(action==='roll_damage'){
@@ -6424,6 +6541,7 @@ export async function mutateBattle(
     const source=state.participants[pending.key];
     if(pending.kind==='disobedience')fail(409,'DISOBEDIENCE_DECISION_REQUIRED');
     let decision=cleanText(body.decision,40)||'apply';
+    if(pending.deferredSkill&&!pending.roll&&decision==='confirm')fail(409,'SKILL_ROLL_REQUIRED','Registra prima la prova.');
     if(pending.askFate&&decision!=='cancel')fail(409,'FATE_DECISION_PENDING','Attendi la scelta sulla Volontà.');
     if(decision==='cancel'){
       const cancelled=cancelPendingTree(state,[id]);
@@ -6486,7 +6604,7 @@ export async function mutateBattle(
       if(attempt.nextRecord)(state.closeout??={})[source.pokemonId]=attempt.nextRecord;
     }
     const cost=actionCost(pending);
-    let counts=decision!=='cancel'&&cost>0;
+    let counts=decision!=='cancel'&&(!pending.lineupOperations||decision==='confirm')&&cost>0;
     if(pending.encoreStep&&source?.pokemonId&&decision!=='cancel'&&(counts||pending.kind==='other')){
       const encore=state.encores?.[source.pokemonId];
       if(!encore||encore.round!==state.round||encore.sequence.length!==pending.encoreStep)
@@ -6688,23 +6806,39 @@ export async function mutateBattle(
         fx.statStages[hx.stat]=clampStatStage((fx.statStages[hx.stat]??0)+(hx.amount??1));
       }
       newEvents.push({kind:'held',label:`${source.publicName}: attiva ${itemName||'strumento tenuto'}`,key:source.key});
-    }else if(pending.kind==='deploy'&&decision!=='cancel'){
-      if(!source||source.trainerId!==pending.trainerId||!pending.deployPokemonId||decision!=='confirm')fail(409,'INVALID_DEPLOY');
+    }else if(pending.lineupOperations&&decision==='confirm'){
+      if(!source?.active||!source.trainerId||source.trainerId!==pending.trainerId||decision!=='confirm')fail(409,'INVALID_DEPLOY');
       const trainer=source.trainerId;
-      const {mon,existing}=await deployCandidate(db,campaign,state,source,pending.deployPokemonId);
-      const quota=planLineupCost(state,trainer,1);
+      const old=pending.recallKey?await recallCandidate(db,campaign,state,source,pending.recallKey):null;
+      const next=pending.deployPokemonId?await deployCandidate(db,campaign,state,source,pending.deployPokemonId):null;
+      const quota=planLineupCost(state,trainer,pending.lineupOperations);
       if(quota.cost!==cost)fail(409,'DEPLOY_QUOTA_CHANGED','Risolvi in ordine gli schieramenti o ripresenta la richiesta.');
-      const entering=existing??await makePokemonParticipant(db,campaign,state,trainer,mon,source.team,{});
-      entering.active=true;
-      entering.readyRound=state.round+1;
-      state.participants[entering.key]=entering;
-      const legal=validateOfficialLineup(state);
-      if(!legal.ok)fail(409,'INVALID_LINEUP',legal.error.message);
-      state.lineupChanges=quota.nextLineupChanges;
-      (state.finishedActions??={})[entering.key]=true;
-      await initialBattleConditions(db,campaign,state,entering);
-      newEvents.push({kind:'add',label:'Ingresso: '+entering.publicName,key:entering.key,public:entering.visible});
-      syncScene=true;
+      if(old&&!await pursuitDamage(db,campaign,state,old,newEvents)){
+        if(counts)state.roundActions[source.key]-=cost;
+        counts=false;
+        decision='fail';
+      }else{
+        if(old){
+          await updateFury(db,campaign,state,old,newEvents);
+          old.active=false;
+          if(state.activeKey===old.key)state.activeKey=currentTurnOrder(state).find(k=>state.participants[k].hpCurrent)??null;
+          newEvents.push({kind:'withdraw',label:'Richiamo: '+old.publicName,key:old.key,public:old.visible});
+        }
+        if(next){
+          const entering=next.existing??await makePokemonParticipant(db,campaign,state,trainer,next.mon,source.team,{});
+          entering.active=true;
+          entering.readyRound=state.round+1;
+          state.participants[entering.key]=entering;
+          if(old&&state.v6Wishes)state.v6Wishes=planV6InheritWish(state.v6Wishes,old.key,entering.key);
+          (state.finishedActions??={})[entering.key]=true;
+          await initialBattleConditions(db,campaign,state,entering);
+          newEvents.push({kind:'add',label:'Ingresso: '+entering.publicName,key:entering.key,public:entering.visible});
+        }
+        const legal=validateOfficialLineup(state);
+        if(!legal.ok)fail(409,'INVALID_LINEUP',legal.error.message);
+        state.lineupChanges=quota.nextLineupChanges;
+        syncScene=true;
+      }
     }else if(pending.kind==='switcher'&&source&&source.trainerId&&pending.switchToPokemonId){
       await assertCanSwitch(db,campaign,state,source);
       if(await pursuitDamage(db,campaign,state,source,newEvents)){
@@ -7706,7 +7840,8 @@ export async function mutateBattle(
   }
   if(status==='ended'&&row.status!=='ended'){
       const restoredMega=new Set<string>();
-      state.sceneEnded=true;
+      state.sceneEnded=action!=='end'||body.endScene!==false;
+      state.allowNormal=false;
       for(const key of Object.keys(state.heldSources??{})){
         const part=state.participants[key];
         if(part)part.heldItem=(await actorValues(db,campaign,part))?.heldItemName??undefined;
@@ -7886,7 +8021,7 @@ export async function mutateBattle(
     if(action==='close_scene'||action==='end'||!target?.active||!target.hpCurrent||target.pokemonId!==effect.seed.target)
       delete state.effects[key];
   }
-  if(action==='close_scene'||action==='end'){
+  if(action==='close_scene'||(status==='ended'&&row.status!=='ended'&&state.sceneEnded)){
     await restoreBalls(db,campaign,state,'roundBalls',newEvents);
     await restoreBalls(db,campaign,state,'recoverableBalls',newEvents);
     for(const event of Object.keys(state.fieldItems??{})){

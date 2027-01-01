@@ -89,10 +89,13 @@ function CampaignBattlePlayer({client}:{client:BoundCampaignClient}){
     let live=true;
     let timer:number;
     let version='';
+    let generation=0;
     const refresh=async()=>{
+      window.clearTimeout(timer);
+      const current=++generation;
       try{
         const result=await client.scoped<{battle?:Battle|null;unchanged?:boolean}>(`/api/battle/me?version=${version}`);
-        if(!live)return;
+        if(!live||current!==generation)return;
         if(!result.unchanged){
           const next=result.battle??null;
           version=next?`${next.id}-${next.revision}`:'';
@@ -100,21 +103,22 @@ function CampaignBattlePlayer({client}:{client:BoundCampaignClient}){
         }
         setError('');
       }catch(reason){
-        if(!live)return;
+        if(!live||current!==generation)return;
         version='';
         setBattle(undefined);
         setError(String(reason));
       }finally{
-        if(live)timer=window.setTimeout(refresh,4000);
+        if(live&&current===generation)timer=window.setTimeout(refresh,4000);
       }
     };
     void refresh();
-    return()=>{live=false;window.clearTimeout(timer);};
+    window.addEventListener('pokelar:battle-changed',refresh);
+    return()=>{live=false;window.clearTimeout(timer);window.removeEventListener('pokelar:battle-changed',refresh);};
   },[client]);
   if(error)return <p role="alert">{error}</p>;
   if(battle===undefined)return <p role="status">Caricamento combattimenti…</p>;
   if(!battle)return <p>Nessun combattimento in corso.</p>;
-  if(battle.status!=='draft'&&battle.state.unavailableDomains?.includes('advancedCombat')){
+  if(!battle.state.unavailableDomains||(battle.status!=='draft'&&battle.state.unavailableDomains.includes('advancedCombat'))){
     return <section aria-label="Combattimento del giocatore">
       <BattlePlayer key={battle.id} battle={battle} campaignClient={client} installed={[]} onModule={()=>{}}/>
     </section>;

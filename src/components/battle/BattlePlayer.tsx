@@ -165,7 +165,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
       <div className="space-y-2">
         {selected&&<>
         <div>
-          <BattleActions key={selected.key+':'+(incomingAttack?.id??'ordinary')+':'+formVersion} battle={battle} combatant={selected}
+          <BattleActions campaignClient={campaignClient} key={selected.key+':'+(incomingAttack?.id??'ordinary')+':'+formVersion} battle={battle} combatant={selected}
             initialKind={incomingAttack?(liveReaction??incomingAttack).options?.[0]??(selected.pokemon?'react':''):undefined}
             initialReaction={incomingAttack?.id} onExpand={()=>{if(panel==='module')setPanel('action');setDialogOpen(true);}} onTargetsChange={setActionTargets}
             playerDialog={{header:actionDialogHeader,open:dialogOpen&&panel!=='module',onClose:closeActions,notice:<>{error&&<p role="alert" className="text-sm text-rose-200">{error}</p>}</>}}
