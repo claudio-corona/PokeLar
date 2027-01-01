@@ -62,14 +62,16 @@ export function asString(value:unknown):string|null{
 export function rankName(index:number|null):string|null{
   return index===null||index<0||index>=POKELAR_RANKS.length?null:POKELAR_RANKS[index].name;
 }
-/** PHP leggeva il rango dell'allenatore da trainers.rank_label (progression.php:525); profile.rank
- *  è il mirror D1 e può mancare sui profili importati — in quel caso ripiega sulla colonna. */
+/** PHP leggeva il rango dell'allenatore da trainers.rank_label (progression.php:525): la
+ *  colonna trainers.rank è il campo unico — schermata stato, editor e pannello lo leggono —
+ *  mentre profile.rank è solo specchio. Sul profilo importato senza colonna si ripiega
+ *  sullo specchio, che la prima promozione riallinea alla colonna. */
 export async function trainerRankIndex(db:D1Database,campaign:string,trainer:number,state:ProgressionState):Promise<number|null>{
-  const own=asInt(state.rank);
-  if(own!==null)return own;
   const row=await db.prepare('SELECT rank FROM trainers WHERE campaign=? AND id=?')
     .bind(campaign,trainer).first<{rank:string|null}>();
-  return row?progressionRankIndex(row.rank):null;
+  const live=row?progressionRankIndex(row.rank):null;
+  if(live!==null)return live;
+  return asInt(state.rank);
 }
 
 export async function loadState(db:D1Database,campaign:string,kind:'trainer'|'pokemon',subject:number):Promise<ProgressionState>{

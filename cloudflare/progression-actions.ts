@@ -556,9 +556,17 @@ export async function runProgressionAction(db:D1Database,args:{
           try{
             const sheet=asObject(JSON.parse(sheetRaw));
             const status=asObject(sheet.trainerStatus);
+            const skills={...asRecord(status.skills),...plan.traits.skills};
+            // La schermata legge i valori da skillList[].value (con la map come ripiego):
+            // la distribuzione deve sincronizzare entrambe le rappresentazioni.
+            const skillList=Array.isArray(status.skillList)?status.skillList.map((entry)=>{
+              const sk=asObject(entry);
+              const key=typeof sk.key==='string'?sk.key:'';
+              return key in skills?{...sk,value:skills[key]}:sk;
+            }):status.skillList;
             sheetPatch=JSON.stringify({
               ...sheet,
-              trainerStatus:{...status,skills:{...asRecord(status.skills),...plan.traits.skills}},
+              trainerStatus:{...status,skills,skillList},
             });
           }catch{}
         }
@@ -973,8 +981,10 @@ export async function runProgressionAction(db:D1Database,args:{
     checks.push(statements.length-1);
   }
   if(rankChanged){
+    // La colonna è il campo unico del rango: il nome vecchio fa solo da guardia di
+    // concorrenza; NULL (profilo importato senza rank_label) viene riallineato qui.
     statements.push(db.prepare(`UPDATE trainers SET rank=?
-      WHERE campaign=? AND id=? AND rank=?
+      WHERE campaign=? AND id=? AND (rank IS NULL OR rank=?)
       AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)`)
       .bind(nextRank,campaign,targetId,rankName(rankOld),campaign,targetId,profileText));
     checks.push(statements.length-1);
