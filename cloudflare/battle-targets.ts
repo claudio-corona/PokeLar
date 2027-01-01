@@ -1,6 +1,7 @@
 import {fail} from './auth.ts';
 
 export function targetMode(target:unknown,slug:unknown){
+  if(slug==='transform')return 'single';
   if(slug==='lunar-blessing')return 'singleEnemy';
   if(slug==='healing-wish'||slug==='lunar-dance')return 'self';
   if(['dark-pulse','uproar','thrash','raging-fury','outrage','petal-dance'].includes(String(slug)))return 'randomEnemy';

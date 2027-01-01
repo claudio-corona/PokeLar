@@ -21,7 +21,7 @@ function shieldRule(rule:Record<string,unknown>|undefined){
 
 // The planner knows additional modes whose decisions or lifecycle are not wired yet.
 const activeHits=new Set<CloseoutHitMode>([
-  'conversion2','extraDodges','clearEvade','minimize','electrify','glaive','rage','uproar','powder',
+  'transform','curse','conversion2','extraDodges','clearEvade','minimize','electrify','glaive','rage','uproar','powder',
   'willOne','willThree','growth','strengthKo','halfHpPower','halfHpAll','statPenalty','autotomize',
   'grounded','airborne','noDodge','airborneNoDodge','fireWeakness','freezeDry','foresight','miracleEye',
   'chargeElectric','normalElectric','laserFocus','present','sacrifice','lifeDew','perish','upperHand',
@@ -39,7 +39,7 @@ function supportedSceneRule(rule:Record<string,unknown>|undefined):rule is Scene
   if(!rule||validateCloseoutRule(rule).status!=='ok')return false;
   switch(rule.kind){
     case 'moveRestriction':return true;
-    case 'sceneStatExchange':return rule.mode!=='stealIncreases';
+    case 'sceneStatExchange':return true;
     case 'sceneAbility':return true;
     case 'sceneTypeExchange':return true;
     default:return false;
@@ -136,6 +136,8 @@ export function cataloguePreview(record:Record<string,unknown>){
       flags.healRule=a;extra(b);
     }else if(combination==='closeoutHit+closeoutDice'&&a.mode==='sacrifice'&&b.mode==='misty'){
       flags.closeoutHit='sacrifice';flags.closeoutDice='misty';
+    }else if(combination==='closeoutHit+masterMove'&&record.slug==='sleep-talk'&&a.mode==='sleepTalk'&&validateCloseoutRule(b).status==='ok'){
+      flags.masterMove=String(b.instruction);
     }else if(combination==='closeoutHit+masterMove'&&a.mode==='futureSight'&&validateCloseoutRule(b).status==='ok'){
       flags.closeoutHit='futureSight';flags.masterMove=String(b.instruction);
     }else if(combination==='sceneBlock'&&validateMoveExtension(a).status==='ok')flags.timingRule=a;
@@ -148,6 +150,7 @@ export function cataloguePreview(record:Record<string,unknown>){
     }else if(combination==='closeoutPool+masterMove'&&a.mode==='superEffective'&&record.slug==='hidden-power'&&validateCloseoutRule(b).status==='ok'){
       flags.masterMove=String(b.instruction);
     }else if(phase&&parts.length===1&&a.move==='moonlight')flags.healRule=a;
+    else if(combination==='closeoutHit+usageWindow'&&record.slug==='encore'&&a.mode==='encore'&&validateCatalogMoveRule(b).ok)extra(a,b);
     else if(combination==='closeoutHit+usageWindow'&&a.mode==='destiny'&&validateCatalogMoveRule(b).ok){
       flags.closeoutHit='destiny';extra(b);
     }else if(combination==='closeoutHit+requiresCondition'&&a.mode==='nightmare'&&b.condition==='sleep'&&b.recipient==='resolved_target'){
@@ -161,9 +164,13 @@ export function cataloguePreview(record:Record<string,unknown>){
     else if(phase&&combination==='phaseSix+damageDiceScaled'&&damageRule(b))flags.mechanic=b;
     else if(phase&&combination==='phaseSix+drain'&&isDrain(b))flags.drain='each';
     else if(phase&&combination==='phaseSix+charge'&&['electro-shot','shadow-force','sky-drop'].includes(String(record.slug)))flags.chargeRule=b;
+    else if(combination==='closeoutHit'&&validateCloseoutRule(a).status==='ok'&&
+      (record.slug==='shell-trap'&&a.mode==='shellTrap'||record.slug==='bide'&&a.mode==='bide'))extra(a);
+    else if(combination==='teaTime'&&record.slug==='teatime'&&a.includeHeld===true&&a.includeTrainerBag===true&&a.grantEffects===false)extra(a);
+    else if(combination==='reuseSpentItem'&&record.slug==='recycle'&&a.scope==='battleBothSides'&&a.maxUsesPerUser===3)extra(a);
     else if(combination==='resetBattleModifiers'||phase&&combination==='phaseSix+resetBattleModifiers')flags.fieldRule=parts.at(-1);
     else if(combination==='fieldSwap'||combination==='initiativePlacement')flags.fieldRule=a;
-    else if(phase&&parts.length===1&&['buzzy-buzz','sizzly-slide','floaty-fall','splishy-splash','lucky-chant'].includes(String(record.slug)))extra(a);
+    else if(phase&&parts.length===1&&['magic-coat','snatch','healing-wish','lunar-dance','buzzy-buzz','sizzly-slide','floaty-fall','splishy-splash','lucky-chant'].includes(String(record.slug)))extra(a);
     if(Object.keys(flags).length){
       if(base)catalog=raw[0];
     }else{
