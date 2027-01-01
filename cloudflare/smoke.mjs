@@ -329,6 +329,8 @@ assert.equal((await call('4','auth/me')).status,401);
       assert.equal((await changeMember('1','revoked','1')).status,403);
       assert.equal((await changeMember(userId,'active','1','2')).status,422);
       sql.prepare("INSERT INTO trainers VALUES(?,22,'New','PG',NULL,NULL,1)").run(created.campaignId);
+      sql.prepare("INSERT INTO trainer_sheets VALUES(?,22,?,?,NULL)")
+        .run(created.campaignId,'{"id":22,"name":"New","is_archived":0}','{"trainerId":22}');
       assert.equal((await changeMember(userId,'active','1','22')).status,200);
       assert.equal((await changeMember(userId,'active','1','22')).status,409);
       assert.equal((await changeMember(userId,'revoked','2')).status,200);
