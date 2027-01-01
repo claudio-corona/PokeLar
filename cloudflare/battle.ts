@@ -5792,8 +5792,10 @@ export async function mutateBattle(
       }
     }
 
-    if(body.maneuverAction!==undefined&&(typeof body.maneuverAction!=='string'||!Object.hasOwn(state.pending,body.maneuverAction)))
-      fail(404,'PENDING_NOT_FOUND');
+    // Older clients send an empty selector even on ordinary attacks.
+    const maneuverParent=body.maneuverAction===''?undefined:body.maneuverAction;
+    if(maneuverParent!==undefined&&(typeof maneuverParent!=='string'||!Object.hasOwn(state.pending,maneuverParent)))
+      fail(404,'PENDING_NOT_FOUND','La manovra si riferisce a un’azione già risolta o annullata.');
     let inventoryId:number|undefined;
     let captureBall:string|undefined,captureItemId:number|undefined,captureSection:string|undefined;
     let captureProfile:ItemTriggerProfile<'capture'>|undefined;
@@ -6332,7 +6334,7 @@ export async function mutateBattle(
       ...(serverDerivedBerry?{serverDerivedBerry:true,berryInventory}:{}),
       condition:typeof body.condition==='string'?body.condition:undefined,
       reactionTo:typeof body.reactionTo==='string'?body.reactionTo:null,
-      maneuverParent:typeof body.maneuverAction==='string'?body.maneuverAction:null,
+      maneuverParent:maneuverParent??null,
       maneuverHour,
       inventoryId,captureBall,capturePool,captureItemId,captureSection,captureProfile,switchToPokemonId,itemPayload,heldPayload,megaBonus,
       createdAt:new Date().toISOString()

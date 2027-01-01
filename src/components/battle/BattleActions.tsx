@@ -327,7 +327,8 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
   const maneuverOptions = master ? Object.values(battle.state.pending).filter(action=>action.kind==='move' || action.deferredSkill).map(action=>({
     id:action.id,label:action.label,formula:action.move?.accuracyFormula ?? action.deferredSkill?.formula,help:!action.roll,targets:action.targets,
   })) : battle.state.maneuverActions ?? [];
-  const maneuverParent = maneuverOptions.find(action=>action.id===maneuverAction);
+  const needsManeuverParent = kind==='help-another' || kind==='cover-an-ally';
+  const maneuverParent = needsManeuverParent ? maneuverOptions.find(action=>action.id===maneuverAction) : undefined;
   const maneuverFormula = kind==='struggle' ? 'Destrezza + '+struggleSkill :
     kind==='help-another' ? maneuverParent?.formula ?? '' : maneuver?.[2] ?? '';
   const maneuverPool = maneuverFormula==='Volontà' ? combatant.will?.current : explainPokeroleMoveDicePool({
@@ -346,7 +347,7 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
   const needsLoyalty = combatant.obedience==='low'&&combatant.obeying==null&&!['noDefense','pass','withdraw','recharge'].includes(kind);
   const autoCheck=autoRoll&&(kind==='move'||defensive||kind==='capture'||isTrainerSkill||maneuver);
   const canSend = (!needsLoyalty||master) && liveTargets && (!initialReaction||reactionOptions.some(action=>action.id===initialReaction)) && (!currentQuote||currentQuote.available) && (!formation||(recallOptions.some(p=>p.key===selectedRecall)&&(kind!=='switch'||incomingOptions.has(deployPokemonId)))) && !actionDisabledReason && heldReady && (priorityOnly || Boolean(activeCategory?.actions.some(([value]) => value === kind))) && (!maneuver || ((kind==='flee' || kind==='help-another' || targets.length===1) &&
-    (!['help-another','cover-an-ally'].includes(kind) || Boolean(maneuverAction)) &&
+    (!needsManeuverParent || Boolean(maneuverParent)) &&
     (autoCheck || (kind!=='help-another' || roll.mode!=='successes') && isRollReady(maneuverRoll,willReroll)))) && (!usesMedicine || targets.length === 1 && medicineOpportunity && medicineBudget && medicineRoll && isRollReady(medicineRoll,willReroll)) && (!priorityOnly || combatant.key === battle.state.activeKey || Boolean(reaction)) && (!isTrainerSkill || Boolean(trainerSkill)) && (!defensive || Boolean(reaction) && withRoll) && (!movePick || Boolean(move)) && (!itemPick || inventory > 0) && (kind !== 'capture' || targets.length === 1 && launchRoll != null && (autoCheck||isRollReady(launchRoll,willReroll)))
     && (kind !== 'move' || (targetMode === 'randomEnemy' ? candidateKeys.length > 0 :
       targetMode === 'area' && !move?.chargeTargets ? targets.length === sortedArea.length && targets.length > 0 &&
@@ -371,7 +372,7 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
       : {kind,key:combatant.key,moveId:movePick?moveId:undefined,note,targets,reactionTo:reaction||undefined,
           deferAccuracy:kind==='move'?deferAccuracy:undefined,
           roll:kind==='move'?accuracy:withRoll?roll:undefined};
-    const ok = await execute('submit',scoped?scopedBody:{fatePrompt:showFate && reservationOnly ? reservedRoll===rollKey : undefined,maneuverAction,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,manualRangeGrant:master&&kind==='move'&&targets.length===1&&targets[0]===manualRangeGrant?manualRangeGrant:undefined,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
+    const ok = await execute('submit',scoped?scopedBody:{fatePrompt:showFate && reservationOnly ? reservedRoll===rollKey : undefined,maneuverAction:maneuverParent?.id,struggleCategory,struggleSkill,deferAccuracy:(kind==='move' || isTrainerSkill) && deferAccuracy,evolutionStage,environment,carryAllowed:carryAllowed || undefined,moveItemChoices:{berryClass,flavor},kind,key:combatant.key,moveId,note,targets:formation?[]:targets,manualRangeGrant:master&&kind==='move'&&targets.length===1&&targets[0]===manualRangeGrant?manualRangeGrant:undefined,recallKey:formation?selectedRecall:undefined,deployPokemonId:kind==='switch'?deployPokemonId:undefined,tableTarget:master && targetMode === 'randomEnemy' ? tableTarget || undefined : undefined,inventoryId:inventory,heldBerry:kind === 'held' && heldBerry > 0 ? heldBerry : undefined,quantity:kind === 'capture' ? 1 : qty,
       reactionTo:reaction || undefined,reactionTag:master && kind==='react' && reactionTag || undefined,skill:isTrainerSkill ? skillId : undefined,roll:maneuver ? {...maneuverRoll,jumpFly:false} : kind === 'move' ? {...accuracy,jumpFly:jumpFly === '' ? undefined : jumpFly === 'yes'} : (medicineRoll ? {...medicineRoll,difficulty:Math.max(medicineRoll.difficulty,itemDifficulty)} : launchRoll ?? (withRoll ? roll : undefined))});
     if (ok) {
       setReservedRoll('');
@@ -448,7 +449,7 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
         <label>Categoria dello Scontro<select className={masterField} value={struggleCategory} onChange={event=>setStruggleCategory(event.target.value)}><option>Fisica</option><option>Speciale</option></select></label>
         <label>Abilità<select className={masterField} value={struggleSkill} onChange={event=>setStruggleSkill(event.target.value)}><option>Lotta</option><option>Canalizzare</option><option>Lancio</option></select></label>
       </div>}
-      {maneuver && ['help-another','cover-an-ally'].includes(kind) && <label>Azione
+      {maneuver && needsManeuverParent && <label>Azione
         <select className={masterField} value={maneuverAction} onChange={event=>setManeuverAction(event.target.value)}>
           <option value="">Scegli un’azione</option>{maneuverOptions.filter(action=>kind==='help-another' ? action.help : action.targets.length>0).map(action=>
             <option key={action.id} value={action.id}>{action.label}</option>)}

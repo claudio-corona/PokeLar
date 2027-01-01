@@ -32,6 +32,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   const [busy,setBusy] = useState(false);
   const running = useRef(false);
   const request = useRef<{ payload: string; id: string; revision:number } | null>(null);
+  const awaitingDeploy=Object.values(battle.state.pending).some(entry=>entry.kind==='deploy');
   const own=battle.state.participants.filter(entry=>entry.own);
   const canAct=(entry:typeof own[number])=>entry.active&&(entry.pokemon?.hpCurrent??entry.hp?.current??1)>0;
   const validOwn=own.filter(canAct);
@@ -89,7 +90,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
         ...body,action,requestId:request.current.id,expectedRevision:request.current.revision,
       }) : await sendBattle(battle.id,action,body,request.current.id) as {message?:string};
       request.current=null;setMessage(result?.message??(action==='select_ability'?'Abilità registrata. Aggiornamento della scheda in corso.':'Azione registrata.'));
-      if(!administrative){
+      if(!administrative&&action!=='spend_will'){
         setDialogOpen(false);
         resetForm();
       }
@@ -106,7 +107,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   const deploy=async(pokemonId:number)=>{
     const choice=battle.state.abilitySelection?.find(row=>row.pokemonId===pokemonId);
     if(choice&&choice.selectedId==null){setDeployId(pokemonId);setMessage('Scegli l’abilità prima dell’ingresso.');return;}
-    if(await execute('submit',{kind:'deploy',pokemonId})){setDeployId(undefined);setMessage('Richiesta di ingresso inviata al Master.');}
+    if(await execute('submit',{kind:'deploy',pokemonId})){setDeployId(undefined);setMessage('');}
   };
   const moduleTarget=battle.state.participants.find(entry=>entry.key===target&&entry.active&&entry.isPokemon);
   const validModuleTarget=module!=='DEX'||!!moduleTarget;
@@ -187,6 +188,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
         </div>{error&&<p role="alert" className="text-sm text-rose-200">{error}</p>}</BattleDialog>}
         </>}
       </div>
+      {awaitingDeploy&&<p role="status" className="text-xs text-emerald-300">Richiesta di ingresso inviata al Master.</p>}
       {message&&<p role="status" className="text-xs text-emerald-300">{message}</p>}
     </section>}
   </div>;
