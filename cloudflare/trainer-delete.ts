@@ -11,13 +11,26 @@ type Scene={revision:number;pokemon?:{trainer_id:number|null}[];positions?:{poke
 // in one guarded batch. The guard re-checks membership, name, bag token, roster revision, scene
 // data, training locks and battle state inside the batch, so any concurrent change turns the
 // whole batch into a no-op and the audit insert stays empty (409 DELETE_CONFLICT).
-const guardSQL=`EXISTS(SELECT 1 FROM trainers t WHERE t.campaign=? AND t.id=? AND t.name=?
-  AND EXISTS(SELECT 1 FROM (${membershipSQL}) x WHERE x.account=? AND x.campaignId=? AND x.role='master' AND x.revision=? AND x.status='active')
-  AND EXISTS(SELECT 1 FROM bags b WHERE b.campaign=? AND b.trainer=? AND b.token=?)
-  AND EXISTS(SELECT 1 FROM roster r WHERE r.campaign=? AND r.trainer=? AND r.revision=?)
-  AND (SELECT data FROM scene_master_state WHERE campaign=?) IS ?
+// The guard re-checks the sheet inside the batch so any concurrent change turns the whole batch
+// into a no-op. Bags/roster rows are deleted mid-batch (they FK to trainers and must go before the
+// trainer row), so the guard chains the phases instead of re-checking rows the batch removed: the
+// roster delete only passes once bags is gone, the trainer delete only once both are gone. The
+// scene clause binds the value the batch's scene UPDATE must have produced (the released scene for
+// the late phases, the original for the early ones), so a concurrent scene change breaks every
+// phase alike. A conflict anywhere leaves bags in place, which blocks every later phase, so the
+// batch stays a no-op.
+const guardHead=`EXISTS(SELECT 1 FROM trainers t WHERE t.campaign=? AND t.id=? AND t.name=?
+  AND EXISTS(SELECT 1 FROM (${membershipSQL}) x WHERE x.account=? AND x.campaignId=? AND x.role='master' AND x.revision=? AND x.status='active')`;
+const guardTail=`AND (SELECT data FROM scene_master_state WHERE campaign=?) IS ?
   AND NOT EXISTS(SELECT 1 FROM pokemon_training_locks l WHERE l.campaign=t.campaign AND l.pokemon IN (SELECT CAST(value AS INTEGER) FROM json_each(?)))
   AND ${teamUnlockedSQL})`;
+const guardBags=`EXISTS(SELECT 1 FROM bags b WHERE b.campaign=? AND b.trainer=? AND b.token=?)`;
+const guardRoster=`EXISTS(SELECT 1 FROM roster r WHERE r.campaign=? AND r.trainer=? AND r.revision=?)`;
+const guardNoBags=`NOT EXISTS(SELECT 1 FROM bags WHERE campaign=? AND trainer=?)`;
+const guardNoRoster=`NOT EXISTS(SELECT 1 FROM roster WHERE campaign=? AND trainer=?)`;
+const guardSQL=`${guardHead} AND ${guardBags} AND ${guardRoster} ${guardTail}`;
+const guardRosterSQL=`${guardHead} AND ${guardNoBags} AND ${guardRoster} ${guardTail}`;
+const guardTrainerSQL=`${guardHead} AND ${guardNoBags} AND ${guardNoRoster} ${guardTail}`;
 
 // A released Pokémon leaving the team keeps its map place: following its owner becomes staying in
 // place, like planTeamScene's non-reserve path (team-scene.ts).
@@ -79,8 +92,14 @@ export async function deleteTrainer(db:D1Database,m:Member,account:string,id:str
   const ops=(await db.prepare('SELECT id FROM as_operations WHERE campaign=? AND trainer=?').bind(c,tid).all<{id:string}>()).results.map(o=>o.id);
   const batches=(await db.prepare('SELECT id FROM as_training_batches WHERE campaign=? AND trainer=?').bind(c,tid).all<{id:string}>()).results.map(o=>o.id);
   const idsJson=JSON.stringify(ids),opsJson=JSON.stringify(ops),batchesJson=JSON.stringify(batches);
-  const gArgs=[c,tid,row.name,account,c,m.revision,c,tid,row.bagToken,c,tid,row.rosterRev,c,row.scene,idsJson,...teamLockArgs(c,tid,null,null)];
-  const stmt=(sql:string,args:unknown[])=>db.prepare(`${sql} AND ${guardSQL}`).bind(...args,...gArgs);
+  const newScene=row.scene?releaseScene(row.scene,tid,ids):null;
+  const gHead=[c,tid,row.name,account,c,m.revision];
+  const gLocks=[idsJson,...teamLockArgs(c,tid,null,null)];
+  const gArgsEarly=[...gHead,c,tid,row.bagToken,c,tid,row.rosterRev,c,row.scene,...gLocks];
+  const gArgsBags=[...gHead,c,tid,row.bagToken,c,tid,row.rosterRev,c,newScene,...gLocks];
+  const gArgsRoster=[...gHead,c,tid,c,tid,row.rosterRev,c,newScene,...gLocks];
+  const gArgsTrainer=[...gHead,c,tid,c,tid,c,newScene,...gLocks];
+  const stmt=(sql:string,args:unknown[],guard=guardSQL,gArgs=gArgsEarly)=>db.prepare(`${sql} AND ${guard}`).bind(...args,...gArgs);
   // Children first: every statement shares the guard, so a failed guard leaves the batch a no-op.
   const writes=[
     stmt('DELETE FROM foraging_history_index WHERE campaign=? AND trainer=?',[c,tid]),
@@ -94,7 +113,10 @@ export async function deleteTrainer(db:D1Database,m:Member,account:string,id:str
     stmt('DELETE FROM as_repair_links WHERE campaign=? AND operation_id IN (SELECT value FROM json_each(?))',[c,opsJson]),
     stmt('DELETE FROM as_session_steps WHERE campaign=? AND operation IN (SELECT value FROM json_each(?))',[c,opsJson]),
     stmt('DELETE FROM as_session_control WHERE campaign=? AND operation IN (SELECT value FROM json_each(?))',[c,opsJson]),
-    stmt('DELETE FROM as_participants WHERE campaign=? AND trainer=?',[c,tid]),
+    // PHP parity: participants of the trainer's own operations go with the operations (helpers
+    // included), plus every participation row of the trainer itself. Without the operation join a
+    // helper row would outlive its operation and block the as_operations delete (FK NO ACTION).
+    stmt('DELETE FROM as_participants WHERE campaign=? AND (trainer=? OR operation IN (SELECT value FROM json_each(?)))',[c,tid,opsJson]),
     stmt('DELETE FROM as_training_entries WHERE campaign=? AND (batch IN (SELECT value FROM json_each(?)) OR operation IN (SELECT value FROM json_each(?)))',[c,batchesJson,opsJson]),
     stmt('DELETE FROM as_training_batches WHERE campaign=? AND trainer=?',[c,tid]),
     stmt('DELETE FROM as_operations WHERE campaign=? AND trainer=?',[c,tid]),
@@ -121,28 +143,31 @@ export async function deleteTrainer(db:D1Database,m:Member,account:string,id:str
     stmt('DELETE FROM scene_location_acl WHERE campaign=? AND trainer=?',[c,tid]),
     stmt('DELETE FROM scene_positions WHERE campaign=? AND trainer=?',[c,tid]),
     stmt('DELETE FROM battle_memberships WHERE campaign=? AND trainer=?',[c,tid]),
+    // dbId is re-stamped numerically: wild_profiles CHECK requires json_extract(profile,'$.dbId') IS pokemon.
     db.prepare(`INSERT INTO wild_profiles(campaign,pokemon,rank_index,porygon,profile,blocked)
-      SELECT p.campaign,p.pokemon,p.rank_index,p.porygon,json_remove(p.profile,'$.masterNotes','$.battleProfile'),NULL
+      SELECT p.campaign,p.pokemon,p.rank_index,p.porygon,json_set(json_remove(p.profile,'$.masterNotes','$.battleProfile'),'$.dbId',p.pokemon),NULL
       FROM profiles p WHERE p.campaign=? AND p.pokemon IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) AND ${guardSQL}
       ON CONFLICT(campaign,pokemon) DO UPDATE SET rank_index=excluded.rank_index,porygon=excluded.porygon,profile=excluded.profile,blocked=NULL`)
-      .bind(c,idsJson,...gArgs),
+      .bind(c,idsJson,...gArgsEarly),
     stmt('DELETE FROM profiles WHERE campaign=? AND pokemon IN (SELECT CAST(value AS INTEGER) FROM json_each(?))',[c,idsJson]),
     stmt('DELETE FROM holders WHERE campaign=? AND trainer=?',[c,tid]),
     stmt('DELETE FROM reservations WHERE campaign=? AND trainer=?',[c,tid]),
     stmt('DELETE FROM team_settings WHERE campaign=? AND trainer=?',[c,tid]),
     stmt('DELETE FROM trainer_sheets WHERE campaign=? AND trainer=?',[c,tid]),
     stmt(`DELETE FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=?`,[c,tid]),
-    stmt('DELETE FROM roster WHERE campaign=? AND trainer=?',[c,tid]),
-    stmt('DELETE FROM bags WHERE campaign=? AND trainer=?',[c,tid]),
     stmt(`UPDATE members SET trainer=NULL,revision=revision+1 WHERE campaign=? AND trainer=? AND role='trainer' AND pending=1`,[c,String(tid)]),
     stmt(`UPDATE members SET trainer=NULL,revoked=1,revision=revision+1 WHERE campaign=? AND trainer=? AND role='trainer' AND pending=0`,[c,String(tid)]),
-    stmt(`UPDATE documents SET metadata=json_set(metadata,'$.ownerTrainerId',json_null,'$.visibility',json('"restricted"')),rev=rev+1 WHERE campaign=? AND CAST(metadata->>'$.ownerTrainerId' AS INTEGER)=?`,[c,tid]),
+    stmt(`UPDATE documents SET metadata=json_set(metadata,'$.ownerTrainerId',json('null'),'$.visibility',json('"restricted"')),rev=rev+1 WHERE campaign=? AND CAST(metadata->>'$.ownerTrainerId' AS INTEGER)=?`,[c,tid]),
     stmt(`UPDATE campaign_clock SET revision=revision+1,effects=(SELECT json_group_array(json(value)) FROM json_each(effects) WHERE CAST(value->>'$.trainer_id' AS INTEGER) IS NOT ?) WHERE campaign=? AND EXISTS(SELECT 1 FROM json_each(effects) WHERE CAST(value->>'$.trainer_id' AS INTEGER)=?)`,[tid,c,tid]),
   ];
-  if(row.scene)writes.push(stmt('UPDATE scene_master_state SET data=? WHERE campaign=?',[releaseScene(row.scene,tid,ids),c]));
+  if(newScene!==null)writes.push(stmt('UPDATE scene_master_state SET data=? WHERE campaign=?',[newScene,c]));
+  // Bags/roster FK to trainers and must go before the trainer row. The roster delete chains on bags
+  // being gone (guardNoBags); the trainer delete + audit chain on both being gone (guardTrainerSQL).
   writes.push(
-    stmt('DELETE FROM trainers WHERE campaign=? AND id=?',[c,tid]),
-    db.prepare('INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1').bind(c,account,'delete_trainer/'+tid)
+    stmt('DELETE FROM bags WHERE campaign=? AND trainer=?',[c,tid],guardSQL,gArgsBags),
+    stmt('DELETE FROM roster WHERE campaign=? AND trainer=?',[c,tid],guardRosterSQL,gArgsRoster),
+    stmt('DELETE FROM trainers WHERE campaign=? AND id=?',[c,tid],guardTrainerSQL,gArgsTrainer),
+    db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE changes()=1`).bind(c,account,'delete_trainer/'+tid),
   );
   const results=await db.batch(writes);
   if(!results[results.length-1].meta.changes)fail(409,'DELETE_CONFLICT','Verifica incontri e attività aperti, poi aggiorna la scheda.');
