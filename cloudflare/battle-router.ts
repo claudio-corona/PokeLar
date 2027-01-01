@@ -1,3 +1,4 @@
+import {servePortrait,type Portrait} from './portrait-media.ts';
 import {Hono} from 'hono';
 import {
   captureBattleDirect,
@@ -23,6 +24,22 @@ battleRouter.post('/battle/capture',async c=>{
     c.env.DB,member,c.get('session').account.id,c.req.raw,
     notifyCampaign(c,'inventory'),sceneChanged(c.env,c.executionCtx,member.campaignId)
   ));
+});
+battleRouter.get('/battle/:id/portrait/:trainer',async c=>{
+  const m=c.get('member'),battle=Number(c.req.param('id')),trainer=Number(c.req.param('trainer'));
+  if(!Number.isSafeInteger(battle)||!Number.isSafeInteger(trainer))return servePortrait(c.env.MEDIA,undefined);
+  const asset=await c.env.DB.prepare(`SELECT
+    CASE WHEN o.trainer IS NULL THEN p.object_key ELSE o.object_key END object_key,
+    CASE WHEN o.trainer IS NULL THEN p.mime ELSE o.mime END mime
+    FROM battle_encounters b
+    LEFT JOIN scene_portraits p ON p.campaign=b.campaign AND p.trainer=?2
+    LEFT JOIN scene_portrait_overrides o ON o.campaign=b.campaign AND o.trainer=?2
+    WHERE b.campaign=?1 AND b.id=?3
+    AND (?4='master' OR EXISTS(SELECT 1 FROM battle_memberships m WHERE m.campaign=b.campaign AND m.battle=b.id AND m.trainer=?5))
+    AND EXISTS(SELECT 1 FROM json_each(b.state_json,'$.participants') j WHERE j.value->>'$.kind'='trainer'
+      AND j.value->>'$.trainerId'=?2 AND (?4='master' OR ?2=?5 OR j.value->>'$.visible'=1))`)
+    .bind(m.campaignId,trainer,battle,m.role,Number(m.trainerId??0)).first<Portrait>();
+  return servePortrait(c.env.MEDIA,asset?.object_key?asset:undefined);
 });
 battleRouter.get('/battle/:id',async(c,next)=>{
   const raw=c.req.param('id');

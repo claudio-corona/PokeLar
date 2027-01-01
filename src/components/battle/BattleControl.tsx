@@ -58,6 +58,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
       setSyncPending(false);
     } catch (reason) {
       if (isCurrent() && generation === readGeneration.current) {
+        setSyncPending(false);
         setSyncError(reason instanceof Error ? reason.message : String(reason));
       }
     }
@@ -175,7 +176,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
           }}><Zap size={14} /> Mosse prioritarie</button>
           <button type="button" className={tacticalButton} onClick={() => setOverlay('table')}>Azione al tavolo</button></>}
         </>}
-        {battle.status !== 'ended' && <button type="button" className={tacticalButton} disabled={busy || !battle.state.participants.some((entry) => entry.turnOrder != null)}
+        {battle.status !== 'ended' && <button type="button" className={tacticalButton} disabled={busy || !battle.state.participants.some((entry) => entry.initiative != null)}
           onClick={() => void execute('reorder',{automatic:true})}>Ordina per iniziativa</button>}
       </div>}
       <div className="grid items-start gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">

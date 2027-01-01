@@ -56,7 +56,7 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
   combatant: Combatant; battle: Battle; selected: boolean; master?: boolean; onSelect: () => void; quickControls?: ReactNode; targeted?:boolean; inspected?:boolean; compact?:boolean;
 }) {
   const p = combatant.pokemon;
-  const photo = p ? getPokemonSpriteUrl(p.dexNumber, p.species, p.spriteUrl) : combatant.photo;
+  const photo = p ? getPokemonSpriteUrl(p.dexNumber, p.species, p.spriteUrl) : combatant.photo || (combatant.spriteSpecies ? getPokemonSpriteUrl(undefined,combatant.spriteSpecies) : undefined);
   const active = combatant.key === battle.state.activeKey;
   const count = combatant.roundActions ?? battle.events.filter(event=>event.round===battle.state.round&&event.kind==='resolve'&&event.decision!=='cancel').reduce((total,event)=>total+(event.actionCharges!==undefined
     ?event.actionCharges.filter(charge=>charge.key===combatant.key).reduce((sum,charge)=>sum+charge.cost,0)

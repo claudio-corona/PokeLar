@@ -518,7 +518,7 @@ export function BattleActions({ battle, combatant, execute, busy, initialKind, i
               <h5 className={`font-mono text-[10px] ${color}`}>{label}</h5>
               <div className="flex max-h-32 flex-wrap gap-1 overflow-auto">{group.map(target => {
                 const pokemon = master || target.own ? target.pokemon : undefined;
-                const photo = pokemon ? getPokemonSpriteUrl(pokemon.dexNumber,pokemon.species,pokemon.spriteUrl) : target.photo;
+                const photo = pokemon ? getPokemonSpriteUrl(pokemon.dexNumber,pokemon.species,pokemon.spriteUrl) : target.photo || (target.spriteSpecies ? getPokemonSpriteUrl(undefined,target.spriteSpecies) : undefined);
                 const name = (master || target.own ? target.name : target.publicName) || 'Soggetto non identificato';
                 const selected = targetMode === 'randomEnemy' ? tableTarget === target.key : targets.includes(target.key);
                 return <button key={target.key} type="button" aria-pressed={selected} disabled={!canChooseTarget(target)} onClick={()=>toggleTarget(target)}

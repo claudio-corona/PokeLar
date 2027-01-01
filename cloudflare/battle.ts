@@ -1,3 +1,4 @@
+import {planDeployQuote,planLineupCost,validateOfficialLineup} from './battle-lineup-and-deploy.ts';
 import {planImposter} from './battle-identity-abilities.ts';
 import {planFieldApply} from './battle-field-apply.ts';
 import {progressionRankIndex,calculateDerivedStats} from './battle-progression-helpers.ts';
@@ -149,6 +150,7 @@ type BattleConditionRecord={
   lastTest?:string;earlyBirdTurns?:number;elapsed?:number;poisonHealRounds?:number;lastAttempt?:number;clearRound?:number;clearTurn?:number;sourceKey?:string;corroded?:boolean;bypassedImmunity?:boolean;
 };
 type BattleParticipant={
+  enterAfterChoice?:boolean;readyRound?:number;
   fieldPlacement?:import('./battle-field-state.ts').FieldStateParticipant['fieldPlacement'];
   key:string;team:string;kind:'trainer'|'pokemon';sourceId:number;isPlayer:boolean;isPokemon:boolean;
   trainerId:number|null;pokemonId:number|null;active:boolean;visible:boolean;publicName:string;name:string;
@@ -161,6 +163,7 @@ type BattleParticipant={
   statusCondition?:string|null;abilityOptions?:BattleAbility[];heldItem?:string;abilities?:string[];trapped?:boolean;captured?:boolean;
 };
 type PendingAction={
+  deployPokemonId?:number;lineupOperations?:number;
   encoreStep?:number;
   moveHeldIdentity?:string;skipCharge?:string;chargePreparation?:boolean;chargeRelease?:boolean;chargeActions?:number;
   fieldActions?:Record<string,boolean>;
@@ -266,6 +269,7 @@ type MegaFormRecord={
 };
 type ReturnedItem={trainer:number;inventory:number;item:ComponentSnapshot};
 type BattleState={
+  lineupChanges?:Record<string,number>;
   closeoutFaints?:Record<string,{id:number;round:number}[]>;
   catalogDelayedConditions?:Record<string,CatalogDelayedConditionRecord>;
   catalogMoveRounds?:Record<number,Record<string,number>>;
@@ -1158,6 +1162,7 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   state.round+=1;
   state.obedience={};
   state.roundActions={};
+  state.lineupChanges={};
   for(const fx of Object.values(state.combatEffects))delete fx.moveChains;
   state.healing={};
   state.finishedActions={};
@@ -1194,6 +1199,10 @@ async function finishBattleRound(db:D1Database,campaign:string,state:BattleState
   syncAbilityWeather(state,new Set(Object.keys(state.participants)),newEvents);
   await resolveExtremeWeather(db,campaign,state,newEvents);
   state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state)).find(k=>(state.participants[k].hpCurrent??0)>0)??null;
+}
+
+function currentTurnOrder(state:BattleState){
+  return orderedTurnKeys(Object.values(state.participants).filter(p=>(p.readyRound??0)<=state.round),isTrickRoom(state));
 }
 
 async function continueAutomaticPass(db:D1Database,campaign:string,state:BattleState,status:string,action:string,events:Record<string,unknown>[]){
@@ -1538,7 +1547,7 @@ function moveBlocked(state:BattleState,p:PendingAction,key:string){
 
 function mayRespond(state:BattleState,attack:PendingAction,p:BattleParticipant){
   const key=p.key;
-  if(attack.chargePreparation||vulnerableInCharge(state,p,attack.move)||attack.kind!=='move'||attack.key===key||!p.active||!p.isPokemon||(p.hpCurrent??0)<1||
+  if((p.readyRound??0)>state.round||attack.chargePreparation||vulnerableInCharge(state,p,attack.move)||attack.kind!=='move'||attack.key===key||!p.active||!p.isPokemon||(p.hpCurrent??0)<1||
     !attack.targets.includes(key)||attack.askFate||!attack.roll?.passed||targetMissed(attack,key)||
     attack.damageByTarget?.[key]||attack.responsesByTarget?.[key]||!reactionReady(state,attack)||
     Object.values(state.pending).some(r=>r.reactionTo===attack.id&&r.key===key)||
@@ -2312,6 +2321,16 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
   if(row.status!=='ended')await loadGas(db,row.campaign,state);
   await readEquipment(db,row.campaign,state);
   const projection=await abilitySelectionView(db,row.campaign,state,member,row.status);
+  const roster=!master&&myTrainer?projection.rosters.get(myTrainer)?.pokemon.flatMap(mon=>{
+    const v=projection.valuesByPokemon.get(mon.values.dbId);
+    if(!v||v.isReserve)return [];
+    return [{dbId:v.dbId,name:v.name||v.species||'Pokémon',species:v.species,dexNumber:v.dexNumber,
+      spriteUrl:v.spriteUrl,hpCurrent:v.hpCurrent,hpMax:v.hpMax,isReserve:false,pokeballItemId:v.pokeballItemId,pokeballName:v.pokeballName}];
+  })??[]:undefined;
+  const portraits=new Set((await db.prepare(`SELECT trainer FROM scene_portrait_overrides WHERE campaign=? AND asset IS NOT NULL
+    UNION SELECT trainer FROM scene_portraits p WHERE campaign=? AND NOT EXISTS
+    (SELECT 1 FROM scene_portrait_overrides o WHERE o.campaign=p.campaign AND o.trainer=p.trainer)`)
+    .bind(row.campaign,row.campaign).all<{trainer:number}>()).results.map(r=>Number(r.trainer)));
   const visible=(p:{visible:boolean;trainerId:number|null})=>master||p.visible||myTrainer!==null&&p.trainerId===myTrainer;
   for(const p of Object.values(state.participants)){
     const card=p.pokemonId&&projection.valuesByPokemon.get(p.pokemonId);
@@ -2350,13 +2369,20 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
         };
       });
       const fx=state.combatEffects[p.key];
+      const quote=own&&p.kind==='trainer'?planDeployQuote({state,trainer:p}):null;
+      const charges=quote?.ok?quote.charges:[];
+      const available=quote?.ok&&charges.every(c=>!state.finishedActions?.[c.key]&&reservedActions(state,c.key)+c.cost<=battleActionLimit(state,c.key));
       const mega=p.pokemonId!==null?state.battleForms[String(p.pokemonId)]?.mega:undefined;
       return {
+        ...(quote?{actionPreviews:{deploy:{available:!!available,actionCharges:charges,revision:row.revision,
+          reasonLabel:quote.ok?'Azioni esaurite':quote.error.message}}}:{}),
         key:p.key,team:p.team,trainerId:p.trainerId??undefined,pokemonId:p.pokemonId??undefined,
         isPlayer:p.isPlayer,isPokemon:p.isPokemon,active:p.active,initiative:p.initiative,
         initiativeBase:p.initiativeBase,turnOrder:p.turnOrder,abilityInitiative:p.abilityInitiative,inArena:p.inArena,pendingArena:p.pendingArena,
         coverTurnDeferred:p.coverTurnDeferred,manualOutOfRange:p.manualOutOfRange,outOfRange:p.outOfRange,
-        publicName:p.publicName,owner:p.owner,photo:p.photo,appearance:p.appearance,visible:p.visible,own,
+        publicName:p.publicName,owner:p.owner,
+        photo:!p.isPokemon&&p.trainerId&&portraits.has(p.trainerId)?`/api/battle/${row.id}/portrait/${p.trainerId}?v=${row.revision}`:p.photo,
+        ...(p.isPokemon&&p.species&&p.publicName===p.name?{spriteSpecies:p.species}:{}),appearance:p.appearance,visible:p.visible,own,
         ...(mega?.active?{mega:true,megaName:mega.name}:{}),
         ...(fx?.decoyHp?{decoyHp:fx.decoyHp}:{}),
         ...(fx?.protectedRound===state.round||fx?.profileShield?.round===state.round?{protected:true}:{}),
@@ -2512,7 +2538,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       environment:v6EnvironmentView(state,terrainV6(state),master),
       allowNormal:state.allowNormal,description:state.description,registerDex:state.registerDex,
       location:state.location,outcome:state.outcome,moduleRules:state.moduleRules,
-      abilitySelection:projection.rows,abilitySelectionReady:abilitiesReady(state),
+      ...(roster?{roster}:{}),abilitySelection:projection.rows,abilitySelectionReady:abilitiesReady(state),
       combatRules:state.combatRules,conditionCatalog:CONDITION_CATALOG,
       ...(master?{dexGrants:state.dexGrants??{},trainerModuleGrants:state.moduleGrants??{}}:{dexGrantedTargets:Object.keys(state.dexGrants?.[String(myTrainer)]??{}),moduleGrants:state.moduleGrants?.[String(myTrainer)]??[]}),
       fieldPresets:CORE_FIELD_PRESETS,participants,effects,pending,...(master?{}:{reactable}),
@@ -2549,6 +2575,45 @@ function battlePokemonValues(values:RosterPokemon['values'],profile?:Record<stri
   const derived=(p.derived??{}) as Record<string,number>;
   return {...p,type1:p.type1??types[0],type2:p.type2??types[1],def:p.def??derived.defense,spd:p.spd??derived.specialDefense};
 }
+async function deployCandidate(db:D1Database,campaign:string,state:BattleState,trainer:BattleParticipant,id:number){
+  if(!trainer.active||!trainer.trainerId||trainer.isPokemon||!trainer.hpCurrent)fail(409,'TRAINER_UNAVAILABLE','Allenatore non disponibile.');
+  const loaded=await loadBattleRoster(db,campaign,trainer.trainerId);
+  const mon=loaded?.battlePokemon.find(m=>m.values.dbId===id);
+  if(!loaded||!mon||mon.values.isReserve||mon.values.hpCurrent<=0)
+    fail(409,'POKEMON_UNAVAILABLE','Scegli un Pokémon cosciente della tua squadra.');
+  const existing=Object.values(state.participants).find(p=>p.pokemonId===id);
+  if(existing&&(existing.active||existing.trainerId!==trainer.trainerId||existing.team!==trainer.team||existing.captured))
+    fail(409,'POKEMON_UNAVAILABLE','Pokémon già in campo o non disponibile nello schieramento.');
+  if(!existing&&Object.keys(state.participants).length>=80)fail(409,'FIELD_FULL');
+  if(!state.abilitySelections?.[id])fail(409,'BATTLE_ABILITIES_REQUIRED','Scegli prima l’abilità del Pokémon.');
+  mutationStates.get(db)!.targetRevisions.set(trainer.trainerId,loaded.revision);
+  return {mon,existing};
+}
+
+async function makePokemonParticipant(db:D1Database,campaign:string,state:BattleState,ownerId:number|null,
+  mon:RosterPokemon,team:string,body:Body):Promise<BattleParticipant>{
+  const rawId=typeof body.sourceId==='number'?body.sourceId:mon.values.dbId,key='p:'+rawId;
+  const tr=ownerId?await db.prepare('SELECT name,trainerType FROM trainers WHERE campaign=? AND id=?')
+    .bind(campaign,ownerId).first<{name:string;trainerType:string}>():null;
+  const monName=mon.values.name||mon.values.species||'Pokémon';
+  return {
+    key,team,kind:'pokemon',sourceId:rawId,isPlayer:tr?.trainerType==='PG',isPokemon:true,
+    trainerId:ownerId,pokemonId:rawId,active:body.active!==false&&body.reserve!==true,visible:body.visible!==false,
+    publicName:cleanText(body.publicName,120)||monName,name:monName,owner:tr?.name,
+    statusCondition:mon.values.statusCondition,
+    species:mon.values.species,speciesId:mon.values.speciesId??null,rank:mon.values.rank,
+    captureDex:mon.values.stats?.dex,
+    heldItem:mon.values.heldItemName??undefined,
+    abilityOptions:battleAbilityOptions(mon.values.abilities),
+    abilities:abilitySlugs(state.abilitySelections?.[String(rawId)]?[state.abilitySelections[String(rawId)].ability]:[]),
+    initiative:typeof body.initiative==='number'?body.initiative:null,
+    types:[mon.values.type1,mon.values.type2].filter(Boolean).join('/'),
+    hpCurrent:mon.values.hpCurrent,hpMax:mon.values.hpMax,
+    willCurrent:mon.values.willCurrent,willMax:mon.values.willMax,
+    defense:mon.values.def??1,specialDefense:mon.values.spd??1
+  };
+}
+
 async function loadBattleRoster(db:D1Database,campaign:string,trainer:number){
   const loaded=await loadRoster(db,campaign,trainer);
   if(!loaded)return null;
@@ -4892,7 +4957,7 @@ export async function mutateBattle(
     }
     if(status==='active'&&state.ambush)state.activeKey=state.ambush.source;
     else if(status==='active'&&!state.activeKey){
-      state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state)).find(k=>(state.participants[k].hpCurrent??0)>0)??null;
+      state.activeKey=currentTurnOrder(state).find(k=>(state.participants[k].hpCurrent??0)>0)??null;
     }
     newEvents.push({kind:'status',label:`Incontro: ${status}`,public:true});
     syncScene=true;
@@ -4925,7 +4990,16 @@ export async function mutateBattle(
     const ability=selected.ability;
     state.abilitySelections??={};
     state.abilitySelections[pokemon]={ability,selectedBy:String(selected.selectedBy)};
-    if(registered){registered.abilityOptions=options;registered.abilities=abilitySlugs([ability]);}
+    if(registered){
+      registered.abilityOptions=options;
+      registered.abilities=abilitySlugs([ability]);
+      if(registered.enterAfterChoice){
+        registered.active=true;
+        delete registered.enterAfterChoice;
+        syncScene=true;
+        newEvents.push({kind:'add',key:registered.key,label:'Ingresso: '+registered.publicName,public:registered.visible});
+      }
+    }
     // Bind the possessed option to the same roster revision at commit.
     if(trainer&&loaded)rosterChanges.set(trainer,loaded);
     newEvents.push({...plan.event,key:registered?.key});
@@ -4953,34 +5027,20 @@ export async function mutateBattle(
           willCurrent:r?.state.trainer.willCurrent??4,willMax:r?.state.trainer.willMax??4
         };
       }else{
-        const ownerId=typeof body.trainerId==='number'&&body.trainerId>0?body.trainerId:null;
-        if(status!=='draft'&&!state.abilitySelections?.[String(rawId)])fail(409,'BATTLE_ABILITIES_REQUIRED');
+        const ownerId=typeof body.trainerId==='number'&&body.trainerId>0?body.trainerId:await db.prepare('SELECT trainer FROM holders WHERE campaign=? AND pokemon=?')
+          .bind(campaign,rawId).first<number>('trainer');
         const r=ownerId?await loadBattleRoster(db,campaign,ownerId):null;
         const wild=ownerId?undefined:(await wildCards(db,campaign,[rawId])).get(rawId);
         if(wild)tx.wild.set(rawId,wild);
         const mon=wild?{values:battlePokemonValues(JSON.parse(wild.profile))}:r?.battlePokemon.find(m=>m.values.dbId===rawId);
-        if(!mon)fail(404,'POKEMON_NOT_FOUND');
-        const key=`p:${rawId}`;
-        if(state.participants[key])fail(409,'PARTICIPANT_DUPLICATE');
-        const tr=ownerId?await db.prepare('SELECT name,trainerType FROM trainers WHERE campaign=? AND id=?')
-          .bind(campaign,ownerId).first<{name:string;trainerType:string}>():null;
-        const monName=mon.values.name||mon.values.species||'Pokémon';
-        participant={
-          key,team,kind:'pokemon',sourceId:rawId,isPlayer:tr?.trainerType==='PG',isPokemon:true,
-          trainerId:ownerId,pokemonId:rawId,active:body.active!==false,visible:body.visible!==false,
-          publicName:cleanText(body.publicName,120)||monName,name:monName,owner:tr?.name,
-          statusCondition:mon.values.statusCondition,
-          species:mon.values.species,speciesId:mon.values.speciesId??null,rank:mon.values.rank,
-          captureDex:mon.values.stats?.dex,
-          heldItem:mon.values.heldItemName??undefined,
-          abilityOptions:battleAbilityOptions(mon.values.abilities),
-          abilities:abilitySlugs(state.abilitySelections?.[String(rawId)]?[state.abilitySelections[String(rawId)].ability]:[]),
-          initiative:typeof body.initiative==='number'?body.initiative:null,
-          types:[mon.values.type1,mon.values.type2].filter(Boolean).join('/'),
-          hpCurrent:mon.values.hpCurrent,hpMax:mon.values.hpMax,
-          willCurrent:mon.values.willCurrent,willMax:mon.values.willMax,
-          defense:mon.values.def??1,specialDefense:mon.values.spd??1
-        };
+        if(!mon)fail(404,'POKEMON_NOT_FOUND','Pokémon non disponibile nella squadra o tra i selvatici della campagna.');
+        if(ownerId&&r)tx.targetRevisions.set(ownerId,r.revision);
+        if(state.participants['p:'+rawId])fail(409,'PARTICIPANT_DUPLICATE');
+        participant=await makePokemonParticipant(db,campaign,state,ownerId,mon,team,body);
+        if(status!=='draft'&&participant.active&&!state.abilitySelections?.[rawId]){
+          participant.active=false;
+          participant.enterAfterChoice=true;
+        }
       }
     }else{
       const cid=crypto.randomUUID().slice(0,8);
@@ -5008,7 +5068,7 @@ export async function mutateBattle(
     }
     state.participants[participant.key]=participant;
     await initialBattleConditions(db,campaign,state,participant);
-    newEvents.push({kind:'add',label:`Ingresso: ${participant.publicName}`,key:participant.key,public:participant.visible});
+    newEvents.push({kind:'add',label:(participant.enterAfterChoice?'In attesa della scelta abilità: ':'Ingresso: ')+participant.publicName,key:participant.key,public:participant.visible});
     syncScene=true;
   }else if(action==='recover_field_item'){
     if(!master)fail(403,'MASTER_ONLY');
@@ -5231,16 +5291,32 @@ export async function mutateBattle(
       if(state.ambush&&(state.ambush.source===key||state.ambush.target===key))state.ambush=null;
       delete state.participants[key];
       delete state.conditions[key];
-      if(state.activeKey===key)state.activeKey=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state))[0]??null;
+      if(state.activeKey===key)state.activeKey=currentTurnOrder(state)[0]??null;
       syncScene=true;
     }else{
       if(typeof body.team==='string')p.team=cleanText(body.team,40)||p.team;
       if(typeof body.visible==='boolean')p.visible=body.visible;
       if(typeof body.publicName==='string')p.publicName=cleanText(body.publicName,120)||p.publicName;
       if(p.captured)fail(409,'CAPTURE_ALREADY_COMPLETED');
-      if(typeof body.active==='boolean')p.active=body.active;
+      if(typeof body.active==='boolean'){
+        if(body.active&&p.pokemonId&&status!=='draft'&&!state.abilitySelections?.[p.pokemonId])
+          fail(409,'BATTLE_ABILITIES_REQUIRED','Conferma prima l’abilità del Pokémon.');
+        p.active=body.active;
+        delete p.enterAfterChoice;
+      }
+      if(body.rollInitiative===true){
+        const base=p.pokemonId?(await actorValues(db,campaign,p))?.derived?.initiative:
+          p.trainerId?await db.prepare("SELECT master_sheet->>'$.trainerStatus.derived.initiative' base FROM trainer_sheets WHERE campaign=? AND trainer=?")
+            .bind(campaign,p.trainerId).first<number>('base'):null;
+        if(typeof base!=='number'||!Number.isSafeInteger(base))fail(409,'INITIATIVE_MISSING','Iniziativa base mancante. Inserisci il risultato del tavolo.');
+        const die=drawIndex(6)+1;
+        p.initiativeBase=base;
+        p.initiative=base+die;
+        newEvents.push({kind:'initiative',key,label:p.publicName+' · Iniziativa '+base+' + '+die+' = '+p.initiative,
+          details:{initiativeBase:base,die,initiative:p.initiative,mode:'digital'},public:p.visible});
+      }
       if(typeof body.trapped==='boolean')p.trapped=body.trapped;
-      if(typeof body.initiative==='number'||body.initiative===null)p.initiative=body.initiative;
+      if(!body.rollInitiative&&(typeof body.initiative==='number'||body.initiative===null))p.initiative=body.initiative;
       if(typeof body.turnOrder==='number')p.turnOrder=body.turnOrder;
       if(typeof body.inArena==='boolean')p.inArena=body.inArena;
       if(typeof body.manualOutOfRange==='boolean')p.manualOutOfRange=body.manualOutOfRange;
@@ -5267,7 +5343,7 @@ export async function mutateBattle(
     }
   }else if(action==='reorder'){
     if(!master)fail(403,'MASTER_ONLY');
-    const order=body.automatic===true?orderedTurnKeys(Object.values(state.participants),isTrickRoom(state)):(body.keys??body.order);
+    const order=body.automatic===true?orderedTurnKeys(Object.values(state.participants).map(p=>({...p,turnOrder:undefined})),isTrickRoom(state)):(body.keys??body.order);
     if(!Array.isArray(order))fail(400,'INVALID_ORDER');
     order.forEach((k,idx)=>{
       if(typeof k==='string'&&state.participants[k])state.participants[k].turnOrder=idx;
@@ -5443,7 +5519,7 @@ export async function mutateBattle(
           }
         }
       }
-      const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
+      const order=currentTurnOrder(state);
       const index=state.activeKey?order.indexOf(state.activeKey):-1;
       state.activeKey=state.ambush?(order[0]??null):order.length?order[(index+1)%order.length]:null;
       state.ambush=null;
@@ -5452,6 +5528,24 @@ export async function mutateBattle(
     }else{
       await finishBattleRound(db,campaign,state,newEvents);
     }
+  }else if(action==='submit'&&body.kind==='deploy'){
+    if(status!=='active'||ambushPending||state.ambush)fail(409,'BATTLE_NOT_ACTIVE');
+    const trainerId=Number(master?body.trainerId:member.trainerId);
+    const trainer=Object.values(state.participants).find(t=>t.kind==='trainer'&&t.trainerId===trainerId);
+    const pokemon=body.pokemonId;
+    if(!trainer||typeof pokemon!=='number'||!Number.isSafeInteger(pokemon)||pokemon<1)fail(400,'INVALID_DEPLOY');
+    if(Object.keys(state.pending).length>=120||Object.values(state.pending).some(a=>a.deployPokemonId===pokemon))
+      fail(409,'DEPLOY_PENDING','Schieramento già in attesa o coda piena.');
+    const {mon}=await deployCandidate(db,campaign,state,trainer,pokemon);
+    const quote=planDeployQuote({state,trainer});
+    if(!quote.ok)fail(409,'DEPLOY_UNAVAILABLE',quote.error.message);
+    const cost=quote.charges[0]?.cost??0;
+    assertActionCapacity(state,trainer.key,cost);
+    const id=crypto.randomUUID().slice(0,12),label='Metti in campo · '+(mon.values.name||mon.values.species||'Pokémon');
+    state.pending[id]={id,createdAt:new Date().toISOString(),kind:'deploy',key:trainer.key,trainerId,deployPokemonId:pokemon,label,note:'',targets:[],
+      actionKey:trainer.key,countsAction:cost>0,actionCost:cost,lineupOperations:1};
+    newEvents.push({kind:'submit',label,key:trainer.key,trainerId,public:false});
+    responsePayload={pendingId:id};
   }else if(action==='submit'||action==='disobedience_decision'){
     // A confirmed player order still has player privileges. Only a replacement is a Master order.
     const submitOrder=async(body:Body,master:boolean,member:Member,approved=false)=>{
@@ -5459,6 +5553,7 @@ export async function mutateBattle(
     const key=cleanText(body.key,80);
     const p=state.participants[key];
     if(!p||!p.active)fail(404,'PARTICIPANT_NOT_FOUND');
+    if((p.readyRound??0)>state.round&&kind!=='noDefense')fail(409,'NEXT_ROUND','Il Pokémon agisce dal prossimo round.');
     if(!master&&(p.trainerId!==Number(member.trainerId??0)))fail(403,'FORBIDDEN_PARTICIPANT');
     if(status!=='active'&&!(status==='draft'&&kind==='ambush'))fail(409,'BATTLE_NOT_ACTIVE');
     if((ambushPending&&!approved)||state.ambush&&kind!=='noDefense'&&(state.ambush.target===key||
@@ -6593,6 +6688,23 @@ export async function mutateBattle(
         fx.statStages[hx.stat]=clampStatStage((fx.statStages[hx.stat]??0)+(hx.amount??1));
       }
       newEvents.push({kind:'held',label:`${source.publicName}: attiva ${itemName||'strumento tenuto'}`,key:source.key});
+    }else if(pending.kind==='deploy'&&decision!=='cancel'){
+      if(!source||source.trainerId!==pending.trainerId||!pending.deployPokemonId||decision!=='confirm')fail(409,'INVALID_DEPLOY');
+      const trainer=source.trainerId;
+      const {mon,existing}=await deployCandidate(db,campaign,state,source,pending.deployPokemonId);
+      const quota=planLineupCost(state,trainer,1);
+      if(quota.cost!==cost)fail(409,'DEPLOY_QUOTA_CHANGED','Risolvi in ordine gli schieramenti o ripresenta la richiesta.');
+      const entering=existing??await makePokemonParticipant(db,campaign,state,trainer,mon,source.team,{});
+      entering.active=true;
+      entering.readyRound=state.round+1;
+      state.participants[entering.key]=entering;
+      const legal=validateOfficialLineup(state);
+      if(!legal.ok)fail(409,'INVALID_LINEUP',legal.error.message);
+      state.lineupChanges=quota.nextLineupChanges;
+      (state.finishedActions??={})[entering.key]=true;
+      await initialBattleConditions(db,campaign,state,entering);
+      newEvents.push({kind:'add',label:'Ingresso: '+entering.publicName,key:entering.key,public:entering.visible});
+      syncScene=true;
     }else if(pending.kind==='switcher'&&source&&source.trainerId&&pending.switchToPokemonId){
       await assertCanSwitch(db,campaign,state,source);
       if(await pursuitDamage(db,campaign,state,source,newEvents)){
@@ -7725,6 +7837,10 @@ export async function mutateBattle(
   if(status==='active'||status==='paused')await syncIceFaces(db,campaign,state,newEvents);
   if((status==='active'||status==='paused')&&!state.sceneEnded&&abilitiesReady(state))
     await triggerBattleBerries(db,campaign,state,newEvents);
+  if(status==='active'&&!state.activeKey&&!state.ambush&&!Object.keys(state.pending).length&&
+     (action==='add'||action==='select_ability')&&abilitiesReady(state)){
+    state.activeKey=currentTurnOrder(state).find(k=>(state.participants[k].hpCurrent??0)>0)??null;
+  }
   const beforePass=state.round;
   await continueAutomaticPass(db,campaign,state,status,action,newEvents);
   if(state.catalogDelayedConditions)for(const k of Object.keys(state.catalogDelayedConditions))
@@ -7746,7 +7862,7 @@ export async function mutateBattle(
     for(let n=0;n<=Object.keys(state.participants).length;n++){
       if(!await checkTruantTurn(db,campaign,state,newEvents)||!state.combatRules.autoPass||
          Object.keys(state.pending).length||Object.values(state.combatEffects).some(fx=>fx.dance))break;
-      const order=orderedTurnKeys(Object.values(state.participants),isTrickRoom(state));
+      const order=currentTurnOrder(state);
       const start=order.indexOf(state.activeKey!);
       const next=order.slice(start+1).concat(order.slice(0,start)).find(key=>
         (state.participants[key].hpCurrent??0)>0&&reservedActions(state,key)<battleActionLimit(state,key));
