@@ -8,6 +8,7 @@ import {gift,slots,masterTransfer} from './team.ts';
 import {adminPokemon,speciesMoves} from './admin-pokemon.ts';
 import {createTrainer} from './trainer-editor.ts';
 import {archiveTrainer} from './trainer-archive.ts';
+import {deleteTrainer} from './trainer-delete.ts';
 import {roster,sheet} from './roster.ts';
 import {changePersonalScreensaver,personalScreensaver} from './screensaver-media.ts';
 
@@ -40,6 +41,15 @@ for(const path of ['/admin/trainers','/admin/trainers/:source{[1-9][0-9]*}/dupli
 // PATCH /admin/trainers/:id/archive — master archive toggle (trainer-archive.ts).
 rosterRouter.all('/admin/trainers/:id{[1-9][0-9]*}/archive',async c=>
   ok(await archiveTrainer(c.env.DB,c.get('member'),c.get('session').account.id,c.req.param('id'),c.req.raw)));
+// DELETE /admin/trainers/:id — master trainer deletion (trainer-delete.ts): the team is released
+// to the wild and the trainer is removed; must stay registered before the generic .all() roster loop.
+rosterRouter.delete('/admin/trainers/:id{[1-9][0-9]*}',async c=>{
+  const member=c.get('member');
+  const result=await deleteTrainer(c.env.DB,member,c.get('session').account.id,c.req.param('id'),c.req.raw);
+  notifyCampaign(c,'inventory')(['master']);
+  sceneChanged(c.env,c.executionCtx,member.campaignId)();
+  return ok(result);
+});
 rosterRouter.get('/admin/pokemon',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),null)));
 rosterRouter.get('/admin/pokemon/movepool',async c=>ok(await speciesMoves(c.env.DB,c.get('member'),c.req.query('speciesId'))));
 rosterRouter.get('/admin/pokemon/:id{[1-9][0-9]*}',async c=>ok(await adminPokemon(c.env.DB,c.get('member'),Number(c.req.param('id')))));
