@@ -564,8 +564,8 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         Allenamento e progressione · {selected.trainingPoints ?? 0} TP</button>}
       {resource.label === 'Pokémon'
         ? automatic
-          ? <MasterPokemonAutoFields data={draft} onChange={setDraft} ownerField={wild ? null : ownerField} />
-          : <MasterPokemonFields data={draft} onChange={setDraft} ownerField={wild ? null : ownerField} spriteField={uploadFields} />
+          ? <MasterPokemonAutoFields data={draft} onChange={setDraft} ownerField={ownerField} />
+          : <MasterPokemonFields data={draft} onChange={setDraft} ownerField={ownerField} spriteField={uploadFields} />
         : <FieldGroup title={resource.label}>
             <RecordFields itemCategories={itemCategories} data={Object.fromEntries(Object.entries(draft).filter(([key]) => linksPokemon && draft.pokemonId
                 ? ['dexLevel', 'contextNotes', 'levelStatus'].includes(key)

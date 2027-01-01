@@ -39,7 +39,8 @@ export async function deletePokemon(db:D1Database,m:Member,account:string,pid:nu
   if(row.ready!==3)fail(503,'ROSTER_IMPORT_REQUIRED');
   if(row.training)fail(409,'TRAINING_ACTIVE','Concludi l’allenamento prima di eliminare il Pokémon.');
   if(row.blocked)fail(409,'TRANSFER_BLOCKED',row.blocked);
-  if(row.trainer===null&&JSON.parse(row.card).trainerId!==null)fail(409,'TRAINER_NOT_AVAILABLE');
+  // holders è la sola fonte autorevole della proprietà: uno specchio card residuo non
+  // blocca l'eliminazione di un Pokémon selvatico (il DELETE ricontrolla holders IS ?).
   const writes:D1PreparedStatement[]=[];
   let token:string|null=null;
   if(row.trainer!==null){

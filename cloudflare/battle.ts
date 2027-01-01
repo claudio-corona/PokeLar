@@ -4468,7 +4468,10 @@ async function captureStandaloneWild(
       holderTrainer:number|null;hasProfile:number|null;trainingLocked:number;inOpenBattle:number;inSceneBattle:number}>();
   if(!wild)fail(404,'POKEMON_NOT_AVAILABLE','Pokémon non disponibile.');
   const card=JSON.parse(wild.card) as Record<string,unknown>;
-  if(wild.holderTrainer!==null||wild.hasProfile!==null||card.trainerId!=null)
+  // holders/profiles sono la fonte autorevole della proprietà; il card è solo specchio
+  // denormalizzato e un riflesso residuo (es. allenatore residuo eliminato) non deve
+  // bloccare la cattura di un Pokémon realmente selvatico.
+  if(wild.holderTrainer!==null||wild.hasProfile!==null)
     fail(409,'POKEMON_ALREADY_OWNED','Il Pokémon non è più selvatico.');
   if(!wild.profile||wild.porygon===null)fail(409,'WILD_POKEMON_UNAVAILABLE');
   requireCapturable({pokemon:pokemonId,profile:wild.profile,card:wild.card,porygon:wild.porygon,blocked:wild.blocked});
