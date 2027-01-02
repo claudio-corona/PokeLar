@@ -8,7 +8,7 @@ Branch `cloudflare`, riferimento per lo sviluppo. La migrazione Cloudflare è ch
 |---|---|---|
 | 2.04 | Codex | Battle organizer: la bozza da Regia Luoghi è verificata in locale (PG e PNG, visibilità, blocco duplicati, controllo presenze all'avvio); restano il collaudo multiutente e D1 su staging |
 | 3.01 | Qwen locale | Progressione (`/api/progression/*`): implementata e verificata localmente, resta il collaudo D1 su staging |
-| 3.08 | Qwen locale | Collaudo funzionale completo su staging (campagna COLLAUDO CLOUDFLARE): fix clock `ee40687` e seed catalogo DEX `fc3e532` pushati, in attesa di pubblicazione e verifica; cataloghi specie assenti su D1 (Enciclopedie → «Catalogo D1 non disponibile», bootstrap 501) |
+| 3.08 | Qwen locale | Collaudo funzionale su staging (COLLAUDO CLOUDFLARE): lato Master verificato via UI (clock con `ee40687`, creazione PG con `fc3e532`, account assegnato, ricetta, incontro); restano lato giocatore (login curiepergine), flussi battaglia/attività profondi; Enciclopedie bloccata dal gate 501 del bootstrap Master non migrato |
 
 Registrare solo prese in carico effettive e preservare quelle altrui. Riservare qui numero e ambito prima di introdurre migrazioni D1, dopo verifica dei numeri già assegnati su GitHub.
 
