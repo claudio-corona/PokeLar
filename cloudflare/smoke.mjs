@@ -584,7 +584,7 @@ assert.equal((await (await call('2','trainers/peers/3/slots')).json()).available
   assert.equal(after.trainerStatus.derived.initiative,6);
   assert.equal(after.trainerStatus.pokedollars,12);
   const {trainerTest}=await import('./entity-rolls.ts');
-  const rolls=sql.prepare("SELECT profile,2 rank FROM scene_trainer_roll_profiles WHERE trainer=2").get();
+  const rolls=sql.prepare("SELECT profile,'Standard' rank FROM scene_trainer_roll_profiles WHERE trainer=2").get();
   assert.equal(trainerTest(rolls,'2','stealth').pool,7);
   assert.equal(trainerTest(rolls,'2','etiquette').pool,7);
   sql.exec(`INSERT INTO module_defs VALUES ('master','DEX','{"moduleId":"DEX","displayName":"DEX","isEnabled":true}')`);
