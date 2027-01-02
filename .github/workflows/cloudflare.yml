@@ -22,13 +22,18 @@ jobs:
           for t in rows:
               import re
               tid=int(t['id'])
-              print('::notice::',query(f"""select count(*) n from legacy_operations where campaign='master' and json_valid(details_json) and cast(details_json->>'$.trainerId' as integer)={tid} and details_json->>'$.name'=(select name from trainers where campaign='master' and id={tid})"""))
-              s=json.loads(query("select data from scene_master_state where campaign='master'")[0]['data'])
-              print('::notice::',[(k,len(v)) for k,v in s.items() if isinstance(v,list) and re.fullmatch('[A-Za-z_]+',k)])
-              print('::notice::',[(k,len([o for o in s[k] if str(o.get(f))==str(tid)])) for k,f in [('positions','trainer_id'),('trainers','id'),('visibility','viewer_trainer_id'),('pokemon','trainer_id')]])
-              print('::notice::',query(f"""select (select count(*) from bags where campaign='master' and trainer={tid} and json_array_length(items)=0) emptybag,(select count(*) from roster where campaign='master' and trainer={tid} and json_array_length(state,'$.pokemon')=0) emptyroster"""))
-              print('::notice::',query(f"""select json_array_length(items) n,(select count(*) from json_each(items) where json_array_length(value,'$.equippedTo')>0) equipped from bags where campaign='master' and trainer={tid}"""))
-              print('::notice::',query(f"""select count(*) n from legacy_operations where campaign='master' and (entity_type in ('trainer','trainers') and entity_id='{tid}') and instr(lower(details_json),lower((select name from trainers where campaign='master' and id={tid})))>0"""))
-              print('::notice::',query(f"""select count(*) n from scene_master_state where campaign='master' and exists(select 1 from json_each(data,'$.positions') where cast(value->>'$.trainer_id' as integer)={tid} and value->>'$.pokemon_id' is not null)"""))
-              print('::notice::',query(f"""select count(*) n from holders where campaign='master' and trainer={tid}"""))
+              print('::notice::',query(f"""select count(*) equipped,count(h.trainer) assigned from bags b,json_each(b.items) i,json_each(i.value,'$.equippedTo') e left join holders h on h.campaign=b.campaign and h.pokemon=e.value->>'$.pokemonId' where b.campaign='master' and b.trainer={tid}"""))
+              results=[]
+              for item in query("select name,sql from sqlite_master where type='table' and name not like 'sqlite%' and name not like '_cf%'"):
+                  a=item['name']
+                  fields=re.findall(r"(?i)([a-z_][a-z_0-9]*)\s+(?:text|varchar)\b",item["sql"])
+                  for b in fields:
+                      if re.fullmatch('[a-zA-Z0-9_]+',a+b):
+                          results.append((a+'.'+b,f"""(select count(*) from "{a}" where instr(lower("{b}"),(select lower(name) from trainers where campaign='master' and id={tid}))>0)"""))
+              report=[]
+              for i in range(0,len(results),24):
+                  parts=results[i:i+24]
+                  values=query('select '+','.join(x+' as c'+str(j) for j,(k,x) in enumerate(parts)))[0]
+                  report.extend([k+'='+str(values['c'+str(j)]) for j,(k,x) in enumerate(parts) if values['c'+str(j)]])
+              print('::notice::',report)
           PY
