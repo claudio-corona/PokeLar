@@ -17,6 +17,23 @@ export async function slots(db:D1Database,c:string,t:string){
   if(!row)fail(404,'UNKNOWN_TRAINER');
   return {available:available(JSON.parse(row.state))};
 }
+const LEGACY_BALL_ASSET_URL=/^\/api\/media\/asset\/[1-9]\d{0,14}$/;
+// L'URL dell'icona della Ball salvato nel profilo può precedere il catalogo: gli asset legacy
+// (/api/media/asset/:id) non sono più serviti da quella route se non referenziati dal catalogo.
+// In quel caso l'icona canonica di catalog_metadata (per pokeballItemId) è la fonte autorevole.
+async function normalizeBallIcons(db:D1Database,pokemon:Array<{pokeballItemId?:number;pokeballImageUrl?:string}>){
+  const legacy=pokemon.filter(p=>typeof p.pokeballImageUrl==='string'&&LEGACY_BALL_ASSET_URL.test(p.pokeballImageUrl)&&Number.isSafeInteger(p.pokeballItemId));
+  if(!legacy.length)return;
+  const ids=[...new Set(legacy.map(p=>p.pokeballItemId))];
+  const {results}=await db.prepare(`SELECT id,record->>'$.imageUrl' AS imageUrl FROM catalog_metadata
+    WHERE kind='items' AND id IN (${ids.map(()=>'?').join(',')})`)
+    .bind(...ids).all<{id:number;imageUrl:string|null}>();
+  const canonical=new Map(results.map(r=>[r.id,r.imageUrl]));
+  for(const p of legacy){
+    const icon=p.pokeballItemId!==undefined?canonical.get(p.pokeballItemId):undefined;
+    if(icon)p.pokeballImageUrl=icon;
+  }
+}
 export async function members(db:D1Database,m:Member,t:string,state:State,inventory:Awaited<ReturnType<typeof bag>>){
   // Il rango del proprietario è la colonna autorevole trainers.rank (campo unico,
   // come in PHP rank_label); lo specchio team_settings resta solo per il dispositivo.
@@ -29,7 +46,7 @@ export async function members(db:D1Database,m:Member,t:string,state:State,invent
       porygon:number;device:number|null;masterNotes:string|null}>();
   const profiles=new Map(data.results.map(r=>[r.pokemon,r]));
   if(state.pokemon.length!==profiles.size)fail(409,'ROSTER_STALE');
-  return state.pokemon.map(({values})=>{
+  const out=state.pokemon.map(({values})=>{
     const row=profiles.get(values.dbId);
     if(!row)fail(409,'ROSTER_STALE');
     const p={...JSON.parse(row.profile),...values,masterNotes:row.masterNotes};
@@ -42,6 +59,8 @@ export async function members(db:D1Database,m:Member,t:string,state:State,invent
     }
     return p;
   });
+  await normalizeBallIcons(db,out);
+  return out;
 }
 // Residuo di eliminazione parziale: scheda e stato squadra possono essere incoerenti, pertanto
 // la squadra viene ricostruita da holders+profili (valori vivi dal roster se ancora presente),
@@ -56,7 +75,7 @@ export async function residualMembers(db:D1Database,m:Member,t:string,inventory:
     LEFT JOIN trainers tr ON tr.campaign=s.campaign AND tr.id=s.trainer WHERE h.campaign=? AND h.trainer=?`)
     .bind(m.role,m.campaignId,t).all<{profile:string;pokemon:number;rank:number|null;ownerRank:string|null;
       porygon:number;device:number|null;entry:string|null;masterNotes:string|null}>();
-  return data.results.map((row)=>{
+  const out=data.results.map((row)=>{
     const values=row.entry===null?null:(JSON.parse(row.entry) as {values:Record<string,unknown>}).values;
     const p={...JSON.parse(row.profile),...(values??{}),masterNotes:row.masterNotes};
     p.disobedience=disobedienceLevel(row.rank,progressionRankIndex(row.ownerRank));
@@ -68,6 +87,8 @@ export async function residualMembers(db:D1Database,m:Member,t:string,inventory:
     }
     return p;
   });
+  await normalizeBallIcons(db,out);
+  return out;
 }
 export async function gift(db:D1Database,m:Member,account:string,pid:number,req:Request){
   const source=Number(m.trainerId);
