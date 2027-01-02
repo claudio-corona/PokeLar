@@ -271,6 +271,8 @@ type MegaFormRecord={
 };
 type ReturnedItem={trainer:number;inventory:number;item:ComponentSnapshot};
 type BattleState={
+  locationOriginId?:number;
+  locationContext?:{naturalEnvironments:string[]|null;campaignHour:number|null};
   lineupChanges?:Record<string,number>;
   closeoutFaints?:Record<string,{id:number;round:number}[]>;
   catalogDelayedConditions?:Record<string,CatalogDelayedConditionRecord>;
@@ -2639,7 +2641,7 @@ async function projectBattle(db:D1Database,row:BattleRow,events:EventRow[],membe
       combatRules:state.combatRules,conditionCatalog:CONDITION_CATALOG,
       ...(master?{dexGrants:state.dexGrants??{},trainerModuleGrants:state.moduleGrants??{}}:{dexGrantedTargets:Object.keys(state.dexGrants?.[String(myTrainer)]??{}),moduleGrants:state.moduleGrants?.[String(myTrainer)]??[]}),
       fieldPresets:CORE_FIELD_PRESETS,participants,effects,pending,...(master?{}:{reactable}),
-      ...(master?{automaticStep,fieldItemOptions:Object.fromEntries(Object.entries(state.fieldItems??{}).map(([id,f])=>[id,{name:f.item.name,team:f.team}])),notes:state.notes,awards:state.awards,ambush:state.ambush}:{})
+      ...(master?{locationContext:state.locationContext,automaticStep,fieldItemOptions:Object.fromEntries(Object.entries(state.fieldItems??{}).map(([id,f])=>[id,{name:f.item.name,team:f.team}])),notes:state.notes,awards:state.awards,ambush:state.ambush}:{})
     }
   };
 }
@@ -4249,7 +4251,52 @@ export async function listBattles(db:D1Database,member:Member){
   return {battles:results};
 }
 
-export async function createBattle(db:D1Database,member:Member,accountId:string,req:Request){
+function battleScope(db:D1Database){
+  const tx:MutationState={wild:new Map(),rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),targetRevisions:new Map(),defenseReads:new Map(),woundReads:new Map(),writes:[]};
+  db=new Proxy(db,{get(target,key){const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+  mutationStates.set(db,tx);
+  return db;
+}
+
+async function registeredParticipant(db:D1Database,campaign:string,state:BattleState,kind:'trainer'|'pokemon',
+  rawId:number,team:string,body:Body,status:BattleStatus){
+  const tx=mutationStates.get(db)!;
+  let participant:BattleParticipant;
+  if(kind==='trainer'){
+    const tr=await db.prepare('SELECT id,name,trainerType FROM trainers WHERE campaign=? AND id=?')
+      .bind(campaign,rawId).first<{id:number;name:string;trainerType:string}>();
+    if(!tr)fail(404,'TRAINER_NOT_FOUND');
+    const key=`t:${tr.id}`;
+    if(state.participants[key])fail(409,'PARTICIPANT_DUPLICATE');
+    const r=await loadRoster(db,campaign,tr.id);
+    participant={
+      key,team,kind:'trainer',sourceId:tr.id,isPlayer:tr.trainerType==='PG',isPokemon:false,
+      trainerId:tr.id,pokemonId:null,active:true,visible:body.visible!==false,
+      publicName:cleanText(body.publicName,120)||tr.name,name:tr.name,
+      initiative:typeof body.initiative==='number'?body.initiative:null,
+      inArena:Boolean(body.inArena),hpCurrent:r?.state.trainer.hpCurrent??6,hpMax:r?.state.trainer.hpMax??6,
+      willCurrent:r?.state.trainer.willCurrent??4,willMax:r?.state.trainer.willMax??4
+    };
+  }else{
+    const ownerId=typeof body.trainerId==='number'&&body.trainerId>0?body.trainerId:await db.prepare('SELECT trainer FROM holders WHERE campaign=? AND pokemon=?')
+      .bind(campaign,rawId).first<number>('trainer');
+    const r=ownerId?await loadBattleRoster(db,campaign,ownerId):null;
+    const wild=ownerId?undefined:(await wildCards(db,campaign,[rawId])).get(rawId);
+    if(wild)tx.wild.set(rawId,wild);
+    const mon=wild?{values:battlePokemonValues(JSON.parse(wild.profile))}:r?.battlePokemon.find(m=>m.values.dbId===rawId);
+    if(!mon)fail(404,'POKEMON_NOT_FOUND','Pokémon non disponibile nella squadra o tra i selvatici della campagna.');
+    if(ownerId&&r)tx.targetRevisions.set(ownerId,r.revision);
+    if(state.participants['p:'+rawId])fail(409,'PARTICIPANT_DUPLICATE');
+    participant=await makePokemonParticipant(db,campaign,state,ownerId,mon,team,body);
+    if(status!=='draft'&&participant.active&&!state.abilitySelections?.[rawId]){
+      participant.active=false;
+      participant.enterAfterChoice=true;
+    }
+  }
+  return participant;
+}
+
+async function draftInput(db:D1Database,member:Member,req:Request){
   if(member.role!=='master')fail(403,'MASTER_ONLY');
   const body=await readJson(req);
   const name=cleanText(body.name,160);
@@ -4262,6 +4309,105 @@ export async function createBattle(db:D1Database,member:Member,accountId:string,
     if(limit!==undefined&&(!Number.isInteger(limit)||limit<1||limit>5))fail(409,'BATTLE_RULES_INVALID');
     state.combatRules={...state.combatRules,...settings.combatRules};
   }
+  return {body,name,state,campaignRules};
+}
+
+type RoomPosition={id:number;location_id:number|null;trainer_id?:number|null;pokemon_id?:number|null;pokemon_mode?:string};
+async function roomScene(db:D1Database,campaign:string){
+  const raw=await db.prepare('SELECT data FROM scene_master_state WHERE campaign=?').bind(campaign).first<string>('data');
+  if(!raw)fail(409,'STALE_SCENE','Aggiorna Regia Luoghi.');
+  return JSON.parse(raw) as {revision:number;positions:RoomPosition[]};
+}
+
+async function checkOrigin(db:D1Database,campaign:string,state:BattleState){
+  const scene=await roomScene(db,campaign);
+  for(const p of Object.values(state.participants)){
+    if(!scene.positions.some(row=>Number(row.location_id)===state.locationOriginId&&
+      (p.kind==='trainer'?Number(row.trainer_id)===p.sourceId:
+       Number(row.pokemon_id)===p.sourceId&&['follow','stay'].includes(row.pokemon_mode??''))))
+      fail(409,'NOT_PRESENT','Un partecipante non è più presente nel luogo dello scontro.');
+  }
+  return scene.revision;
+}
+
+export async function prepareLocationBattle(db:D1Database,member:Member,account:string,req:Request,
+  notify:(tags:string[])=>void,changed:()=>void){
+  const {body,name,state,campaignRules}=await draftInput(db,member,req);
+  const campaign=member.campaignId;
+  const picks=body.participants;
+  if(!Array.isArray(picks)||picks.length<2||picks.length>80||!Number.isSafeInteger(body.expectedRevision)||
+     Object.keys(body).some(k=>!['name','participants','expectedRevision'].includes(k)))
+    fail(400,'INVALID_LINEUP','Seleziona da 2 a 80 presenze.');
+  const scene=await roomScene(db,campaign);
+  if(scene.revision!==body.expectedRevision)fail(409,'STALE_SCENE','Le presenze sono cambiate. Aggiorna Regia Luoghi.');
+  const positions=new Map(scene.positions.map(p=>[Number(p.id),p]));
+  db=battleScope(db);
+  for(const pick of picks){
+    if(!pick||!Number.isSafeInteger(pick.positionId)||pick.positionId<1||typeof pick.team!=='string'||
+       !pick.team.trim()||pick.team.length>40||Object.keys(pick).some(k=>k!=='positionId'&&k!=='team'))
+      fail(400,'INVALID_LINEUP','Schieramento non valido.');
+    const pos=positions.get(pick.positionId);
+    if(!pos||!pos.location_id||pos.pokemon_mode==='ball')fail(409,'NOT_PRESENT','Presenza non disponibile.');
+    const room=Number(pos.location_id);
+    state.locationOriginId??=room;
+    if(state.locationOriginId!==room)fail(409,'DIFFERENT_ROOMS','I partecipanti devono essere nello stesso luogo.');
+    const kind=pos.trainer_id!=null?'trainer':'pokemon';
+    const id=Number(pos.trainer_id??pos.pokemon_id);
+    if(!Number.isSafeInteger(id)||id<1)fail(409,'NOT_PRESENT');
+    const p=await registeredParticipant(db,campaign,state,kind,id,pick.team.trim(),{visible:false},'draft');
+    state.participants[p.key]=p;
+    await initialBattleConditions(db,campaign,state,p);
+  }
+  await refreshTargetHp(db,campaign,state,()=>true);
+  const tx=mutationStates.get(db)!;
+  const room=state.locationOriginId!;
+  const location=await db.prepare('SELECT master_view FROM location_directory WHERE campaign=? AND location=?')
+    .bind(campaign,room).first<string>('master_view');
+  if(!location)fail(409,'LOCATION_NOT_AVAILABLE');
+  const env=JSON.parse(location).battle_environments_json;
+  const natural=typeof env==='string'?JSON.parse(env):env;
+  const clock=await readBattleClock(db,campaign);
+  state.locationContext={naturalEnvironments:Array.isArray(natural)?natural:null,campaignHour:clock.hour};
+  const participants=Object.values(state.participants);
+  const nextId=`SELECT 1+max(coalesce((SELECT seq FROM sqlite_sequence WHERE name='battle_encounters'),0),
+    coalesce((SELECT max(id) FROM audio_encounters),0)) id`;
+  const id=(await db.prepare(nextId).first<number>('id'))!;
+  const nonce=crypto.randomUUID();
+  const guard='EXISTS(SELECT 1 FROM battle_encounters WHERE campaign=? AND id=? AND last_nonce=?)';
+  // Insert the complete draft only if both the scene and the open encounters still allow it.
+  const [result]=await db.batch([
+    db.prepare(`INSERT INTO battle_encounters(id,campaign,name,status,revision,state_json,last_nonce)
+      SELECT ?,?,?,'draft',1,?,?
+      WHERE ?= (${nextId}) AND EXISTS(SELECT 1 FROM (${membershipSQL}) WHERE campaignId=? AND account=? AND role='master' AND status='active' AND revision=?)
+      AND (SELECT settings FROM rules WHERE campaign=?) IS ?
+      AND (SELECT data->>'$.revision' FROM scene_master_state WHERE campaign=?)=?
+      AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
+        SELECT 1 FROM roster WHERE campaign=? AND trainer=CAST(j.key AS INTEGER) AND revision=j.value))
+      AND (SELECT master_view FROM location_directory WHERE campaign=? AND location=?)=?
+      AND (${battleClockSnapshotSQL}) IS ?
+      AND NOT EXISTS(SELECT 1 FROM battle_encounters b,json_each(b.state_json,'$.participants') old,
+        json_each(?) incoming WHERE b.campaign=? AND (b.status<>'ended' OR b.state_json->>'$.sceneEnded'=0)
+        AND ((old.value->>'$.kind'=incoming.value->>'$.kind' AND old.value->>'$.sourceId'=incoming.value->>'$.sourceId')
+          OR (b.status<>'draft' AND old.value->>'$.trainerId'=incoming.value->>'$.trainerId')))`)
+      .bind(id,campaign,name,JSON.stringify(state),nonce,id,campaign,account,member.revision,campaign,campaignRules??null,
+        campaign,scene.revision,JSON.stringify(Object.fromEntries(tx.targetRevisions)),campaign,
+        campaign,room,location,campaign,clock.snapshot,JSON.stringify(participants),campaign),
+    ...syncSideEffectStatements(db,campaign,id,name,'draft',state,nonce),
+    db.prepare(`UPDATE scene_master_state SET data=json_set(data,'$.revision',?) WHERE campaign=? AND ${guard}`)
+      .bind(scene.revision+1,campaign,campaign,id,nonce),
+    db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${guard}`)
+      .bind(campaign,account,'battle_create:'+id,campaign,id,nonce),
+    db.prepare(`INSERT INTO battle_events(campaign,battle,round_number,data_json) SELECT ?,?,1,value FROM json_each(?) WHERE ${guard}`)
+      .bind(campaign,id,JSON.stringify(participants.map(p=>({kind:'add',label:'Ingresso: '+p.publicName,key:p.key,public:false}))),campaign,id,nonce)
+  ]);
+  if(!result.meta.changes)fail(409,'BATTLE_CONFLICT','Una presenza è già in una lotta o in una bozza, oppure la scena è cambiata. Aggiorna e riprova.');
+  notify(['master',...playerMemberIds(state).map(String)]);
+  changed();
+  return {battleId:id,status:'draft',locationContext:state.locationContext};
+}
+
+export async function createBattle(db:D1Database,member:Member,accountId:string,req:Request){
+  const {name,state,campaignRules}=await draftInput(db,member,req);
   const inserted=await db.prepare(`INSERT INTO battle_encounters(id,campaign,name,status,revision,state_json)
     SELECT 1+max(coalesce((SELECT max(id) FROM battle_encounters),0),
       coalesce((SELECT max(id) FROM audio_encounters),0)),?,?,'draft',1,?
@@ -4995,9 +5141,8 @@ export async function mutateBattle(
   notify:(tags:string[])=>void,
   sceneChanged:()=>void
 ){
-  const tx:MutationState={wild:new Map(),rosters:new Map(),bags:new Map(),consumed:[],catalogueReads:new Map(),conditionRows:new Map(),conditionWrites:new Map(),profileReads:new Map(),targetRevisions:new Map(),defenseReads:new Map(),woundReads:new Map(),writes:[]};
-  db=new Proxy(db,{get(target,key){const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
-  mutationStates.set(db,tx);
+  db=battleScope(db);
+  const tx=mutationStates.get(db)!;
   const campaign=member.campaignId;
   const master=member.role==='master';
   const body=await readJson(req);
@@ -5127,37 +5272,7 @@ export async function mutateBattle(
     const rawId=typeof body.sourceId==='number'?body.sourceId:typeof body.pokemonId==='number'?body.pokemonId:typeof body.trainerId==='number'?body.trainerId:0;
     let participant:BattleParticipant;
     if(rawId>0&&!body.custom){
-      if(kind==='trainer'){
-        const tr=await db.prepare('SELECT id,name,trainerType FROM trainers WHERE campaign=? AND id=?')
-          .bind(campaign,rawId).first<{id:number;name:string;trainerType:string}>();
-        if(!tr)fail(404,'TRAINER_NOT_FOUND');
-        const key=`t:${tr.id}`;
-        if(state.participants[key])fail(409,'PARTICIPANT_DUPLICATE');
-        const r=await loadRoster(db,campaign,tr.id);
-        participant={
-          key,team,kind:'trainer',sourceId:tr.id,isPlayer:tr.trainerType==='PG',isPokemon:false,
-          trainerId:tr.id,pokemonId:null,active:true,visible:body.visible!==false,
-          publicName:cleanText(body.publicName,120)||tr.name,name:tr.name,
-          initiative:typeof body.initiative==='number'?body.initiative:null,
-          inArena:Boolean(body.inArena),hpCurrent:r?.state.trainer.hpCurrent??6,hpMax:r?.state.trainer.hpMax??6,
-          willCurrent:r?.state.trainer.willCurrent??4,willMax:r?.state.trainer.willMax??4
-        };
-      }else{
-        const ownerId=typeof body.trainerId==='number'&&body.trainerId>0?body.trainerId:await db.prepare('SELECT trainer FROM holders WHERE campaign=? AND pokemon=?')
-          .bind(campaign,rawId).first<number>('trainer');
-        const r=ownerId?await loadBattleRoster(db,campaign,ownerId):null;
-        const wild=ownerId?undefined:(await wildCards(db,campaign,[rawId])).get(rawId);
-        if(wild)tx.wild.set(rawId,wild);
-        const mon=wild?{values:battlePokemonValues(JSON.parse(wild.profile))}:r?.battlePokemon.find(m=>m.values.dbId===rawId);
-        if(!mon)fail(404,'POKEMON_NOT_FOUND','Pokémon non disponibile nella squadra o tra i selvatici della campagna.');
-        if(ownerId&&r)tx.targetRevisions.set(ownerId,r.revision);
-        if(state.participants['p:'+rawId])fail(409,'PARTICIPANT_DUPLICATE');
-        participant=await makePokemonParticipant(db,campaign,state,ownerId,mon,team,body);
-        if(status!=='draft'&&participant.active&&!state.abilitySelections?.[rawId]){
-          participant.active=false;
-          participant.enterAfterChoice=true;
-        }
-      }
+      participant=await registeredParticipant(db,campaign,state,kind,rawId,team,body,status);
     }else{
       const cid=crypto.randomUUID().slice(0,8);
       const key=`npc:${cid}`;
@@ -8110,6 +8225,7 @@ export async function mutateBattle(
   restoreAbilities(state);
   await persistBattleConditions(db,campaign,state,conditionsBefore,registeredBefore);
   wildVitals(tx.wild,campaign,state.participants,tx.writes);
+  const originRevision=action==='start'&&state.locationOriginId?await checkOrigin(db,campaign,state):null;
   const nextRev=row.revision+1;
   const nonce=crypto.randomUUID();
   const guardSql='EXISTS(SELECT 1 FROM battle_encounters WHERE campaign=? AND id=? AND last_nonce=?)';
@@ -8134,6 +8250,8 @@ export async function mutateBattle(
           AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)
           AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='pokemon' AND subject=? AND profile=?)`:''}
         ${tx.wild.size?wildGuard:''}
+        ${originRevision!==null?`AND (SELECT data->>'$.revision' FROM scene_master_state WHERE campaign=?)=?
+          AND EXISTS(SELECT 1 FROM location_directory WHERE campaign=? AND location=?)`:''}
         ${tx.captureScene?'AND '+tx.captureScene.guard:''}
         ${tx.defenseReads.size?`AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE j.value IS NOT (${battleDefenseGuardSQL}))`:''}
         ${tx.clockRead?`AND ? IS (${battleClockSnapshotSQL})`:''}
@@ -8149,6 +8267,7 @@ export async function mutateBattle(
         JSON.stringify([...tx.bags].map(([trainer,row])=>({trainer,token:row.token}))),campaign,JSON.stringify(tx.consumed),campaign,
         ...(megaGuard??[]),
         ...(tx.wild.size?[JSON.stringify(Object.fromEntries(tx.wild)),campaign,battleId]:[]),
+        ...(originRevision!==null?[campaign,originRevision,campaign,state.locationOriginId!]:[]),
         ...(tx.captureScene?.params??[]),
         ...(tx.defenseReads.size?[JSON.stringify(Object.fromEntries([...tx.defenseReads].map(([pokemon,read])=>[pokemon,read.snapshot]))),campaign,campaign,campaign]:[]),
         ...(tx.clockRead?[tx.clockRead.snapshot,campaign]:[]),

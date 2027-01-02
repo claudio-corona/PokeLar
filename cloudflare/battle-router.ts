@@ -3,6 +3,7 @@ import {Hono} from 'hono';
 import {
   captureBattleDirect,
   createBattle,
+  prepareLocationBattle,
   deleteBattle,
   getBattle,
   getMyBattle,
@@ -15,6 +16,11 @@ import {sceneChanged} from './sync.ts';
 
 export const battleRouter=new Hono<ApiEnv>();
 
+battleRouter.post('/admin/location-live/prepare-battle',async c=>{
+  const member=c.get('member');
+  return ok(await prepareLocationBattle(c.env.DB,member,c.get('session').account.id,c.req.raw,
+    notifyCampaign(c,'inventory'),sceneChanged(c.env,c.executionCtx,member.campaignId)),201);
+});
 battleRouter.get('/battle',async c=>ok(await listBattles(c.env.DB,c.get('member'))));
 battleRouter.post('/battle',async c=>ok(await createBattle(c.env.DB,c.get('member'),c.get('session').account.id,c.req.raw)));
 battleRouter.get('/battle/me',async c=>ok(await getMyBattle(c.env.DB,c.get('member'),c.req.raw)));
