@@ -33,7 +33,9 @@ jobs:
                       checks.append(f"""select '{a}.{b}' k,count(*) n from "{a}" where "{b}"={int(t['id'])}""")
                   if b not in ('blob','bytes','content','payload','password','token'):
                       checks.append(f"""select '{a}.{b} code' k,count(*) n from "{a}" where instr(upper("{b}"),(select upper(trnrCode) from trainers where campaign='master' and id={int(t['id'])}))>0""")
-              for i in range(0,len(checks),20):
-                  found=[str(x['k'])+'='+str(x['n']) for x in query(' union all '.join(checks[i:i+20])) if x['n']]
+              for i in range(0,len(checks),30):
+                  group=[x.split("'")[1] for x in checks[i:i+30]]
+                  values=query('select '+','.join('(select count(*) from '+x.split(' n from ')[1]+') as c'+str(j) for j,x in enumerate(checks[i:i+30])))
+                  found=[k+'='+str(values[0]['c'+str(j)]) for j,k in enumerate(group) if values and values[0]['c'+str(j)]]
                   if found:print('::notice::'+','.join(found))
           PY
