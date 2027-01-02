@@ -87,7 +87,11 @@ export function CombatantCard({ combatant, battle, selected, master, onSelect, q
     <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-400">
       <span className="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-200">INI {combatant.initiative ?? '—'}</span>
       {p?.types?.split(/[/|,]/).filter(Boolean).map((type) => <TypeBadge key={type} type={type.trim()} />)}
-      {p && <><span>{p.rank}</span><span className={p.statusCondition !== 'Sano' ? 'text-amber-300' : ''}>{p.statusCondition}</span><span>{combatant.finishedRound?'Azioni terminate':<>Azioni {count}/{battle.state.combatRules?.actionLimit??5}</>}</span></>}
+      {p && <><span>{p.rank}</span>{p.hpCurrent===0 ? <span className="font-bold text-rose-300">K.O.</span> : <>
+        <span className={p.statusCondition !== 'Sano' ? 'text-amber-300' : ''}>{p.statusCondition}</span>
+        <span>{(combatant.readyRound??0)>battle.state.round ? 'Agisce dal round '+combatant.readyRound :
+          combatant.finishedRound?'Azioni terminate':<>Azioni {count}/{battle.state.combatRules?.actionLimit??5}</>}</span>
+      </>}</>}
       {compact&&!p&&combatant.own&&<span>{combatant.finishedRound?'Azioni terminate':<>Azioni {count}/{battle.state.combatRules?.actionLimit??5}</>}</span>}
     </div>
     {combatant.heldEquipment && (compact?<details className="text-xs"><summary className="cursor-pointer text-cyan-200">Strumento tenuto</summary><HeldEquipmentDetails equipment={combatant.heldEquipment} compact /></details>:<HeldEquipmentDetails equipment={combatant.heldEquipment} compact />)}

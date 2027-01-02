@@ -145,7 +145,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
     if(previous&&previous!==battle?.state.activeKey&&(!overlay||overlay==='resolve'))setSelected(current=>current===previous?'':current);
   },[battle?.state.activeKey,overlay]);
   const combatant = battle?.state.participants.find((entry) => entry.key === (selected || battle.state.activeKey));
-  const availablePokemon = battle?.state.participants.filter((entry) => entry.active && entry.pokemon) ?? [];
+  const availablePokemon = battle?.state.participants.filter((entry) => entry.active && entry.pokemon && entry.pokemon.hpCurrent!==0) ?? [];
   const changeId = (next: number) => {
     readGeneration.current++;
     setBattle(undefined); setSelected(''); setOverlay(undefined); setId(next);
@@ -194,7 +194,7 @@ export function BattleControl({ trainers, campaignClient, readOnly=false }: {
             onClick={async () => { if (await execute('advance_turn')) setSelected(''); }}><Flag size={14} /> Turno successivo</button>
           {fullCombat&&<><button type="button" className={tacticalButton} onClick={() => setOverlay('round')}>Fine round</button>
           <button type="button" className={tacticalButton} disabled={!availablePokemon.length} onClick={() => {
-            setSelected(combatant?.active && combatant.pokemon ? combatant.key : availablePokemon[0].key); setOverlay('priority');
+            setSelected(combatant?.active && combatant.pokemon && combatant.pokemon.hpCurrent!==0 ? combatant.key : availablePokemon[0].key); setOverlay('priority');
           }}><Zap size={14} /> Mosse prioritarie</button>
           <button type="button" className={tacticalButton} onClick={() => setOverlay('table')}>Azione al tavolo</button></>}
         </>}
@@ -519,7 +519,7 @@ function AddCombatant({ trainers, run, busy,campaignClient }: { trainers: AdminT
     </div>
     <div className="my-2 flex flex-wrap gap-2 text-xs">
       <label><input type="checkbox" checked={reserve} onChange={(e) => setReserve(e.target.checked)} /> Riserva</label>
-      <label><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Rivela identità</label>
+      <label><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Visibile ai giocatori</label>
     </div>
     <input type="search" className={masterField} aria-label="Cerca partecipante" placeholder="Cerca per nome, specie o proprietario" value={query} onChange={(e) => setQuery(e.target.value)} />
     {error && <p role="alert">{error}</p>}
@@ -588,7 +588,7 @@ function ParticipantControls({ battle, combatant, run, busy, official, activeTur
         </label>
         <label>Stato pubblico<input className={masterField} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
 
-        <label className="flex items-center gap-2"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Mostra immagine</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Visibile ai giocatori</label>
       </div>
       <div className="flex flex-wrap gap-1">
         <button className={tacticalButton} type="submit" disabled={busy}>Salva scheda</button>
@@ -901,7 +901,7 @@ function ResolveForm({ action, battle, run, busy }: { action?: Pending; battle: 
   const blocked = action?.blockedByTarget?.[target] ?? (response?.passed && response.kind==='evade'?'evade':
     response?.passed && ['clash','specialClash'].includes(response.kind)?'clash':null);
   const needsReply = battle.state.combatRules?.autoRoll && !!action?.availableDefenses?.[target]?.length && !response && !staged;
-  const defensive = action && ['evade','clash','specialClash'].includes(action.kind);
+  const defensive = action && ['noDefense','evade','clash','specialClash'].includes(action.kind);
   const needsPrecision = isMove && (!action.roll || !action.targets.length);
   const passed = action?.roll?.passed === true && !action.fieldByTarget?.[target]?.missed;
   const capture = action?.capture;

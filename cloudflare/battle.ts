@@ -5421,7 +5421,8 @@ export async function mutateBattle(
         delete p.enterAfterChoice;
       }
       if(body.rollInitiative===true){
-        const base=p.pokemonId?(state.battleForms[p.pokemonId]?.mega?.card??await actorValues(db,campaign,p))?.derived?.initiative:
+        const card=p.pokemonId?state.battleForms[p.pokemonId]?.mega?.card??await actorValues(db,campaign,p):undefined;
+        const base=p.pokemonId?card?.derived?.initiative??(card?battleFormulaPool('Destrezza + Allerta',card as unknown as Body):null):
           p.trainerId?await db.prepare("SELECT master_sheet->>'$.trainerStatus.derived.initiative' base FROM trainer_sheets WHERE campaign=? AND trainer=?")
             .bind(campaign,p.trainerId).first<number>('base'):null;
         if(typeof base!=='number'||!Number.isSafeInteger(base))fail(409,'INITIATIVE_MISSING','Iniziativa base mancante. Inserisci il risultato del tavolo.');

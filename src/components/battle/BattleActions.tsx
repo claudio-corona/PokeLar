@@ -97,11 +97,14 @@ export function BattleActions({ campaignClient, battle, combatant, execute, busy
   const limit=combatant.finishedRound?0:(battle.state.combatRules?.actionLimit??5);
   const autoRoll=!!battle.state.combatRules?.autoRoll;
   const scoped=battle.state.unavailableDomains?.includes('advancedCombat')??false;
-  const defenseSettings = (kind: string, stats = combatant.pokemon?.derived) => {
-    if (kind === 'evade') return {pool:stats?.evasion,formula:'Destrezza + Evasione'};
-    if (kind === 'clash') return {pool:stats?.physicalClash,formula:'Forza + Contrasto'};
-    if (kind === 'specialClash') return {pool:stats?.specialClash,formula:'Speciale + Contrasto'};
-    return null;
+  const defenseSettings = (kind: string) => {
+    const card = combatant.pokemon;
+    const defense = kind === 'evade' ? {pool:card?.derived?.evasion,formula:'Destrezza + Evasione'}
+      : kind === 'clash' ? {pool:card?.derived?.physicalClash,formula:'Forza + Contrasto'}
+      : kind === 'specialClash' ? {pool:card?.derived?.specialClash,formula:'Speciale + Contrasto'} : null;
+    if (!defense || defense.pool != null || !card) return defense;
+    const estimate = explainPokeroleMoveDicePool({formula:defense.formula,stats:card.stats,skills:card.skills});
+    return {...defense,pool:estimate?.total};
   };
   const initialDefense = defenseSettings(initialKind ?? '');
   const [kind,setKind] = useState(initialKind ?? (battle.status === 'draft' ? 'ambush' : combatant.pokemon ? 'move' : scoped?'switch':'command'));

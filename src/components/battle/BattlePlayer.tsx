@@ -64,7 +64,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
   const openIncoming=(attack:IncomingAttack)=>{
     if(!attack.targetKey||busy||!operational)return;
     shownResponses.current.keys.add(JSON.stringify([attack.id,attack.targetKey]));
-    resetForm();setSelection(attack.targetKey);setIncomingAttack(attack);setPanel('incoming');setDialogOpen(true);
+    setMessage('');resetForm();setSelection(attack.targetKey);setIncomingAttack(attack);setPanel('incoming');setDialogOpen(true);
   };
   useEffect(()=>{
     if(shownResponses.current.battleId!==battle.id)shownResponses.current={battleId:battle.id,keys:new Set()};
@@ -168,7 +168,7 @@ export function BattlePlayer({ battle, installed, onModule, suspended, campaignC
         <div>
           <BattleActions campaignClient={campaignClient} key={selected.key+':'+(incomingAttack?.id??'ordinary')+':'+formVersion} battle={battle} combatant={selected}
             initialKind={incomingAttack?(liveReaction??incomingAttack).options?.[0]??(selected.pokemon?'react':''):undefined}
-            initialReaction={incomingAttack?.id} onExpand={()=>{if(panel==='module')setPanel('action');setDialogOpen(true);}} onTargetsChange={setActionTargets}
+            initialReaction={incomingAttack?.id} onExpand={()=>{setMessage('');if(panel==='module')setPanel('action');setDialogOpen(true);}} onTargetsChange={setActionTargets}
             playerDialog={{header:actionDialogHeader,open:dialogOpen&&panel!=='module',onClose:closeActions,notice:<>{error&&<p role="alert" className="text-sm text-rose-200">{error}</p>}</>}}
             defenseOptions={liveReaction?.options??incomingAttack?.options} onModules={!selected.pokemon&&available.length&&panel!=='incoming'?()=>{resetForm();setPanel('module');setDialogOpen(true);}:undefined}
             execute={execute} busy={locked}/>
@@ -203,7 +203,7 @@ function BattleRoster({ battle, busy, onDeploy }: { battle: Battle; busy: boolea
   const requested = new Set(Object.values(battle.state.pending).map((action) => action.deployPokemonId));
   return <section className={tacticalPanel} aria-label="La tua squadra Pokémon">
     <h4 className={tacticTitle}><Plus size={16} /> La tua squadra Pokémon</h4>
-    <p className="text-xs text-slate-300">Schieramento: {currentQuote?(currentQuote.available?(deployCost===0?'gratuito':deployCost+' azione Allenatore'):currentQuote.reasonLabel):'costo da verificare'}. Il nuovo Pokémon agisce dal prossimo round.</p>
+    <p className="text-xs text-slate-300">Schieramento: {battle.status==='draft'?'disponibile dopo l’avvio del combattimento':currentQuote?(currentQuote.available?(deployCost===0?'gratuito':deployCost+' azione Allenatore'):currentQuote.reasonLabel):'costo da verificare'}. Il nuovo Pokémon agisce dal prossimo round.</p>
     <ul className="grid max-h-64 gap-1.5 overflow-y-auto">
       {(battle.state.roster ?? []).map((member) => {
         const inField = fielded.has(member.dbId);
@@ -214,7 +214,7 @@ function BattleRoster({ battle, busy, onDeploy }: { battle: Battle; busy: boolea
             className="size-10 shrink-0 rounded-lg border border-slate-800 bg-slate-950 object-contain" />
           <div className="min-w-0 flex-1">
             <strong className="block break-words text-sm">{member.name}<PokeballIcon pokemon={member} /></strong>
-            <p className="font-mono text-[10px] text-slate-400">{member.isReserve ? 'Riserva' : 'Squadra'} · PS {member.hpCurrent}/{member.hpMax}</p>
+            <p className="font-mono text-[10px] text-slate-400">{member.isReserve ? 'Riserva' : 'Squadra'} · PS {member.hpCurrent}/{member.hpMax??'—'}</p>
           </div>
           {available ? <button type="button" className={`${tacticalButton} ml-auto`} disabled={busy || battle.status !== 'active'||currentQuote?.available===false}
             aria-label={`Metti in campo ${member.name}`} onClick={() => onDeploy(member.dbId)}><Plus size={14} /> Metti in campo</button>
