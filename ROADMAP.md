@@ -25,20 +25,20 @@ Attività successive alla migrazione, nell'ordine indicato dal proprietario. Nes
 
 | ID | Task e obiettivo | Dipende da | Stato | Criterio di completamento |
 | --- | --- | --- | --- | --- |
-| 4.01 | Verificare provenienza e diritti delle risorse 2D e 3D | — | TODO | Proprietario conferma fonti e permessi per sprite, modelli, animazioni e versi effettivamente utilizzabili |
-| 4.02 | MapStudio 2D ed editor delle mappe | 4.01 | TODO | Mappa creata, salvata e riaperta con sprite nello stile di Rosso Fuoco. Posizioni e visibilità corrispondono a Luoghi |
+| 4.01 | Verificare provenienza e diritti delle risorse 2D e 3D | — | IN_PROGRESS | Proprietario conferma fonti e permessi per sprite, modelli, animazioni e versi effettivamente utilizzabili |
+| 4.02 | MapStudio 2D ed editor delle mappe | 4.01 | IN_PROGRESS | Mappa creata, salvata e riaperta con sprite nello stile di Rosso Fuoco. Posizioni e visibilità corrispondono a Luoghi |
 
 ### 5.00 · MapStudio 3D
 
 | ID | Task e obiettivo | Dipende da | Stato | Criterio di completamento |
 | --- | --- | --- | --- | --- |
-| 5.01 | Rappresentare la scena in 3D | 4.02 | TODO | Stessa scena in prima persona con luce dinamica, modelli nello stile di Scarlatto, idle, camminata e verso, senza rivelare soggetti nascosti |
+| 5.01 | Rappresentare la scena in 3D | 4.02 | IN_PROGRESS | Stessa scena in prima persona con luce dinamica, modelli nello stile di Let’s Go, idle, camminata e verso, senza rivelare soggetti nascosti |
 
 ### 6.00 · Living World
 
 | ID | Task e obiettivo | Dipende da | Stato | Criterio di completamento |
 | --- | --- | --- | --- | --- |
-| 6.01 | Integrare movimento di PNG e Pokémon | 5.01 | TODO | Movimento coerente in Regia e viste autorizzate anche dopo ricarica, senza duplicare lo stato di Luoghi |
+| 6.01 | Integrare movimento di PNG e Pokémon | 5.01 | IN_PROGRESS | Movimento coerente in Regia e viste autorizzate anche dopo ricarica, senza duplicare lo stato di Luoghi |
 | 6.02 | Gestire eventi ambientali dinamici | 6.01 | TODO | Trappole, incendi, allagamenti, frane e modifiche ambientali osservabili nelle viste previste, secondo decisioni approvate |
 | 6.03 | Ulteriori funzionalità ed espansioni | — | TODO | Perimetro da definire solo dopo approvazione esplicita |
 

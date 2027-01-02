@@ -6,6 +6,7 @@ Branch `cloudflare`, riferimento per lo sviluppo. La migrazione Cloudflare è ch
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
+| 4.01–5.01, 6.01 | Codex | Map Studio e presenze, riservata 0091_map_studio.sql. |
 | 2.04 | Codex | Battle organizer: la bozza da Regia Luoghi è verificata in locale (PG e PNG, visibilità, blocco duplicati, controllo presenze all'avvio); restano il collaudo multiutente e D1 su staging |
 | 3.01 | Qwen locale | Progressione (`/api/progression/*`): implementata e verificata localmente, resta il collaudo D1 su staging |
 
