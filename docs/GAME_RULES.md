@@ -16,6 +16,7 @@ In caso di dubbio confrontare fonte autorizzata, decisione del proprietario, PHP
 | Azioni e automazioni | Limite da 1 a 5, predefinito 5. Tiri automatici e passaggio automatico indipendenti. Conservare scelte tattiche, costi e reazioni gratuite. Terminare le azioni rinuncia anche alle reazioni a pagamento fino al nuovo round, diversamente da attendere |
 | Forza il destino | 1 Volontà per un successo nei momenti ammessi. Proposta solo se determinante, con modalità su prenotazione. Mai spendere senza scelta |
 | Console | Mostrare i limiti sulla scheda. Consentire al Master eccezioni per PNG e Pokémon. Centro Pokémon ripristina la salute dei Pokémon dei PG lasciando invariata la Volontà |
+| Allenamento Pokémon | Un Pokémon della squadra dell'Allenatore è allenabile indipendentemente dalla posizione nell'esplorazione: dentro o fuori dalla Pokéball, non al seguito, in un luogo diverso o con l'Allenatore non posizionato sulla mappa. L'appartenenza alla squadra è l'unico requisito relativo a presenza e posizione. Restano invariati gli altri vincoli: rango, disobbedienza, punti allenamento, limiti giornalieri e disponibilità delle attività |
 
 ### Decisioni 2.01 approvate per la migrazione
 

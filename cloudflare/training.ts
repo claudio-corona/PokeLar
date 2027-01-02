@@ -35,10 +35,12 @@ export type TrainingSubject={
 };
 
 // pokelar_as_training_subject: PG trainer and an active, non-reserve pokemon
-// with hp, both in battle-free positions at the same location (follow/stay
-// mode), with a defined rank and no extreme disobedience. The species row PHP
-// returns is not needed here: Cloudflare traits come from the projected card
-// profile (no species base_stats fallback, see status doc §6).
+// with hp, both out of battle, with a defined rank and no extreme
+// disobedience. Team membership is the only presence/position requirement
+// (functional decision 2027-01-02): no scene_positions/followingPokemon/
+// pokeball-state dependency — the pokemon is trainable wherever it is. The
+// species row PHP returns is not needed here: Cloudflare traits come from the
+// projected card profile (no species base_stats fallback, see status doc §6).
 export async function trainingSubject(db:D1Database,campaign:string,trainerId:number,pokemonId:number):Promise<TrainingSubject>{
   const trainer=await db.prepare(`SELECT t.id FROM trainers t WHERE t.campaign=? AND t.id=? AND t.trainerType='PG'`)
     .bind(campaign,trainerId).first();
@@ -48,14 +50,6 @@ export async function trainingSubject(db:D1Database,campaign:string,trainerId:nu
       AND CAST(p.value->>'$.values.hpCurrent' AS INTEGER)>0`)
     .bind(campaign,trainerId,pokemonId).first();
   if(!trainer||!pokemon)err('pokemonUnavailable');
-  const trainerPosition=await db.prepare('SELECT location FROM scene_positions WHERE campaign=? AND trainer=?')
-    .bind(campaign,trainerId).first<{location:number|null}>();
-  const pokemonPosition=await db.prepare(`SELECT pos.value->>'$.location_id' location,pos.value->>'$.pokemon_mode' mode
-    FROM scene_master_state ms,json_each(ms.data,'$.positions') pos
-    WHERE ms.campaign=? AND CAST(pos.value->>'$.pokemon_id' AS INTEGER)=? LIMIT 1`)
-    .bind(campaign,pokemonId).first<{location:string;mode:string}>();
-  if(!trainerPosition?.location||!pokemonPosition||Number(pokemonPosition.location)!==trainerPosition.location||
-    !['follow','stay'].includes(pokemonPosition.mode))err('pokemonAbsent');
   // trainerInBattle contributes two positional binds (campaign, trainer);
   // scene_battle_subjects covers the pokemon side of the PHP check.
   const battle=await db.prepare(`SELECT 1 WHERE ${trainerInBattle}

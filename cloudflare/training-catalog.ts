@@ -77,8 +77,11 @@ export async function controlBlocked(db:D1Database,campaign:string,trainer:numbe
 }
 
 // Shared subject guard (pokelar_as_training_subject minus the FOR UPDATE
-// locks): PG trainer, trainer and pokemon out of battle, pokemon following or
-// staying at the trainer location, defined rank without extreme disobedience.
+// locks): PG trainer, trainer and pokemon out of battle, defined rank without
+// extreme disobedience. Team membership is the only presence/position
+// requirement (functional decision 2027-01-02): no scene_positions,
+// followingPokemon or pokeball-state dependency — a rostered pokemon is
+// trainable wherever it is, in or out of its ball.
 // The trainerInBattle fragment contributes two positional binds (campaign,
 // trainer) at its position in the statement.
 // The rank gate reads the authoritative column trainers.rank (single field, as
@@ -88,11 +91,6 @@ export async function controlBlocked(db:D1Database,campaign:string,trainer:numbe
 const subjectGuard=(ownerRankIndex:number|null)=>`NOT (${trainerInBattle})
   AND NOT EXISTS(SELECT 1 FROM scene_battle_subjects sbs
     WHERE sbs.campaign=r.campaign AND sbs.kind='pokemon' AND sbs.subject=CAST(p.value->>'$.values.dbId' AS INTEGER))
-  AND EXISTS(SELECT 1 FROM scene_positions sp JOIN scene_master_state ms ON ms.campaign=sp.campaign
-    JOIN json_each(ms.data,'$.positions') pos ON CAST(pos.value->>'$.location_id' AS INTEGER)=sp.location
-    WHERE sp.campaign=r.campaign AND sp.trainer=r.trainer
-      AND CAST(pos.value->>'$.pokemon_id' AS INTEGER)=CAST(p.value->>'$.values.dbId' AS INTEGER)
-      AND pos.value->>'$.pokemon_mode' IN ('follow','stay'))
   AND ${ownerRankIndex===null?'0=1':`EXISTS(SELECT 1 FROM profiles pf
     WHERE pf.campaign=r.campaign AND pf.pokemon=CAST(p.value->>'$.values.dbId' AS INTEGER)
       AND pf.rank_index IS NOT NULL AND pf.rank_index<=${ownerRankIndex+1})`}
