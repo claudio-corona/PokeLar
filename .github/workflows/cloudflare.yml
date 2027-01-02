@@ -22,19 +22,11 @@ jobs:
           for t in rows:
               import re
               tid=int(t['id'])
-              for a,b in [('legacy_operations','details_json'),('scene_distribution_history','event'),('scene_master_state','data'),('scene_entity_operations','result_json'),('roster','state')]:
-                  paths=set()
-                  def walk(x,path):
-                      if type(x)==list:
-                          for e in x:walk(e,path+'[]')
-                      if type(x)==dict:
-                          for k,v in x.items():
-                              if (('trainer' in k.lower() or k=='id' and 'trainer' in path.lower()) and str(v)==str(tid)) or str(v).lower() in [f'trainer:{tid}',f'trainer-{tid}']:
-                                  paths.add(path+'.'+k+' siblings '+','.join(z for z in x if any(w in z.lower() for w in ['name','trainer','owner','avatar'])))
-                              if type(v) in (dict,list):walk(v,path+'.'+k)
-                  for row in query(f"select {b} v from {a} where campaign='master' and {b} is not null"):
-                      walk(json.loads(row['v']),'$')
-                  for x in paths:
-                      if re.fullmatch(r'[a-zA-Z_$.,\[\] ]+',x):print('::notice::'+a+' '+x)
-              print('::notice::',query(f"select (select count(*) from scene_entity_operations where campaign='master' and trainer_id<>{tid} and result_json like '%trainer%') other_ops,(select count(*) from messages where campaign='master' and recipient_trainer_id={tid} and sender_trainer_id is null) frombase"))
+              for x in query(f"""select entity_type k,count(*) n from legacy_operations where campaign='master' and entity_id='{tid}' group by entity_type"""):
+                  if re.fullmatch('[a-zA-Z_]+',x['k']):print('::notice::',x)
+              print('::notice::',query(f"""select count(*) n from legacy_operations where campaign='master' and json_valid(details_json) and cast(details_json->>'$.trainerId' as integer)={tid} and details_json->>'$.name'=(select name from trainers where campaign='master' and id={tid})"""))
+              s=json.loads(query("select data from scene_master_state where campaign='master'")[0]['data'])
+              print('::notice::',[(k,len(v)) for k,v in s.items() if isinstance(v,list) and re.fullmatch('[A-Za-z_]+',k)])
+              print('::notice::',[(k,len([o for o in s[k] if str(o.get(f))==str(tid)])) for k,f in [('positions','trainer_id'),('trainers','id'),('visibility','viewer_trainer_id'),('pokemon','trainer_id')]])
+              print('::notice::',query(f"""select (select count(*) from bags where campaign='master' and trainer={tid} and json_array_length(items)=0) emptybag,(select count(*) from roster where campaign='master' and trainer={tid} and json_array_length(state,'$.pokemon')=0) emptyroster"""))
           PY
