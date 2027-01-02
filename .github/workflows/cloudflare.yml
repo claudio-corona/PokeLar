@@ -27,6 +27,11 @@ jobs:
                   i=json.loads(row['item'])
                   p=json.loads(row['equip'])['pokemonId']
                   linked=[x for x in json.loads(row['inventory']) if any(int(y['pokemonId'])==int(p) for y in x.get('equippedTo',[]))]
-                  print('::notice::',row['sameName'],len(linked),[k for k in i.keys() if re.fullmatch('[a-zA-Z_]+',k)],[k for k in i.keys() if linked and i[k]==linked[0].get(k) and re.fullmatch('[a-zA-Z_]+',k)])
-              print('::notice::',query(f"""select count(*) n from trainers where campaign='master' and name=(select name from trainers where campaign='master' and id={tid})"""))
+                  inv=json.loads(row['inventory'])
+                  print('::notice::',dict(qty=i['quantity'],slot=i.get('slotIndex') is not None,units=len(i.get('units',[])),sameId=sum(x['dbId']==i['dbId'] for x in inv),sameItem=sum(x.get('itemId')==i['itemId'] for x in inv)))
+                  info=query("select j.value->'$.values' v,card from roster r,json_each(state,'$.pokemon') j join admin_pokemon a on a.campaign=r.campaign and a.pokemon=j.value->>'$.values.dbId' where r.campaign='master' and r.trainer=? and a.pokemon=?",[row['owner'],p])
+                  for z in info:
+                      for k,v in z.items():
+                          d=json.loads(v)
+                          print('::notice::',k,'held',d.get('heldInventoryId')!=None,'same',d.get('heldInventoryId')==i['dbId'],[x for x in d if 'held' in x.lower()])
           PY
