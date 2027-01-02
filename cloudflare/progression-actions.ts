@@ -265,6 +265,7 @@ export async function runProgressionAction(db:D1Database,args:{
   let state:ProgressionState;
   let rankIndex:number|null=null;
   let rankOld:number|null=null;
+  let teamRankOld:number|null=null;
   let values:{attributes:Record<string,number>;social:Record<string,number>;skills:Record<string,number>};
   let trainerSkillsSeed:Record<string,number>={};
   let rosterRow:{revision:number;state:string}|null=null;
@@ -313,6 +314,11 @@ export async function runProgressionAction(db:D1Database,args:{
     rankIndex=await trainerRankIndex(db,campaign,targetId,state);
     if(state.rank===null&&rankIndex!==null)state.rank=rankIndex; // heal an imported profile on the next write.
     rankOld=rankIndex;
+    // Specchio letto dalla squadra (disobbedienza) e dai cancelli di allenamento:
+    // va riallineato a trainers.rank al rank-up, come già fa l'editor Master.
+    const teamRank=await db.prepare('SELECT rank_index FROM team_settings WHERE campaign=? AND trainer=?')
+      .bind(campaign,targetId).first<{rank_index:number}>();
+    teamRankOld=teamRank?.rank_index??null;
     const sheet=await db.prepare('SELECT player_sheet FROM trainer_sheets WHERE campaign=? AND trainer=?')
       .bind(campaign,targetId).first<{player_sheet:string|null}>();
     sheetRaw=sheet?.player_sheet??null;
@@ -1065,6 +1071,15 @@ export async function runProgressionAction(db:D1Database,args:{
       WHERE campaign=? AND trainer=?
       AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)`)
       .bind(nextRank,campaign,targetId,campaign,targetId,profileText));
+    // Specchio team_settings: fonte della disobbedienza in squadra e dei cancelli di
+    // allenamento. Se la riga non esiste si omette: l'editor Master la ricrea al salvo.
+    if(teamRankOld!==null){
+      statements.push(db.prepare(`UPDATE team_settings SET rank_index=?
+        WHERE campaign=? AND trainer=? AND rank_index=?
+        AND EXISTS(SELECT 1 FROM item_progression WHERE campaign=? AND kind='trainer' AND subject=? AND profile=?)`)
+        .bind(rankIndex!+1,campaign,targetId,teamRankOld,campaign,targetId,profileText));
+      checks.push(statements.length-1);
+    }
   }
   statements.push(db.prepare(`INSERT INTO audit(campaign,account,action)
     SELECT ?,?,?
