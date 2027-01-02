@@ -16,17 +16,17 @@ Attività successive alla migrazione, nell'ordine indicato dal proprietario. Nes
 
 | Priorità | Area | Stato | Note |
 | --- | --- | --- | --- |
-| 1 | MapStudio 2D | TODO | Verificare prima provenienza e diritti delle risorse (4.01) |
-| 2 | MapStudio 3D | TODO | Dipende dal MapStudio 2D (4.02) |
-| 3 | Living World | TODO | Dipende dal MapStudio 3D (5.01) |
+| 1 | MapStudio 2D | IN_PROGRESS | Uso privato confermato, collaudo D1/R2 in corso |
+| 2 | MapStudio 3D | IN_PROGRESS | Dipende dal MapStudio 2D (4.02) |
+| 3 | Living World | IN_PROGRESS | Dipende dal MapStudio 3D (5.01) |
 | 4 | Event Studio | TODO | Perimetro e requisiti da definire con il proprietario prima della presa in carico |
 
 ### 4.00 · MapStudio 2D
 
 | ID | Task e obiettivo | Dipende da | Stato | Criterio di completamento |
 | --- | --- | --- | --- | --- |
-| 4.01 | Verificare provenienza e diritti delle risorse 2D e 3D | — | IN_PROGRESS | Proprietario conferma fonti e permessi per sprite, modelli, animazioni e versi effettivamente utilizzabili |
-| 4.02 | MapStudio 2D ed editor delle mappe | 4.01 | IN_PROGRESS | Mappa creata, salvata e riaperta con sprite nello stile di Rosso Fuoco. Posizioni e visibilità corrispondono a Luoghi |
+| 4.01 | Verificare provenienza e diritti delle risorse 2D e 3D | — | DONE | Uso privato nella campagna confermato dal proprietario. Asset e manifest esclusi da Git |
+| 4.02 | MapStudio 2D ed editor delle mappe | 4.01 | IMPLEMENTED | Mappa creata, salvata e riaperta con sprite nello stile di Rosso Fuoco. Posizioni e visibilità corrispondono a Luoghi |
 
 ### 5.00 · MapStudio 3D
 

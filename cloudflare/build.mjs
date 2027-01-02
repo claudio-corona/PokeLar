@@ -19,6 +19,9 @@ await build({
   plugins: [{
     name: 'pokelar-public-images',
     async buildStart() {
+      for(const name of ['draco_decoder.js','draco_decoder.wasm','draco_wasm_wrapper.js']){
+        this.emitFile({type:'asset',fileName:'studio-draco/'+name,source:await readFile(join('node_modules/three/examples/jsm/libs/draco/gltf',name))});
+      }
       for (const fileName of files) this.emitFile({type:'asset', fileName, source:await readFile(join('public',fileName))});
     }
   }]

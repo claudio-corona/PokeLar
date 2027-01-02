@@ -1,3 +1,4 @@
+import {studioRouter} from './studio.ts';
 import {campaignRouter} from './campaign-router.ts';
 import {rosterRouter} from './roster-router.ts';
 import {inventoryRouter} from './inventory-router.ts';
@@ -31,6 +32,7 @@ api.route('/',dexRouter);
 api.route('/',cameraRouter);
 api.route('/',synergyRouter);
 api.route('/',battleRouter);
+api.route('/',studioRouter);
 api.route('/',campaignRouter);
 api.route('/',progressionRouter);
 api.route('/',rosterRouter);

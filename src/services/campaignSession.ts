@@ -110,9 +110,9 @@ export class CampaignSessionClient {
   }
   logout(){rememberTab();this.clearPlatformReads();++this.authEpoch;++this.refreshEpoch;this.token=null;this.session=null;this.setSelected(null);}
   private async json(path:string,headers:Record<string,string>,method='GET',body?:unknown,signal?:AbortSignal):Promise<any>{
-    const audio=path==='/api/audio/upload' && method==='POST' && body instanceof Blob;
-    if(audio){delete headers['Content-Type'];headers['X-Pokelar-Length']=String(body.size);}
-    const res=await this.request(path,{method,headers,body:audio?body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal});
+    const binary=(path==='/api/audio/upload'||/^\/api\/studio\/\d+\/library\?revision=\d+$/.test(path)) && method==='POST' && body instanceof Blob;
+    if(binary){delete headers['Content-Type'];headers['X-Pokelar-Length']=String(body.size);}
+    const res=await this.request(path,{method,headers,body:binary?body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal});
     const v=await res.json().catch(()=>{throw new CampaignSessionError(res.status,'API_INVALID_RESPONSE','Il server non ha restituito JSON per '+path+' (HTTP '+res.status+'). Verificare il routing API.');});
     if(!res.ok||!v?.ok)throw new CampaignSessionError(res.status,String(v?.code??''),String(v?.error??'Richiesta non disponibile.'));
     return v;
@@ -261,6 +261,7 @@ export class CampaignSessionClient {
     }catch(e){this.context.assertCurrent(req);throw e;}finally{req.finish();}
   }
   async media(path:string):Promise<string>{
+    if(/^\/api\/studio\/\d+\/library$/.test(path))return this.scopedBinary(path,/^application\/zip$/);
     if(/^\/api\/audio\/file\/[a-f0-9]{32}$/.test(path))return this.scopedBinary(path,/^audio\/(mpeg|wav|ogg)(?:;|$)/i);
     if(/^\/api\/(?:media\/(?:camera\/[1-9]\d*|cover\/[1-9]\d*\/[1-9]\d*)|activities\/cf\/cover\/[1-9]\d*\/[1-9]\d*)$/.test(path))return this.scopedBinary(path,/^image\/(png|jpeg|webp|gif)(?:;|$)/i);
     if(/^\/api\/media\/terminal\/[1-9]\d*\/[1-9]\d*$/.test(path))return this.scopedBinary(path,/^(image\/(png|jpeg|webp|gif)|application\/pdf|text\/plain)(?:;|$)/i);

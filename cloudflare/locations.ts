@@ -87,9 +87,9 @@ function pokemonSpriteUrl(row:Omit<PokemonSpriteRow,'pokemon'>):string|null{
   return null;
 }
 
-async function pokemonSpritesById(db:D1Database,campaign:string,ids:number[]){
+export async function pokemonVisuals(db:D1Database,campaign:string,ids:number[]){
   const unique=[...new Set(ids.filter(id=>Number.isSafeInteger(id)&&id>0))];
-  if(!unique.length)return new Map<number,string>();
+  if(!unique.length)return [];
   const {results}=await db.prepare(`WITH wanted AS (SELECT CAST(value AS INTEGER) pokemon FROM json_each(?))
     SELECT w.pokemon,
       p.profile->>'$.spriteUrl' profile_sprite,
@@ -105,8 +105,12 @@ async function pokemonSpritesById(db:D1Database,campaign:string,ids:number[]){
     LEFT JOIN admin_pokemon ap ON ap.campaign=? AND ap.pokemon=w.pokemon
     LEFT JOIN dex_species ds ON ds.species=CAST(coalesce(p.profile->>'$.speciesId',dm.profile->>'$.speciesId',ap.card->>'$.speciesId') AS INTEGER)`)
     .bind(JSON.stringify(unique),campaign,campaign,campaign).all<PokemonSpriteRow>();
+  return results;
+}
+
+async function pokemonSpritesById(db:D1Database,campaign:string,ids:number[]){
   const out=new Map<number,string>();
-  for(const row of results){
+  for(const row of await pokemonVisuals(db,campaign,ids)){
     const url=pokemonSpriteUrl(row);
     if(url)out.set(Number(row.pokemon),url);
   }
@@ -154,7 +158,8 @@ export async function physicalPortrait(db:D1Database,bucket:R2Bucket,member:Memb
 export async function playerLocation(db:D1Database,member:Member,request:Request){
   if(member.role!=='trainer'||!member.trainerId)fail(403,'TRAINER_REQUIRED');
   if(request.method!=='GET')fail(405,'METHOD');
-  const row=await db.prepare(`SELECT p.location,p.revision,d.master_view room
+  const row=await db.prepare(`SELECT p.location,p.revision,d.master_view room,
+    EXISTS(SELECT 1 FROM studio_maps s WHERE s.campaign=p.campaign AND s.location=p.location AND s.published=1) studio
     FROM scene_positions p JOIN location_directory d USING(campaign,location)
     LEFT JOIN scene_location_acl a USING(campaign,trainer,location)
     WHERE p.campaign=? AND p.trainer=?
@@ -162,7 +167,7 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
       AND coalesce(a.allowed,
         CAST(json_extract(d.master_view,'$.is_secret') AS INTEGER)=0
         AND CAST(json_extract(d.master_view,'$.discovery_blocked') AS INTEGER)=0)=1`)
-    .bind(member.campaignId,member.trainerId).first<{location:number;revision:number;room:string}>();
+    .bind(member.campaignId,member.trainerId).first<{location:number;revision:number;room:string;studio:number}>();
   const room=row?JSON.parse(row.room) as {public_name?:string;name:string;description:string}:null;
   const location=row&&room?{id:row.location,name:room.public_name||room.name,description:room.description}:null;
   const candidate=row?await currentPlayerMap(db,member):null;
@@ -225,8 +230,8 @@ export async function playerLocation(db:D1Database,member:Member,request:Request
   const presences=withPortraits(markers,assets,physicalPortraitPath,sprites);
   const selfAvatarUrl=portraitPath(physicalPortraitPath,'self',assets.get('self'));
   return {
-    version:await hash(JSON.stringify([row?.revision??null,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,loot,selfAvatarUrl,dexLevel,dexMed,!!suspended])),
-    current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
+    version:await hash(JSON.stringify([row?.revision??null,row?.studio,location,map,mode,requests.results,links.map(link=>link.view),presences,squad,pois,loot,selfAvatarUrl,dexLevel,dexMed,!!suspended])),
+    studio:!!row?.studio,current:row?{locationId:row.location,mapId:visible?.id??null,...point,positionRevision:row.revision}:null,
     movementMode:mode,location,map,presences,pois,links:links.map(link=>link.view),squad,requests:requests.results,loot,
     selfAvatarUrl,dexLevel,dexMed,suspended:!!suspended
   };
@@ -466,7 +471,7 @@ type SceneSubject={id:number;name:string;trainer_type?:string};
 type ScenePoi={id:number;location_id:number;map_id:number|null;x:number|null;y:number|null;
   name:string;description:string|null;state_label:string|null;default_visible:number};
 type SceneEntity={id:number;poi_id:number;category:string;state:Record<string,string>};
-type MovementState=DiscoveryState&{
+export type MovementState=DiscoveryState&{
   revision:number;
   positions:{id?:number;public_key?:string;default_visibility?:string;anonymous_kind?:string;trainer_id?:number|null;pokemon_id?:number|null;pokemon_mode?:string|null;location_id:number|null;
     map_id:number|null;revision:number;x:number|null;y:number|null;movement_mode_override?:string|null}[];

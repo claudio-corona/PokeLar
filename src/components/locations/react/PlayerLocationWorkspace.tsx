@@ -1,3 +1,4 @@
+import {StudioButton} from '../../../studio/StudioButton';
 import {visiblePoll} from '../../../services/visiblePoll';
 import {SceneSync,sameScene} from '../../../services/sceneSync';
 import {DeviceHeaderButton} from '../../DeviceHeader';
@@ -77,7 +78,7 @@ export function PlayerLocationWorkspace({client,module,fixedLayout=false,onDexRe
  const active=useRef(false),working=useRef(false),requestRef=useRef<LocationAction|null>(null);
  const load=(force=false)=>{if(force)sync.invalidate();return sync.read(()=>client.scoped<PlayerScene>('/api/locations/me'),next=>{if(active.current&&sync.isActive()){setScene(old=>sameScene(old,next));setStale(false);setError('');}},e=>{if(active.current&&sync.isActive()){setStale(true);setError(String(e));if(e instanceof CampaignSessionError&&[401,403,404,409].includes(e.status)){setScene(null);setGoto(null);setRetry(null);requestRef.current=null;}}});};
  const refresh=async(manual=false)=>{if(working.current)return;if(manual)setRefreshing(true);try{await load();}finally{if(active.current&&sync.isActive()&&manual)setRefreshing(false);}};
- useEffect(()=>{active.current=true;sync.activate();setScene(null);setStale(true);const stop=visiblePoll(refresh,3000);return()=>{active.current=false;sync.dispose();stop();};},[client,sync]);
+ useEffect(()=>{active.current=true;sync.activate();setScene(null);setStale(true);const stop=visiblePoll(refresh,3000,0,"scene");return()=>{active.current=false;sync.dispose();stop();};},[client,sync]);
  const send=async(a:LocationAction)=>{
    if(working.current||!scene||stale)return;
    if(requestRef.current&&requestRef.current.requestKey!==a.requestKey)return;
@@ -197,6 +198,7 @@ export function PlayerLocationWorkspace({client,module,fixedLayout=false,onDexRe
     <h3 className="flex min-w-0 items-center gap-1.5 font-display text-sm font-bold md:text-base"><MapPin className="size-4 shrink-0 text-cyan-300"/><span className="truncate">{scene?.location?.name??'Posizione non disponibile'}</span></h3>
     {scene?.location?.description&&<><p className={"order-4 basis-full min-w-0 text-sm whitespace-pre-wrap text-slate-300 md:order-2 md:basis-0 md:flex-1 "+(fixedLayout?"hidden":"")}>{scene.location.description}</p>{fixedLayout&&<button type="button" className="silph-tasto-menu shrink-0" title="Informazioni sul luogo" aria-label="Informazioni sul luogo" onClick={()=>setLocationInfoOpen(true)}><Info className="size-4"/></button>}</>}
     {viewSwitch}
+    {scene?.studio&&scene.current&&!scene.suspended&&!stale&&<StudioButton key={scene.current.locationId} client={client} location={scene.current.locationId}/>}
     {scene&&<div className={"order-3 flex flex-wrap items-center gap-2 text-[11px] font-mono md:ml-auto "+(fixedLayout?"max-md:gap-1 max-md:text-[10px] max-md:[&>span]:px-1.5 max-md:[&>span]:py-0":"")}><span className={'rounded border px-2 py-1 '+(scene.suspended?'text-rose-200 border-rose-500/40 bg-rose-950/30':scene.movementMode==='free'?'text-emerald-200 border-emerald-500/40 bg-emerald-950/30':scene.movementMode==='request'?'text-amber-200 border-amber-500/40 bg-amber-950/30':'text-rose-200 border-rose-500/40 bg-rose-950/30')}>{scene.suspended?'Esplorazione sospesa durante il combattimento':modeText[scene.movementMode]}</span>{notice&&<span role="status" className={'rounded border px-2 py-1 '+(notice===requestText.applied?'text-emerald-200 border-emerald-500/40 bg-emerald-950/30':notice===requestText.pending?'text-amber-200 border-amber-500/40 bg-amber-950/30':notice===requestText.rejected?'text-rose-200 border-rose-500/40 bg-rose-950/30':'text-slate-300 border-slate-600 bg-slate-900')}>{notice}</span>}{scene.requests.some(r=>r.status==='pending')&&<span className="rounded border border-amber-500/30 px-2 py-1 text-amber-200">{scene.requests.filter(r=>r.status==='pending').length} richieste in attesa</span>}</div>}
     <DeviceHeaderButton kind="refresh" title="Aggiorna" aria-label="Aggiorna" className={silphSecondary+' order-4 ml-auto shrink-0 md:ml-0 '+(fixedLayout?'max-md:!p-1 max-md:!min-h-0 max-md:!min-w-0':'')} disabled={busy||refreshing} onClick={()=>void refresh(true)}><RefreshCw aria-hidden="true" className="size-4"/></DeviceHeaderButton>
    </header>

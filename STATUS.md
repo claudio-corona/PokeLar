@@ -6,7 +6,6 @@ Branch `cloudflare`, riferimento per lo sviluppo. La migrazione Cloudflare è ch
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
-| 4.01–5.01, 6.01 | Codex | Map Studio e presenze, riservata 0091_map_studio.sql. |
 | 2.04 | Codex | Battle organizer: la bozza da Regia Luoghi è verificata in locale (PG e PNG, visibilità, blocco duplicati, controllo presenze all'avvio); restano il collaudo multiutente e D1 su staging |
 | 3.01 | Qwen locale | Progressione (`/api/progression/*`): implementata e verificata localmente, resta il collaudo D1 su staging |
 | 3.08 | Qwen locale | Collaudo funzionale completo su staging (campagna COLLAUDO CLOUDFLARE): fix clock `ee40687` e seed catalogo DEX `fc3e532` pushati, in attesa di pubblicazione e verifica; cataloghi specie assenti su D1 (Enciclopedie → «Catalogo D1 non disponibile», bootstrap 501) |
@@ -14,6 +13,8 @@ Branch `cloudflare`, riferimento per lo sviluppo. La migrazione Cloudflare è ch
 Registrare solo prese in carico effettive e preservare quelle altrui. Riservare qui numero e ambito prima di introdurre migrazioni D1, dopo verifica dei numeri già assegnati su GitHub.
 
 ## Problemi aperti
+
+- Map Studio (4.02, 5.01, 6.01, migrazione 0091) integrato in Luoghi. Cambio 2D/3D verificato in Chromium. Da importare lo ZIP privato in R2 e collaudare con Master e PG. Libreria parziale, modelli e versi dipendono dagli asset disponibili.
 
 - Collaudi D1 su staging da eseguire: 2.04 (battaglie con due profili), 3.01 (progressione), 3.02 (riparazione, raccolta e crafting con due PG), 3.04 (collaudo visivo Luoghi/Entità), 3.05 (CAMERA e ARCHIVE con due PG), 3.06 (dispositivi su D1 LIVE), 3.07 (riconnessione audio su due dispositivi), 1.06 (media e amministrazione), avanzamento orologio (0090).
 - 1.07: ri-eseguire la verifica di copertura API dopo le correzioni recenti e chiudere i gap residui; resta da provare la riconciliazione REPAIR con una richiesta reale.
