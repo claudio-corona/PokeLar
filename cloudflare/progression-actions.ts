@@ -59,6 +59,7 @@ import {
   planMegaProfile,
   type MegaOption,
 } from './progression-evolutions.ts';
+import {dexFields,playerFields,project} from './pokemon-editor.ts';
 
 type Fields=Record<string,unknown>;
 type Bucket='attributes'|'social'|'skills';
@@ -115,11 +116,20 @@ async function loadCatalogMove(db:D1Database,moveId:number):Promise<MoveCatalogE
   }catch{return null;}
 }
 
+/** Campi catalogo di una mossa appresa: stessa forma che scrive l'editor Master. */
+function teachMoveFields(move:MoveCatalogEntry):Fields{
+  return {name:move.name_it,type:move.move_type,category:move.category,
+    accuracyFormula:move.accuracy_formula,accuracyDice:null,
+    damageFormula:move.damage_formula,damageDice:null,effects:move.effect_description};
+}
+
 /**
  * PHP teach_move persistence (progression.php:652-687): the forgotten row flips
  * isLearned (and isPrepared when present); an unlearned row with the same moveId
  * is reactivated, otherwise a fresh row is appended. learning_source is not
- * stored in D1 (D.4).
+ * stored in D1 (D.4). La card è l'unica fonte delle mosse: le righe nuove sono
+ * arricchite dal catalogo (come assignments() dell'editor Master) e le righe
+ * legacy scritte senza campi catalogo vengono completate alla riattivazione.
  */
 function persistTeachMove(movesRaw:unknown,forgetMoveRowId:number|null,move:MoveCatalogEntry):unknown[]{
   const moves=Array.isArray(movesRaw)?[...(movesRaw as unknown[])]:[];
@@ -135,11 +145,13 @@ function persistTeachMove(movesRaw:unknown,forgetMoveRowId:number|null,move:Move
   const reactivatable=objects.find((entry)=>asInt(entry.moveId)===move.id&&entry.isLearned!==true);
   if(reactivatable){
     reactivatable.isLearned=true;
+    const fill=teachMoveFields(move);
+    for(const key of Object.keys(fill))if(reactivatable[key]==null)reactivatable[key]=fill[key];
     return objects;
   }
   let maxId=0;
   for(const entry of objects)maxId=Math.max(maxId,asInt(entry.id)??0);
-  objects.push({id:maxId+1,moveId:move.id,name:move.name_it,isLearned:true});
+  objects.push({id:maxId+1,moveId:move.id,...teachMoveFields(move),isLearned:true,isPrepared:true});
   return objects;
 }
 
@@ -258,6 +270,10 @@ export async function runProgressionAction(db:D1Database,args:{
   let rosterRow:{revision:number;state:string}|null=null;
   let rosterState:Fields|null=null;
   let sheetRaw:string|null=null;
+  // Basi delle proiezioni scheda (team/wild/DEX): la coda le riallinea alla card.
+  let sheetProfileRaw:string|null=null;
+  let wildProfileRaw:string|null=null;
+  let dexProfileRaw:string|null=null;
   if(isPokemon){
     const cardRow=await db.prepare('SELECT card FROM admin_pokemon WHERE campaign=? AND pokemon=?')
       .bind(campaign,targetId).first<{card:string}>();
@@ -267,16 +283,24 @@ export async function runProgressionAction(db:D1Database,args:{
     const profile=await loadProfileRaw(db,campaign,'pokemon',targetId);
     profileOld=profile.profile;
     state=profile.state;
-    const rankRow=await db.prepare('SELECT rank_index FROM profiles WHERE campaign=? AND pokemon=?')
-      .bind(campaign,targetId).first<{rank_index:number|null}>();
+    const rankRow=await db.prepare('SELECT rank_index,profile FROM profiles WHERE campaign=? AND pokemon=?')
+      .bind(campaign,targetId).first<{rank_index:number|null;profile:string|null}>();
     rankIndex=asInt(rankRow?.rank_index);
     rankOld=rankIndex;
+    sheetProfileRaw=rankRow?.profile??null;
     const owner=args.owner;
     if(owner!==null){
       rosterRow=await db.prepare('SELECT revision,state FROM roster WHERE campaign=? AND trainer=?')
         .bind(campaign,owner).first<{revision:number;state:string}>();
       if(rosterRow){try{rosterState=JSON.parse(rosterRow.state) as Fields;}catch{rosterState=null;}}
+    }else{
+      const wild=await db.prepare('SELECT profile FROM wild_profiles WHERE campaign=? AND pokemon=?')
+        .bind(campaign,targetId).first<{profile:string|null}>();
+      wildProfileRaw=wild?.profile??null;
     }
+    const dex=await db.prepare('SELECT profile FROM dex_members WHERE campaign=? AND pokemon=?')
+      .bind(campaign,targetId).first<{profile:string|null}>();
+    dexProfileRaw=dex?.profile??null;
     const skills:Record<string,number>={};
     for(const [key,value] of Object.entries(asRecord(card.skills))){
       if(!POKEMON_SKILL_BLOCK.has(key))skills[key]=value;
@@ -870,6 +894,20 @@ export async function runProgressionAction(db:D1Database,args:{
       extraGuards.push('(SELECT token FROM bags WHERE campaign=? AND trainer=?) IS ?');
       extraBinds.push(campaign,deviceWrite.trainer,deviceWrite.token);
     }
+    // Le basi delle proiezioni scheda entrano nel CAS full-row di s0: una loro
+    // modifica concorrente azzerà l'intero batch (nessuna scrittura parziale).
+    if(sheetProfileRaw!==null){
+      extraGuards.push('(SELECT profile FROM profiles WHERE campaign=? AND pokemon=?) IS ?');
+      extraBinds.push(campaign,targetId,sheetProfileRaw);
+    }
+    if(wildProfileRaw!==null){
+      extraGuards.push('(SELECT profile FROM wild_profiles WHERE campaign=? AND pokemon=?) IS ?');
+      extraBinds.push(campaign,targetId,wildProfileRaw);
+    }
+    if(dexProfileRaw!==null){
+      extraGuards.push('(SELECT profile FROM dex_members WHERE campaign=? AND pokemon=?) IS ?');
+      extraBinds.push(campaign,targetId,dexProfileRaw);
+    }
     statements.push(db.prepare(`UPDATE admin_pokemon SET card=?
       WHERE campaign=? AND pokemon=? AND card=?
       AND ${extraGuards.join(' AND ')}`)
@@ -902,6 +940,32 @@ export async function runProgressionAction(db:D1Database,args:{
         WHERE campaign=? AND trainer=? AND state=?
         AND EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
         .bind(rosterNewState,campaign,args.owner,rosterRow.state,campaign,targetId,version));
+      checks.push(statements.length-1);
+    }
+    // s3b: proiezioni scheda (profiles, wild_profiles, dex_members). La card è la
+    // fonte unica di mosse e statistiche: le schede lettrici (team, DEX giocatore,
+    // selvatici) seguono la stessa mappa dell'editor Master e non divergono più
+    // dopo un'azione di progressione. Guardia su valore vecchio + nonce.
+    const projectionSource:Fields={...newCard,dbId:targetId};
+    if(sheetProfileRaw!==null){
+      statements.push(db.prepare(`UPDATE profiles SET profile=?
+        WHERE campaign=? AND pokemon=? AND profile=?
+        AND EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+        .bind(project(projectionSource,sheetProfileRaw,[...playerFields,'dbId']),campaign,targetId,sheetProfileRaw,campaign,targetId,version));
+      checks.push(statements.length-1);
+    }
+    if(wildProfileRaw!==null){
+      statements.push(db.prepare(`UPDATE wild_profiles SET profile=?
+        WHERE campaign=? AND pokemon=? AND profile=?
+        AND EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+        .bind(project(projectionSource,wildProfileRaw,[...playerFields,'dbId']),campaign,targetId,wildProfileRaw,campaign,targetId,version));
+      checks.push(statements.length-1);
+    }
+    if(dexProfileRaw!==null){
+      statements.push(db.prepare(`UPDATE dex_members SET profile=?
+        WHERE campaign=? AND pokemon=? AND profile=?
+        AND EXISTS(SELECT 1 FROM admin_pokemon WHERE campaign=? AND pokemon=? AND card->>'$.progressionVersion'=?)`)
+        .bind(project(newCard,dexProfileRaw,dexFields),campaign,targetId,dexProfileRaw,campaign,targetId,version));
       checks.push(statements.length-1);
     }
     // s4: TR device consumption (token CAS + nonce).

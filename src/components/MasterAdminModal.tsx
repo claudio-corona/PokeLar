@@ -491,7 +491,31 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
         : null;
       const payload = resource.label === 'Pokémon' && selected?.dbId
         ? pokemonEdits(resource, selected, draft) : draft;
-      const saved = automatic ? generated : await resource.save(payload);
+      let saved: unknown = automatic ? generated : null;
+      let staleRefreshed = false;
+      if (!automatic) {
+        try {
+          saved = await resource.save(payload);
+        } catch (error: unknown) {
+          const code = (error as { code?: unknown })?.code;
+          const message = error instanceof Error ? error.message : String(error);
+          const pokemonId = resource.label === 'Pokémon' && selected?.dbId ? Number(selected.dbId) : NaN;
+          if (!Number.isSafeInteger(pokemonId) || (code !== 'PROGRESSION_CHANGED' && !message.includes('La progressione è cambiata'))) throw error;
+          // Un'altra superficie (es. Progressione) ha scritto nel frattempo: si
+          // ricarica l'ultima scheda, si riapplica solo la modifica dell'utente e si
+          // chiede conferma prima di salvare di nuovo (niente scrittura parziale).
+          const fresh = await db.fetchAdminPokemonDetail(pokemonId);
+          const original = recordDraft(resource, selected);
+          const nextDraft = recordDraft(resource, fresh);
+          for (const [key, value] of Object.entries(draft))
+            if (JSON.stringify(value) !== JSON.stringify(original[key])) nextDraft[key] = value;
+          setSelected(fresh);
+          setDraft(nextDraft);
+          setStatus('La progressione è cambiata durante la modifica: la scheda è stata aggiornata. Controlla i valori e salva di nuovo.');
+          staleRefreshed = true;
+        }
+      }
+      if (staleRefreshed) { await reload(); return; }
       if (resource.label === 'Strumenti' && !selected && saved) setEditing(false);
       if (resource.label === 'Pokémon' && saved && typeof saved === 'object') {
         setSelected(saved);

@@ -427,7 +427,7 @@ export function MasterPokemonFields({ data, onChange, ownerField, spriteField }:
       <button type="button" className="text-sm text-cyan-200"
         onClick={() => write({ moves: [...moves, { name: '', type: 'Normale', category: 'Fisica', isLearned: true, isPrepared: true }] })}>Aggiungi mossa manuale</button>
       {moves.map((move, index) => <details key={move.id ?? `move-${index}`} className="space-y-2 rounded-xl border border-slate-800 p-2.5">
-        <summary className="cursor-pointer text-sm text-cyan-200">{move.name || `Mossa ${index + 1}`} <span className="text-slate-400">{move.type && `· ${move.type}`}</span></summary>
+        <summary className="cursor-pointer text-sm text-cyan-200">{move.name || `Mossa ${index + 1}`} <span className="text-slate-400">{move.type && `· ${move.type}`}</span>{move.isLearned === false && <span className="text-rose-300"> · dimenticata</span>}</summary>
         <RecordFields data={pick({ ...move }, { name: '', type: '', category: '', accuracyFormula: null,
           accuracyDice: null, damageFormula: null, damageDice: null, effects: null, isLearned: true, isPrepared: true })}
           onChange={(value) => write({ moves: moves.map((item, i) => i === index ? { ...item, ...value } : item) })} />

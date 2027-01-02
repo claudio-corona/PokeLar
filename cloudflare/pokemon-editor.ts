@@ -178,11 +178,13 @@ const strings=['name','nickname','gender','rank','level','nature','types','size'
   'learnsetSummary','notes','masterNotes','spriteUrl'];
 const editable=[...strings,'trainerId','speciesId','species','formName','dexNumber','pokeballItemId','moves','abilities','hpCurrent','willCurrent','happiness','loyalty','hungerPercent','slotNumber','isReserve',
   'stats','attrLimits','socialStats','skills','battleProfile'];
-const dexFields=['speciesId','species','formName','dexNumber','hpBase','willBase','trainingPoints','moves','abilities','name','nickname','gender','rank','level','nature','types','size','hpCurrent','hpMax','derived',
+// Esportati per la coda di progressione (progression-actions.ts): le proiezioni
+// delle schede seguono la stessa mappa e lo stesso proiettore dell'editor Master.
+export const dexFields=['speciesId','species','formName','dexNumber','hpBase','willBase','trainingPoints','moves','abilities','name','nickname','gender','rank','level','nature','types','size','hpCurrent','hpMax','derived',
   'willCurrent','willMax','statusCondition','stats','attrLimits','socialStats','skills','evolutionLine','learnsetSummary','spriteUrl','notes'];
-const playerFields=['pokeballItemId','pokeballName','pokeballImageUrl',...dexFields.filter(k=>k!=='spriteUrl'),'baseStats','baseSocialStats','hpPercent','happiness','loyalty','hungerPercent',
+export const playerFields=['pokeballItemId','pokeballName','pokeballImageUrl',...dexFields.filter(k=>k!=='spriteUrl'),'baseStats','baseSocialStats','hpPercent','happiness','loyalty','hungerPercent',
   'slotNumber','isReserve','progressionVersion','typeMatchups'];
-function project(source:Card,profile:string,keys:string[]){
+export function project(source:Record<string,unknown>,profile:string,keys:string[]){
   const result=JSON.parse(profile);
   for(const key of keys)if(Object.hasOwn(source,key))result[key]=source[key];
   if(result.skills)result.skills=filterRemovedPokemonSkills(result.skills);
