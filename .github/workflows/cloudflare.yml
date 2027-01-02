@@ -22,8 +22,6 @@ jobs:
           for t in rows:
               import re
               tid=int(t['id'])
-              for x in query(f"""select entity_type k,count(*) n from legacy_operations where campaign='master' and entity_id='{tid}' group by entity_type"""):
-                  if re.fullmatch('[a-zA-Z_]+',x['k']):print('::notice::',x)
               print('::notice::',query(f"""select count(*) n from legacy_operations where campaign='master' and json_valid(details_json) and cast(details_json->>'$.trainerId' as integer)={tid} and details_json->>'$.name'=(select name from trainers where campaign='master' and id={tid})"""))
               s=json.loads(query("select data from scene_master_state where campaign='master'")[0]['data'])
               print('::notice::',[(k,len(v)) for k,v in s.items() if isinstance(v,list) and re.fullmatch('[A-Za-z_]+',k)])
