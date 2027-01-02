@@ -9,8 +9,8 @@ Branch `cloudflare`, riferimento per lo sviluppo. La migrazione Cloudflare è ch
 | 4.02, 5.01 | Codex | Map Studio in Regia, mappe riutilizzabili e cataloghi. Riservata 0093_studio_library.sql. |
 | 2.04 | Codex | Battle organizer: la bozza da Regia Luoghi è verificata in locale (PG e PNG, visibilità, blocco duplicati, controllo presenze all'avvio); restano il collaudo multiutente e D1 su staging |
 | 3.01 | Qwen locale | Progressione (`/api/progression/*`): implementata e verificata localmente, resta il collaudo D1 su staging |
-| 3.08 | Qwen locale | Collaudo funzionale su staging (COLLAUDO CLOUDFLARE): lato Master verificato via UI; ripreso collaudo lato giocatore e flussi attività. Catalogo nature reso fisso (creazione rifiutata in UI e API); migrazione 0092 riservata per la pulizia della prova «Collaudo Enciclopedie» |
-| — | Qwen locale | Migrazione 0092: pulizia della natura di prova «Collaudo Enciclopedie» dal catalogo globale; numero riservato dopo verifica su GitHub (ultima assegnata 0091) |
+| 3.08 | Qwen locale | Collaudo funzionale su staging (COLLAUDO CLOUDFLARE): lato Master verificato via UI; ripreso collaudo lato giocatore e flussi attività. Catalogo nature reso fisso (creazione rifiutata in UI e API); migrazione 0092 applicata. Creazione Pokémon su staging bloccata dai marker d'import mancanti: migrazione 0094 riservata |
+| — | Qwen locale | Migrazione 0094: semina `pokemon_templates` dai profili `dex_species`, sincronizza `pokemon_natures` e completa i marker d'import (pokemonCreation, wildProfiles, trainingLocks); numero riservato dopo verifica su GitHub (0093 assegnata a Codex) |
 
 Registrare solo prese in carico effettive e preservare quelle altrui. Riservare qui numero e ambito prima di introdurre migrazioni D1, dopo verifica dei numeri già assegnati su GitHub.
 
