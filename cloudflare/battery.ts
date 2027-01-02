@@ -25,10 +25,11 @@ export async function battery(db:D1Database,m:Member,actor:string,path:string,re
         WHERE e.value->>'$.state' IN ('active','pending')) effects
       FROM campaigns c JOIN campaign_clock k ON c.id=k.campaign WHERE c.id=?`)
       .bind(c).first<{effects:string}>();
-    if(!row)fail(404,'CLOCK_NOT_FOUND');
-    const {effects,...campaign}=row;
     const devices=await db.prepare(`SELECT t.id,t.name,b.charge battery_percent FROM batteries b JOIN trainers t
       ON t.campaign=b.campaign AND t.id=b.trainer WHERE b.campaign=? ORDER BY t.name,t.id`).bind(c).all();
+    // A campaign without a clock row reads as "not set yet": the write path initializes it.
+    if(!row)return {campaign:{campaign_hour:null,campaign_time_revision:0,battery_drain_rate:11},effects:[],devices:devices.results};
+    const {effects,...campaign}=row;
     return {campaign,effects:JSON.parse(effects),devices:devices.results};
   }
   if(req.method!=='PUT')fail(405,'METHOD');
@@ -136,6 +137,9 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
   const c=m.campaignId;
   const current=await db.prepare('SELECT hour,effects FROM campaign_clock WHERE campaign=?').bind(c)
     .first<{hour:number|null;effects:string}>();
+  // Campaigns created before clocks existed self-heal on the first time write.
+  await db.prepare(`INSERT INTO campaign_clock(campaign,hour,revision,rate,effects)
+    VALUES (?,NULL,0,11,'[]') ON CONFLICT(campaign) DO NOTHING`).bind(c);
   const checkpoints=new Set<number>();
   if(current?.hour!=null&&hour>current.hour){
     const from=current.hour;

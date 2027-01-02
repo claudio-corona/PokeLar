@@ -192,7 +192,11 @@ platform.post('/campaigns',async c=>{
     record(db,actor,'cam.campaign.create','campaign',id,uid),
     db.prepare(`INSERT INTO members(campaign,account,role,trainer,revision)
       SELECT ?,?,'master',NULL,'1' WHERE changes()=1 AND ? IS NOT NULL`).bind(id,uid,uid),
-    db.prepare('SELECT campaign,fingerprint FROM campaign_creation_receipts WHERE actor=? AND request_hash=?').bind(actor,key)
+    db.prepare('SELECT campaign,fingerprint FROM campaign_creation_receipts WHERE actor=? AND request_hash=?').bind(actor,key),
+    // Every campaign starts with a clock row: without it the master time panel stays locked.
+    db.prepare(`INSERT INTO campaign_clock(campaign,hour,revision,rate,effects)
+      SELECT ?,NULL,0,11,'[]' WHERE EXISTS(SELECT 1 FROM campaigns WHERE id=?)
+      AND NOT EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=?)`).bind(id,id,id)
   ]);
   const receipt=results[5].results[0];
   if(!receipt)fail(422,'ACCOUNT_NOT_VERIFIED');
