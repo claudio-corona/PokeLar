@@ -8,7 +8,8 @@ Branch `cloudflare`, riferimento per lo sviluppo. La migrazione Cloudflare è ch
 |---|---|---|
 | 2.04 | Codex | Battle organizer: la bozza da Regia Luoghi è verificata in locale (PG e PNG, visibilità, blocco duplicati, controllo presenze all'avvio); restano il collaudo multiutente e D1 su staging |
 | 3.01 | Qwen locale | Progressione (`/api/progression/*`): implementata e verificata localmente, resta il collaudo D1 su staging |
-| 3.08 | Qwen locale | Collaudo funzionale su staging (COLLAUDO CLOUDFLARE): lato Master verificato via UI (clock con `ee40687`, creazione PG con `fc3e532`, account assegnato, ricetta, incontro); restano lato giocatore (login curiepergine) e flussi battaglia/attività profondi. Bootstrap Master migrato (`master-bootstrap.ts`) e pubblicato: Enciclopedie in consultazione e modifica verificate via UI su staging |
+| 3.08 | Qwen locale | Collaudo funzionale su staging (COLLAUDO CLOUDFLARE): lato Master verificato via UI; ripreso collaudo lato giocatore e flussi attività. Catalogo nature reso fisso (creazione rifiutata in UI e API); migrazione 0092 riservata per la pulizia della prova «Collaudo Enciclopedie» |
+| — | Qwen locale | Migrazione 0092: pulizia della natura di prova «Collaudo Enciclopedie» dal catalogo globale; numero riservato dopo verifica su GitHub (ultima assegnata 0091) |
 
 Registrare solo prese in carico effettive e preservare quelle altrui. Riservare qui numero e ambito prima di introdurre migrazioni D1, dopo verifica dei numeri già assegnati su GitHub.
 
@@ -22,7 +23,7 @@ Registrare solo prese in carico effettive e preservare quelle altrui. Riservare 
 - 3.08: collaudo finale applicativo completo (flussi reali per ruolo su desktop e touch).
 - 2.01: validazione residua di chiamanti e cataloghi; 2.02: casi selvatici e D1.
 - Se su staging `held_catalog` fosse vuoto (import precedente a `cdaba5e`) serve un re-import delle attrezzature.
-- Enciclopedie su staging: bootstrap live pubblicata (`4f41e7f`) e verificata via UI Master — Specie 1396, Mosse 890, Abilità 305, Strumenti 412, Nature 25, Legenda mosse 87; consultazione e modifica verificate con creazione natura dal form. Le nature non hanno rotta di eliminazione (pool fisso): nel catalogo globale resta la prova «Collaudo Enciclopedie» (id 26), da rimuovere a cura del proprietario.
+- Enciclopedie su staging: bootstrap live pubblicata (`4f41e7f`) e verificata via UI Master — Specie 1396, Mosse 890, Abilità 305, Strumenti 412, Nature 25, Legenda mosse 87. Il catalogo nature è un pool fisso: la creazione è bloccata in UI e API (`NATURE_POOL_FIXED`); la prova «Collaudo Enciclopedie» (id 26) sarà rimossa dalla migrazione 0092 applicata via workflow di staging.
 - Strumenti già aggiunti alla borsa senza metadati d'uso: `bag()` ora li recupera dal modello del catalogo a ogni lettura (stessa logica di `adminAddItem`), quindi il tasto «Mangia/Bevi/Usa» compare anche per le voci storiche; da collaudare su staging.
 - 1.09: esecuzione isolata della procedura di backup e ripristino coordinato D1+R2 (documentata in [DATABASE](docs/DATABASE.md)) su copia di staging in ambiente autorizzato.
 - Produzione: non autorizzata; richiede approvazione esplicita e separata. Conservare il vecchio ambiente per il ripristino fino alla dismissione approvata.

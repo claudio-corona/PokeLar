@@ -39,9 +39,10 @@ sql.exec(`INSERT INTO battle_move_catalog(id,record) VALUES
   (101,'{"id":101,"slug":"bruciatura","name_it":"Bruciatura","name_en":"Ember"}'),
   (102,'{"id":102,"slug":"pistola-acqua","name_it":"Pistola Acqua","name_en":"Water Gun"}')`);
 // Imported natures carry no name_en and the pool holds their own name: the first
-// edit must not false-409 on it.
+// edit must not false-409 on it. A second known record exercises the update path.
 sql.exec(`INSERT INTO catalog_metadata(kind,id,record) VALUES ('natures',1,'{"name":"Serena","temperament":"Calma","description":"Descrizione serena."}');
-  INSERT INTO pokemon_natures(name) VALUES ('Serena')`);
+  INSERT INTO catalog_metadata(kind,id,record) VALUES ('natures',2,'{"name":"Gentile","name_en":"Gentle","temperament":"Calmo","description":"Descrizione gentile."}');
+  INSERT INTO pokemon_natures(name) VALUES ('Serena'), ('Gentle')`);
 // Imported move-properties carry no property_key either.
 sql.exec(`INSERT INTO catalog_metadata(kind,id,record) VALUES ('move-properties',1,'{"name":"Bresa","description":"Può bruciare.","notes":null}')`);
 
@@ -101,19 +102,16 @@ const spRank=await call('1','admin/species','POST',{id:1030,name:'Graduale',
 assert.equal((await json(spRank)).id,1030);
 assert.deepEqual(JSON.parse(sql.prepare('SELECT entries FROM species_moves WHERE species=1030').get().entries),[[101,1],[102,0]]);
 
-// Natures POST.
+// Natures POST: pool fisso di nature ufficiali — la creazione è rifiutata,
+// gli aggiornamenti delle voci esistenti continuano a funzionare.
 const n0=await call('1','admin/natures','POST',{});
 assert.equal(n0.status,400);
 assert.equal((await json(n0)).error,'Inserisci entrambi i nomi della natura (massimo 80 caratteri).');
 const n1=await call('1','admin/natures','POST',{name:'Gentile',nameEn:'Gentle'});
-assert.equal(n1.status,200);
-assert.equal((await json(n1)).id,2);
-assert.ok(sql.prepare("SELECT 1 FROM pokemon_natures WHERE name='Gentle'").get());
-const dup=await call('1','admin/natures','POST',{name:'Altra',nameEn:'gentle'});
-assert.equal(dup.status,409);
-const dupBody=await json(dup);
-assert.equal(dupBody.code,'NATURE_NAME_TAKEN');
-assert.equal(dupBody.error,'Il nome inglese è già utilizzato da una natura.');
+assert.equal(n1.status,409);
+const n1Body=await json(n1);
+assert.equal(n1Body.code,'NATURE_POOL_FIXED');
+assert.equal(n1Body.error,'Il catalogo delle nature è un pool fisso: non è possibile creare nuove voci.');
 // Imported nature without name_en: record-based check only, pool noise must not 409.
 const imp=await call('1','admin/natures','POST',{id:1,name:'Serena',nameEn:'Serene'});
 assert.equal(imp.status,200);

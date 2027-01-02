@@ -142,6 +142,8 @@ export async function naturesPost(c:Ctx){
   if(!it||!en||[...it].length>80||[...en].length>80)fail(400,'INVALID_NATURE','Inserisci entrambi i nomi della natura (massimo 80 caratteri).');
   
   let id=parseNumericId(body.id)??0;
+  // Il catalogo nature è un pool fisso di 25 nature ufficiali: nessuna creazione.
+  if(id<=0)fail(409,'NATURE_POOL_FIXED','Il catalogo delle nature è un pool fisso: non è possibile creare nuove voci.');
   const record={name:it,name_en:en,temperament:typeof body.temperament==='string'?body.temperament:'',description:typeof body.description==='string'?body.description:''};
   
   if(id>0){
@@ -169,22 +171,6 @@ export async function naturesPost(c:Ctx){
     }
     writes.push(db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${masterGuard}`)
       .bind(m.campaignId,account,'save_nature/'+id,m.campaignId,account,m.revision));
-    const[result]=await db.batch(writes);
-    if(!result.meta.changes)stale();
-    return ok({id});
-  }else{
-    const dup=await db.prepare('SELECT 1 FROM pokemon_natures WHERE name=? COLLATE NOCASE').bind(en).first();
-    if(dup)fail(409,'NATURE_NAME_TAKEN','Il nome inglese è già utilizzato da una natura.');
-    const max=await db.prepare('SELECT max(id) v FROM catalog_metadata WHERE kind=?').bind('natures').first<{v:number}>();
-    id=(max?.v??0)+1;
-    const writes=[
-      db.prepare(`INSERT INTO catalog_metadata(kind,id,record) SELECT 'natures',?,? WHERE ${masterGuard} AND NOT EXISTS(SELECT 1 FROM catalog_metadata WHERE kind='natures' AND id=?)`)
-        .bind(id,JSON.stringify(record),m.campaignId,account,m.revision,id),
-      db.prepare(`INSERT OR IGNORE INTO pokemon_natures(name) SELECT ? WHERE ${masterGuard}`)
-        .bind(en,m.campaignId,account,m.revision),
-      db.prepare(`INSERT INTO audit(campaign,account,action) SELECT ?,?,? WHERE ${masterGuard}`)
-        .bind(m.campaignId,account,'save_nature/'+id,m.campaignId,account,m.revision)
-    ];
     const[result]=await db.batch(writes);
     if(!result.meta.changes)stale();
     return ok({id});

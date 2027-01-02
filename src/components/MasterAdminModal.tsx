@@ -285,6 +285,7 @@ interface Resource {
   load: () => Promise<RecordData[]>;
   save: (value: RecordData) => Promise<unknown>;
   remove?: (value: RecordData) => Promise<void>;
+  create?: boolean;
   initial: RecordData;
   upload?: { field: string; label: string; kind: Parameters<typeof db.uploadAdminMedia>[1] }[];
 }
@@ -308,7 +309,7 @@ const resources: Resource[] = [
     save: (row) => row.dbId ? db.updateAdminPokemon(row.dbId, row) : db.createAdminTrainerPokemon(row.trainerId, row),
     remove: (row) => db.deleteAdminPokemon(row.dbId) },
   { label: 'Nature', initial: { name: '', nameEn: '', temperament: '', description: '' },
-    load: () => catalog('natures'), save: db.saveAdminNature },
+    load: () => catalog('natures'), save: db.saveAdminNature, create: false },
   { label: 'Specie', upload: [{ field: 'spriteUrl', label: 'Immagine specie', kind: 'species_sprite' }], initial: { name: '', types: ['Normale'], gen: 1 }, load: () => catalog('species'),
     save: db.saveAdminSpecies, remove: (row) => db.deleteAdminSpecies(row.id) },
   { label: 'Mosse', initial: { name: '', nameEn: '', type: 'Normale', category: 'Fisica' }, load: () => catalog('moves'),
@@ -466,7 +467,7 @@ function ResourceEditor({ resource, trainers, onSaved, trainerId, openRecord, wi
       {filterOptions.length > 1 && <select className={field + ' max-w-44'} aria-label="Filtra record" value={filter} onChange={(event) => setFilter(event.target.value)}>
         <option value="">Tutti</option>{filterOptions.map((option) => <option key={option}>{option}</option>)}
       </select>}
-      <button type="button" className={primary} disabled={busy} onClick={() => startCreation()}><Plus className="mr-1 inline" size={15} />Nuovo</button>
+      {resource.create !== false && <button type="button" className={primary} disabled={busy} onClick={() => startCreation()}><Plus className="mr-1 inline" size={15} />Nuovo</button>}
       {resource.label === 'Pokémon' && <button type="button" className={button} disabled={busy} onClick={() => startCreation(true)}>
         <Plus className="mr-1 inline" size={15} />Auto</button>}
     </ListTools>
