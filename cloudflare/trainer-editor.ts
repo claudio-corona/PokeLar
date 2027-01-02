@@ -273,6 +273,9 @@ export async function createTrainer(db:D1Database,m:Member,account:string,req:Re
     allocated:{},limits:{str:5,dex:5,vit:5,ins:5}};
   const {hp,will}=updateProgress(progress,index,stats,socialStats);
   const pokedollars=points(form.pokedollars??0),age=text(typeof form.age==='number'?String(form.age):form.age,64)||null;
+  // New campaigns start without a module catalog and DEX is the module every trainer config needs: seed it here.
+  await db.prepare(`INSERT INTO module_defs(campaign,code,definition) VALUES (?,?,?)
+    ON CONFLICT(campaign,code) DO NOTHING`).bind(c,'DEX',JSON.stringify({moduleId:'DEX',displayName:'DEX',description:'',isEnabled:true,isSecret:false,sortOrder:10,config:{}})).run();
   const modules=await configureModules(db,c,pg?[initialAccess()]:[],object(form.pokelarConfig??{
     installableModuleIds:['DEX'],installedSlots:['DEX','',''],dexLevel:1
   }));
