@@ -1,4 +1,4 @@
-name: One-time D1 staging trainer cleanup
+name: Verify final staging trainer cleanup
 on: workflow_dispatch
 permissions: {}
 jobs:
@@ -6,7 +6,7 @@ jobs:
     if: github.ref == 'refs/heads/maintenance/d1-trainer-lookup'
     runs-on: ubuntu-latest
     steps:
-      - name: Remove verified stale trainer and check integrity
+      - name: Remove two confirmed excluded effects and check integrity
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -25,4 +25,42 @@ jobs:
           groups=query("""select cast(record->>'$.trainer_id' as integer) tid,count(*) n from legacy_excluded_effects e where campaign='master' and not exists(select 1 from trainers t where t.campaign=e.campaign and t.id=e.record->>'$.trainer_id') group by 1""")
           print('::notice::Orphan group sizes',[x['n'] for x in groups])
           print('::notice::All rows',query("select count(*) n from legacy_excluded_effects where campaign='master'"))
+          assert os.environ['GITHUB_RUN_ATTEMPT']=='1' and time.time()<1798884420
+          assert len(groups)==1 and groups[0]['n']==2
+          for group in groups:
+              tid=int(group['tid'])
+              assert tid>0
+              sql=f"""delete from legacy_excluded_effects where campaign='master' and cast(record->>'$.trainer_id' as integer)={tid} and not exists(select 1 from trainers where campaign='master' and id={tid}) and (select count(*) from legacy_excluded_effects where campaign='master')=2"""
+              checks=[("effects","(select count(*) from legacy_excluded_effects where campaign='master')")]
+              pending=[]
+              for item in query("select name,sql from sqlite_master where type='table' and name not like 'sqlite%' and name not like '_cf%'"):
+                  a=item['name']
+                  fields=re.findall(r"(?i)([a-z_][a-z_0-9]*)\s+(integer|text|real|numeric|varchar|int)\b",item["sql"])
+                  fieldnames=[b for b,_ in fields]
+                  scope="x.campaign='master' and " if 'campaign' in fieldnames else "x.campaign_id='master' and " if 'campaign_id' in fieldnames else ''
+                  for b,typ in fields:
+                      if not re.fullmatch('[a-zA-Z0-9_]+',a+b):continue
+                      def add(k,cond):checks.append((a+'.'+b+k,f"""(select count(*) from "{a}" x where {scope}({cond}))"""))
+                      if b in ('trainer','trainer_id','trainer_scope_id','principal','helper','owner_trainer_id','sender_trainer_id','recipient_trainer_id','collected_by_trainer_id','open_trainer'):
+                          add('',f'x."{b}"={tid}')
+                      if b in ('subject','subject_id'):
+                          kind='kind' if 'kind' in fieldnames else 'subject_kind'
+                          add('',f"x.{b}={tid} and x.{kind}='trainer'")
+                      if typ.lower()=='text':
+                          col=f'x."{b}"'
+                          pending.append((a,b,scope))
+                          add(' json',f"""instr(lower({col}),'trainer')>0 and exists(select 1 from json_tree(case when json_valid({col}) then {col} else null end) j where (lower(j.key) like '%trainer%' and cast(j.atom as text)='{tid}') or lower(j.atom) in ('trainer:{tid}','trainer-{tid}','trainer_{tid}') or lower(j.key) in ('trainer:{tid}','trainer-{tid}','trainer_{tid}'))""")
+              checks.extend([("legacy",f"(select count(*) from legacy_operations where campaign='master' and entity_type in ('trainer','trainers') and entity_id='{tid}')"),("fk","(select count(*) from pragma_foreign_key_check)")])
+              for a,b,scope in pending:
+                  if a=="trainers":checks.append(("trainer",f"(select count(*) from trainers where campaign='master' and id={tid})"))
+              query(sql)
+              residual=[]
+              for i in range(0,len(checks),20):
+                  parts=checks[i:i+20]
+                  values=query('select '+','.join(x+' as c'+str(j) for j,(k,x) in enumerate(parts)))
+                  assert values
+                  found=[k+'='+str(values[0]['c'+str(j)]) for j,(k,x) in enumerate(parts) if values and values[0]['c'+str(j)]]
+                  residual.extend(found)
+              print("::notice::Remaining links and FK errors",residual)
+              assert not residual
           PY
