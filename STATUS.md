@@ -16,6 +16,7 @@ Registrare solo prese in carico effettive e preservare quelle altrui. Riservare 
 
 - Collaudi D1 su staging da eseguire: 2.04 (battaglie con due profili), 3.01 (progressione), 3.02 (riparazione, raccolta e crafting con due PG), 3.04 (collaudo visivo Luoghi/Entità), 3.05 (CAMERA e ARCHIVE con due PG), 3.06 (dispositivi su D1 LIVE), 3.07 (riconnessione audio su due dispositivi), 1.06 (media e amministrazione), avanzamento orologio (0090).
 - 1.07: ri-eseguire la verifica di copertura API dopo le correzioni recenti e chiudere i gap residui; resta da provare la riconciliazione REPAIR con una richiesta reale.
+- Attività secondarie (crafting, raccolta, riparazione, riposo, allenamento): contratti client↔Worker verificati; la lista allenamento è vuota quando nessun Pokémon è in modalità «Segue»/«Resta» nel luogo dell'allenatore (regola approvata dal PHP originale), ora spiegata nel client; da confermare in collaudo su staging.
 - 3.08: collaudo finale applicativo completo (flussi reali per ruolo su desktop e touch).
 - 2.01: validazione residua di chiamanti e cataloghi; 2.02: casi selvatici e D1.
 - Se su staging `held_catalog` fosse vuoto (import precedente a `cdaba5e`) serve un re-import delle attrezzature.
