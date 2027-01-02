@@ -1,3 +1,4 @@
+import {isFixedHealingPotion} from '../data/healingPotions';
 import { silphAction, silphClose, silphDialogSurface, silphHeader, silphOverlay, silphPanel } from './silphTheme';
 import { useState, useEffect } from 'react';
 import {
@@ -33,21 +34,6 @@ interface AddToBagConfirmModalProps {
   onItemsUpdated: (items: BorsaItem[], message: string, alreadySaved?: boolean, trainerId?: number, expectedToken?: string) => Promise<void> | void;
   onAddCatalogItem?: (item: ItalianItemEntry, quantity: number, section: BorsaItem['section']) => Promise<void>;
   onWarehouseStockUpdated?: () => Promise<void> | void;
-}
-
-function isFixedHealingPotion(name: string): boolean {
-  const norm = normalizeItemKey(name);
-  return (
-    norm === 'pozione' ||
-    norm === 'potion' ||
-    norm === 'pozionepotion' ||
-    norm === 'superpozione' ||
-    norm === 'superpotion' ||
-    norm === 'superpotionsuperpozione' ||
-    norm === 'iperpozione' ||
-    norm === 'hyperpotion' ||
-    norm === 'hyperpotioniperpozione'
-  );
 }
 
 function getPotionUnitUses(name: string): number {
@@ -370,7 +356,7 @@ export function AddToBagConfirmModal({
                   </span>
                 </div>
                 <p className="text-[11px] text-rose-200/80 leading-snug">
-                  Pozione, Super Pozione e Iper Pozione vengono inserite nella sezione Healing per gestirne flaconi e utilizzi.
+                  Pozione, Super Pozione e Iper Pozione vengono inserite nella sezione Cura per gestirne flaconi e utilizzi.
                 </p>
               </div>
             ) : (

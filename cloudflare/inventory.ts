@@ -1,3 +1,4 @@
+import {isFixedHealingPotion} from '../src/data/healingPotions.ts';
 import {campaignHealBlockExpiry,campaignHealBlockMessage} from './battle-campaign-time.ts';
 import {battleHealingRule,planSpendPotion,doseMedicineFromProfile,guardedItemEffect,itemActionCategory,itemMedicine} from './battle-medicine-rules.ts';
 import {berryEffects} from './item-conditions.ts';
@@ -20,6 +21,7 @@ export async function bag(db:D1Database,c:string,t:string){
     .bind(c,t).first<{trainer:number;items:string;token:string}>();
   if(!row)fail(404,'INVENTORY_NOT_AVAILABLE');
   const items:Item[]=JSON.parse(row.items);
+  placePotions(items);
   const reserved=await db.prepare('SELECT inventory,quantity FROM reservations WHERE campaign=? AND trainer=?')
     .bind(c,t).all<{inventory:number;quantity:number}>();
   for(const item of items){
@@ -52,6 +54,18 @@ function position(item:Item,slot:number){
   item.slotIndex=slot;
   item.cellLocation='DB #'+slot;
 }
+// Older snapshots can contain transferred bottles in either general pocket.
+function placePotions(items:Item[]){
+  let last=items.reduce((slot,i)=>i.section==='HEALING'?Math.max(slot,i.slotIndex):slot,0);
+  for(const item of items){
+    if(item.section==='HEALING'||!isFixedHealingPotion(item.name))continue;
+    item.section='HEALING';
+    position(item,++last);
+  }
+}
+function rejectPotionMove():never{
+  fail(409,'POTION_HEALING_ONLY','Le pozioni possono stare solo in Cura.');
+}
 export async function reorder(db:D1Database,c:string,t:string,data:Fields){
   const current=await bag(db,c,t);
   const rows=data.borsaItems;
@@ -82,6 +96,7 @@ export type ComponentSnapshot=Pick<Item,'itemId'|'name'|'section'|'isStackable'>
 export function appendInventory(current:Bag,item:ComponentSnapshot,quantity:number,maxUses:number|null){
   const dbId=crypto.getRandomValues(new Uint32Array(1))[0]%1000000000+1000000000;
   if(current.items.some(i=>i.dbId===dbId))stale();
+  if(isFixedHealingPotion(item.name))item={...item,section:'HEALING'};
   const slot=current.items.reduce((last,i)=>i.section===item.section?Math.max(last,i.slotIndex):last,0)+1;
   const returned:Item={...item,slotIndex:slot,cellLocation:'DB #'+slot,id:'db-inv-'+dbId,dbId,quantity,availableQuantity:quantity,equippedTo:[],
     units:[],usedCount:0,maxUses,useRevision:crypto.randomUUID()};
@@ -148,6 +163,7 @@ export async function inventory(db:D1Database,m:Member,account:string,path:strin
   const dst=internal?src:await bag(db,c,String(target));
   const item=src.items.find(i=>i.dbId===Number(id));
   if(!item||item.name==='Strumento da verificare')fail(404,'ITEM_NOT_FOUND');
+  if(internal&&isFixedHealingPotion(item.name))rejectPotionMove();
   const section=internal?String(body.section):item.section;
   const grouped=body.grouped===true&&(!internal||item.isStackable);
   if(grouped&&(!item.itemId||item.section!=='TASCA'))fail(409,'INVALID_GROUP');
@@ -461,7 +477,9 @@ export async function adminInventory(db:D1Database,m:Member,account:string,id:st
       body.usedCount??item.usedCount,body.units??item.units);
     if('quantity' in body&&body.quantity!=null&&(body.quantity as number)>1&&item.itemId!==null&&!item.isStackable)
       fail(409,'NOT_STACKABLE','Strumento non impilabile.');
-    if(typeof body.section==='string'&&['BORSA','HEALING','TASCA'].includes(body.section.toUpperCase()))
+    if(typeof body.section==='string'&&body.section.toUpperCase()!=='HEALING'&&
+      (isFixedHealingPotion(item.name)||isFixedHealingPotion(String(body.name??''))))rejectPotionMove();
+    if(!isFixedHealingPotion(item.name)&&typeof body.section==='string'&&['BORSA','HEALING','TASCA'].includes(body.section.toUpperCase()))
       item.section=body.section.toUpperCase();
     if('name' in body)item.name=String(body.name??'').trim();
     if('category' in body)item.category=String(body.category??'');
@@ -471,6 +489,7 @@ export async function adminInventory(db:D1Database,m:Member,account:string,id:st
     if('usedCount' in body)item.usedCount=Math.max(0,Math.trunc(Number(body.usedCount)));
     if('units' in body)item.units=(body.units??[]) as Unit[];
   }
+  if(Object.keys(body).length)placePotions(items);
   // availableQuantity is derived on every read (bag()); refresh it on both
   // PATCH paths so the stored item never contradicts quantity and assignments.
   if(req.method!=='DELETE'){
@@ -511,7 +530,6 @@ export async function adminAddItem(db:D1Database,m:Member,account:string,trainer
   const name=String(body.name??body.itemName??'').trim();
   if(!name)fail(400,'INVALID_ITEM_NAME','Nome strumento obbligatorio.');
   const section=String(body.section??'BORSA').toUpperCase();
-  const sec=['BORSA','HEALING','TASCA'].includes(section)?section:'BORSA';
   const current=await bag(db,m.campaignId,trainer);
   const itemId=typeof body.itemId==='number'&&Number.isSafeInteger(body.itemId)?body.itemId:null;
   const models=await db.prepare(itemId
@@ -520,6 +538,8 @@ export async function adminAddItem(db:D1Database,m:Member,account:string,trainer
     .bind(itemId??name).all<{id:number;record:string}>();
   if(models.results.length!==1)fail(409,'ITEM_MODEL_NOT_UNIQUE','Seleziona un modello univoco del catalogo locale o ufficiale.');
   const model=JSON.parse(models.results[0].record) as Record<string,unknown>;
+  const potion=isFixedHealingPotion(String(model.name??''));
+  const sec=potion||isFixedHealingPotion(name)?'HEALING':['BORSA','HEALING','TASCA'].includes(section)?section:'BORSA';
   const quantity=body.quantity??1;
   if(model.isStackable===false&&Number(quantity)>1)fail(409,'NOT_STACKABLE','Strumento non impilabile.');
   // Uso e dosi seguono il modello del catalogo, come nelle altre vie di
@@ -538,7 +558,7 @@ export async function adminAddItem(db:D1Database,m:Member,account:string,trainer
   if(current.items.some(i=>i.dbId===dbId))stale();
   const entry:Item={dbId,id:'db-inv-'+dbId,itemId:models.results[0].id,quantity:Math.max(0,Math.trunc(Number(quantity))),
     section:sec,slotIndex:slot,cellLocation:'DB #'+slot,availableQuantity:Math.max(0,Math.trunc(Number(quantity))),
-    equippedTo:[],isStackable:model.isStackable!==false,name,category:String(model.category??'Strumento Base'),
+    equippedTo:[],isStackable:model.isStackable!==false,name:potion?String(model.name):name,category:String(model.category??'Strumento Base'),
     description:String(body.description??model.description??''),units:(body.units??[]) as Unit[],
     usedCount:Math.max(0,Math.trunc(Number(body.usedCount??0))),maxUses,useRevision:crypto.randomUUID(),
     ...(consumable?{consumable:true,medicine,useProfile,useAction}:{})};

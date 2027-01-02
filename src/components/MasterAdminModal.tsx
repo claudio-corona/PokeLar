@@ -1,3 +1,4 @@
+import {isFixedHealingPotion} from '../data/healingPotions';
 import {QuickMusic,RegiaAudio} from './audio/RegiaAudio';
 import PlatformCampaignConsole from './PlatformCampaignConsole';
 import {MasterNavigation} from './MasterNavigation';
@@ -844,8 +845,8 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
                 setStatus('Inventario salvato.');
               });
             }}>{delta < 0 ? '−' : '+'}</button>)}
-          <button type="button" className={button} disabled={busy || !item.dbId || !item.quantity}
-            onClick={() => setInventoryTransfer({ item, quantity: 1 })}><ArrowRightLeft className="mr-1 inline" size={14} />Sposta</button>
+          {!isFixedHealingPotion(item.name) && <button type="button" className={button} disabled={busy || !item.dbId || !item.quantity}
+            onClick={() => setInventoryTransfer({ item, quantity: 1 })}><ArrowRightLeft className="mr-1 inline" size={14} />Sposta</button>}
           <button type="button" className={button} disabled={busy || !item.dbId} onClick={() => {
             if (!window.confirm(`Eliminare «${item.name}»?`)) return;
             void run(async () => {
@@ -874,7 +875,10 @@ function TrainerEditor({ trainers, reload, onAccountChanged, onQuick }: { traine
         <CatalogPicker label="Cerca uno strumento da aggiungere" rows={trainerCatalog?.encyclopedias.items ?? []} name={(entry) => entry.name} choose={(entry) => {
           if (busy) return;
           void run(async () => {
-            edit(await db.addAdminTrainerInventoryItem(bundle.trainerId, { name: entry.name, itemId: entry.dbId, quantity: 1, section: inventorySection }));
+            const section = isFixedHealingPotion(entry.name) ? 'HEALING' : inventorySection;
+            edit(await db.addAdminTrainerInventoryItem(bundle.trainerId, { name: entry.name, itemId: entry.dbId, quantity: 1, section }));
+            setInventorySection(section);
+            setInventoryTransfer(undefined);
             setStatus('Inventario salvato.');
           });
         }} />

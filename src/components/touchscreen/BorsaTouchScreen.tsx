@@ -1,3 +1,4 @@
+import {isFixedHealingPotion} from '../../data/healingPotions';
 import {ProtectedImage} from '../ProtectedImage';
 import {ItemSpriteIcon} from '../ItemSpriteIcon';
 import {itemThumbnail} from '../../services/itemThumbnail';
@@ -310,7 +311,7 @@ export function BorsaTouchScreen({
     setTransferModalItem(item);
     setTransferQty(1);
     setTransferError(null);
-    setSelectedTargetFolderId('moduleId' in item ? '' : 'pocket');
+    setSelectedTargetFolderId('moduleId' in item || isFixedHealingPotion(item.name) ? '' : 'pocket');
     void loadTrnrTargets();
   };
 
@@ -418,7 +419,7 @@ export function BorsaTouchScreen({
     return enrichedItems.filter((item) => {
       // Regola: Pozioni, Super Pozioni, Iper Pozioni (e in generale strumenti a q.tà 0 / x0) non devono comparire
       if (isZeroQty(item)) return false;
-      if (item.section === 'HEALING' && item.units && item.units.length === 0 && !item.medicine && !/pozione/i.test(item.name)) return false;
+      if (item.section === 'HEALING' && item.units && item.units.length === 0 && !item.medicine && !/pozione/i.test(item.name) && !isFixedHealingPotion(item.name)) return false;
 
       // Tab filter
       if (activeTab === 'MODULI') return false;
@@ -444,13 +445,13 @@ export function BorsaTouchScreen({
 
   // Counts by section (excluding items with x0 / 0 quantity)
   const countHeld = enrichedItems.filter((it) => it.section === 'BORSA' && !isZeroQty(it)).length;
-  const countHealing = enrichedItems.filter((it) => it.section === 'HEALING' && !isZeroQty(it) && (it.medicine || !it.units || it.units.length > 0)).length;
+  const countHealing = enrichedItems.filter((it) => it.section === 'HEALING' && !isZeroQty(it) && (it.medicine || !it.units || it.units.length > 0 || isFixedHealingPotion(it.name))).length;
   const countTasca = enrichedItems.filter((it) => it.section === 'TASCA' && !isZeroQty(it)).length;
   const countCraft = enrichedItems.filter(it => isCraftMaterial(it) && !isZeroQty(it) &&
-    !(it.section === 'HEALING' && it.units && it.units.length === 0 && !it.medicine && !/pozione/i.test(it.name))).length;
+    !(it.section === 'HEALING' && it.units && it.units.length === 0 && !it.medicine && !/pozione/i.test(it.name) && !isFixedHealingPotion(it.name))).length;
   const [showModulesInAll, setShowModulesInAll] = useState(false);
   const totalCount = enrichedItems.filter(it => !isZeroQty(it) &&
-    !(it.section === 'HEALING' && it.units && it.units.length === 0 && !it.medicine && !/pozione/i.test(it.name)) &&
+    !(it.section === 'HEALING' && it.units && it.units.length === 0 && !it.medicine && !/pozione/i.test(it.name) && !isFixedHealingPotion(it.name)) &&
     (showCraftInAll || !isCraftMaterial(it))).length + (showModulesInAll ? modules.length : 0);
   const visibleModules = (activeTab === 'MODULI' || (activeTab === 'TUTTI' && showModulesInAll))
     ? modules.filter((entry) => `${entry.moduleId} ${entry.name}`.toLowerCase().includes(searchQuery.trim().toLowerCase())) : [];
@@ -1133,6 +1134,7 @@ export function BorsaTouchScreen({
         const item = transferModalItem;
         const module = 'moduleId' in item ? item : undefined;
         const inventory = 'moduleId' in item ? undefined : item;
+        const potion = inventory && isFixedHealingPotion(inventory.name);
         const available = inventory ? Number(inventory.quantity) : 1;
         const internal = Boolean(inventory) && selectedTargetFolderId === 'pocket';
         const maximum = internal ? (inventory?.isStackable === false ? 1 : available) :
@@ -1148,7 +1150,7 @@ export function BorsaTouchScreen({
           setTransferError(null);
           if (id === 'pocket' && inventory?.isStackable === false) setTransferQty(1);
         };
-        return <SilphTransferDialog icon={ArrowRightLeft} title={module ? "Trasferisci Modulo" : "Trasferisci Oggetto"} subtitle={module ? "Allenatori PG e PNG" : "TRNR, Zaino, Tasca rapida o Magazzino Silph · D1"}
+        return <SilphTransferDialog icon={ArrowRightLeft} title={module ? "Trasferisci Modulo" : "Trasferisci Oggetto"} subtitle={module || potion ? "Allenatori PG e PNG" : "TRNR, Zaino, Tasca rapida o Magazzino Silph · D1"}
           confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferring}
           canConfirm={Boolean((module || inventory?.dbId) && target && transferQty >= 1 && transferQty <= maximum)}
           onClose={() => setTransferModalItem(null)} onConfirm={handleConfirmTransfer} summary={target && <>
@@ -1196,7 +1198,8 @@ export function BorsaTouchScreen({
             </legend>
             {inventory && !campaignClient && <SilphTransferChoice group="inventory-destination" value={MAGAZZINO_SILPH_TARGET_ID} name="Magazzino Silph" description="Deposita nel Campo Base · Aggiorna la scorta"
               badge="Campo Base" icon={Archive} warehouse selected={selectedTargetFolderId === MAGAZZINO_SILPH_TARGET_ID} disabled={isTransferring} onSelect={() => choose(MAGAZZINO_SILPH_TARGET_ID)} />}
-            {inventory && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description={inventory.section === 'TASCA' ? 'Sposta all’interno del tuo Zaino' : 'Sposta nella tua Tasca rapida'}
+            {potion && <p className="text-sm text-cyan-300">Il destinatario riceverà la pozione in Cura.</p>}
+            {inventory && !potion && <SilphTransferChoice group="inventory-destination" value="pocket" name={pocket} description={inventory.section === 'TASCA' ? 'Sposta all’interno del tuo Zaino' : 'Sposta nella tua Tasca rapida'}
               icon={Backpack} selected={internal} disabled={isTransferring} onSelect={() => choose('pocket')} />}
             <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
               {(['PG','PNG'] as const).map((type) => {
