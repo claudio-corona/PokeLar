@@ -12,6 +12,7 @@
 
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {trainerInBattle} from './locations.ts';
+import {progressionRankIndex} from './battle-progression-helpers.ts';
 import {trainerRollSheet,profileColumns,profileJoins,type RollProfile} from './entity-rolls.ts';
 import {skillValue,trainerSkillEntries,type SkillKey} from '../src/data/pokeroleSkills.ts';
 import {pokemonAttributes,trainerAttributes,pokemonSkillKeys,trainerSkillKeys,dayFromHour,trainingWindow,trainingBudget,controlBlocked} from './training-catalog.ts';
@@ -62,16 +63,19 @@ export async function trainingSubject(db:D1Database,campaign:string,trainerId:nu
       WHERE sbs.campaign=? AND sbs.kind='pokemon' AND sbs.subject=?) LIMIT 1`)
     .bind(campaign,trainerId,campaign,pokemonId).first();
   if(battle)err('trainerInBattle');
-  const ranks=await db.prepare(`SELECT pf.rank_index pokemonRank,s.rank_index ownerRank
-    FROM profiles pf JOIN team_settings s ON s.campaign=pf.campaign AND s.trainer=?
+  // Il rango del proprietario è la colonna autorevole trainers.rank (campo unico);
+  // lo specchio team_settings non è più fonte dei cancelli di disobbedienza.
+  const ranks=await db.prepare(`SELECT pf.rank_index pokemonRank,tr.rank ownerRank
+    FROM profiles pf JOIN trainers tr ON tr.campaign=pf.campaign AND tr.id=?
     WHERE pf.campaign=? AND pf.pokemon=?`)
-    .bind(trainerId,campaign,pokemonId).first<{pokemonRank:number|null;ownerRank:number|null}>();
+    .bind(trainerId,campaign,pokemonId).first<{pokemonRank:number|null;ownerRank:string|null}>();
+  const ownerRank=ranks?progressionRankIndex(ranks.ownerRank):null;
   // pokelar_disobedience: diff 0 → none, 1 → low, higher → high; undefined
   // ranks mean undefined obedience. Only none/low pass.
-  if(!ranks||ranks.pokemonRank===null||ranks.ownerRank===null)err('obedienceUndefined');
-  const diff=Math.max(0,ranks.pokemonRank-ranks.ownerRank);
+  if(!ranks||ranks.pokemonRank===null||ownerRank===null)err('obedienceUndefined');
+  const diff=Math.max(0,ranks.pokemonRank-ownerRank);
   if(diff>1)err('obedienceUndefined');
-  return {trainer:{id:trainerId,rank:ranks.ownerRank},pokemon:{id:pokemonId,rank:ranks.pokemonRank},
+  return {trainer:{id:trainerId,rank:ownerRank},pokemon:{id:pokemonId,rank:ranks.pokemonRank},
     obedience:diff===0?'none':'low'};
 }
 

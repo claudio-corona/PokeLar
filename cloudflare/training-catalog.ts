@@ -8,6 +8,7 @@
 
 import {fail,type Member} from './auth.ts';
 import {trainerInBattle} from './locations.ts';
+import {progressionRankIndex} from './battle-progression-helpers.ts';
 import {projectItemTraits,type ItemProgression} from './item-progression.ts';
 import {trainerRollSheet,profileColumns,profileJoins,type RollProfile} from './entity-rolls.ts';
 import {pokemonSkillGroups,trainerSkillGroups,type TrainerSkillProfile} from '../src/data/pokeroleSkills.ts';
@@ -81,7 +82,11 @@ export async function controlBlocked(db:D1Database,campaign:string,trainer:numbe
 // staying at the trainer location, defined rank without extreme disobedience.
 // The trainerInBattle fragment contributes two positional binds (campaign,
 // trainer) at its position in the statement.
-const subjectGuard=`NOT (${trainerInBattle})
+// The rank gate reads the authoritative column trainers.rank (single field, as
+// PHP rank_label): the index is computed in TS and inlined as an integer
+// literal (bounded 0..7, no injection); an unknown rank makes the guard false,
+// like the NULL mirror did before.
+const subjectGuard=(ownerRankIndex:number|null)=>`NOT (${trainerInBattle})
   AND NOT EXISTS(SELECT 1 FROM scene_battle_subjects sbs
     WHERE sbs.campaign=r.campaign AND sbs.kind='pokemon' AND sbs.subject=CAST(p.value->>'$.values.dbId' AS INTEGER))
   AND EXISTS(SELECT 1 FROM scene_positions sp JOIN scene_master_state ms ON ms.campaign=sp.campaign
@@ -89,10 +94,16 @@ const subjectGuard=`NOT (${trainerInBattle})
     WHERE sp.campaign=r.campaign AND sp.trainer=r.trainer
       AND CAST(pos.value->>'$.pokemon_id' AS INTEGER)=CAST(p.value->>'$.values.dbId' AS INTEGER)
       AND pos.value->>'$.pokemon_mode' IN ('follow','stay'))
-  AND EXISTS(SELECT 1 FROM profiles pf JOIN team_settings s ON s.campaign=pf.campaign AND s.trainer=r.trainer
+  AND ${ownerRankIndex===null?'0=1':`EXISTS(SELECT 1 FROM profiles pf
     WHERE pf.campaign=r.campaign AND pf.pokemon=CAST(p.value->>'$.values.dbId' AS INTEGER)
-      AND pf.rank_index IS NOT NULL AND s.rank_index IS NOT NULL AND pf.rank_index<=s.rank_index+1)
+      AND pf.rank_index IS NOT NULL AND pf.rank_index<=${ownerRankIndex+1})`}
   AND EXISTS(SELECT 1 FROM trainers t WHERE t.campaign=r.campaign AND t.id=r.trainer AND t.trainerType='PG')`;
+
+async function ownerRankIndexFor(db:D1Database,campaign:string,trainerId:number):Promise<number|null>{
+  const row=await db.prepare('SELECT rank FROM trainers WHERE campaign=? AND id=?')
+    .bind(campaign,trainerId).first<{rank:string|null}>();
+  return progressionRankIndex(row?.rank??null);
+}
 
 const entrySelect=`SELECT e.id,e.pokemon,e.canonical_day,e.status,e.revision,e.approval_json,
   b.trainer,b.description,o.id operation_id,o.status operation_status,o.kind operation_kind,
@@ -144,8 +155,9 @@ export function trainerAttributes(sheet:TrainerSkillProfile){
 // otherwise the entry keeps choices=null like the PHP catch(DomainException).
 async function entryChoices(db:D1Database,campaign:string,row:EntryRow){
   try{
+    const ownerRank=await ownerRankIndexFor(db,campaign,row.trainer);
     const subject=await db.prepare(`SELECT 1 AS available FROM roster r,json_each(r.state,'$.pokemon') p
-      WHERE r.campaign=? AND r.trainer=? AND ${subjectGuard} AND CAST(p.value->>'$.values.dbId' AS INTEGER)=? LIMIT 1`)
+      WHERE r.campaign=? AND r.trainer=? AND ${subjectGuard(ownerRank)} AND CAST(p.value->>'$.values.dbId' AS INTEGER)=? LIMIT 1`)
       .bind(campaign,row.trainer,campaign,row.trainer,row.pokemon).first();
     if(!subject)return null;
     const pokemonProfile=await db.prepare(`SELECT p.profile,g.profile progression,k.effects,k.hour
@@ -225,6 +237,7 @@ export async function trainingCatalog(db:D1Database,member:Member,account:string
   }
   const pokemon:PokemonListRow[]=[];
   if(!master&&day!==null&&trainerId!==null){
+    const ownerRank=await ownerRankIndexFor(db,campaign,trainerId);
     const rows=await db.prepare(`SELECT CAST(p.value->>'$.values.dbId' AS INTEGER) id,
       coalesce(h.name,pf.profile->>'$.name','Pokémon') name,
       pf.profile->>'$.species' species,pf.profile->>'$.dexNumber' dexNumber,
@@ -232,7 +245,7 @@ export async function trainingCatalog(db:D1Database,member:Member,account:string
       FROM roster r,json_each(r.state,'$.pokemon') p
       LEFT JOIN holders h ON h.campaign=r.campaign AND h.trainer=r.trainer AND h.pokemon=CAST(p.value->>'$.values.dbId' AS INTEGER)
       LEFT JOIN profiles pf ON pf.campaign=r.campaign AND pf.pokemon=CAST(p.value->>'$.values.dbId' AS INTEGER)
-      WHERE r.campaign=? AND r.trainer=? AND ${subjectGuard}
+      WHERE r.campaign=? AND r.trainer=? AND ${subjectGuard(ownerRank)}
       AND CAST(p.value->>'$.values.dbId' AS INTEGER)>0
       AND (p.value->>'$.values.isReserve' IS NULL OR p.value->>'$.values.isReserve' IN (0,'false','0'))
       AND CAST(p.value->>'$.values.hpCurrent' AS INTEGER)>0

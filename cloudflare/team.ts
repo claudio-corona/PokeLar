@@ -1,4 +1,5 @@
 import {disobedienceLevel} from './battle-disobedience-helpers.ts';
+import {progressionRankIndex} from './battle-progression-helpers.ts';
 import {planTeamScene,teamLockArgs,teamUnlockedSQL} from './team-scene.ts';
 import {fail,membershipSQL,type Member} from './auth.ts';
 import {changeEquipment,snapshot,type bag} from './inventory.ts';
@@ -17,11 +18,14 @@ export async function slots(db:D1Database,c:string,t:string){
   return {available:available(JSON.parse(row.state))};
 }
 export async function members(db:D1Database,m:Member,t:string,state:State,inventory:Awaited<ReturnType<typeof bag>>){
-  const data=await db.prepare(`SELECT p.profile,p.pokemon,p.rank_index rank,p.porygon,s.rank_index ownerRank,s.device,
+  // Il rango del proprietario è la colonna autorevole trainers.rank (campo unico,
+  // come in PHP rank_label); lo specchio team_settings resta solo per il dispositivo.
+  const data=await db.prepare(`SELECT p.profile,p.pokemon,p.rank_index rank,p.porygon,tr.rank ownerRank,s.device,
     CASE WHEN ?='master' THEN p.master_notes END masterNotes
     FROM holders h JOIN profiles p ON h.campaign=p.campaign AND h.pokemon=p.pokemon
-    JOIN team_settings s ON s.campaign=h.campaign AND s.trainer=h.trainer WHERE h.campaign=? AND h.trainer=?`)
-    .bind(m.role,m.campaignId,t).all<{profile:string;pokemon:number;rank:number|null;ownerRank:number|null;
+    JOIN team_settings s ON s.campaign=h.campaign AND s.trainer=h.trainer
+    JOIN trainers tr ON tr.campaign=s.campaign AND tr.id=s.trainer WHERE h.campaign=? AND h.trainer=?`)
+    .bind(m.role,m.campaignId,t).all<{profile:string;pokemon:number;rank:number|null;ownerRank:string|null;
       porygon:number;device:number|null;masterNotes:string|null}>();
   const profiles=new Map(data.results.map(r=>[r.pokemon,r]));
   if(state.pokemon.length!==profiles.size)fail(409,'ROSTER_STALE');
@@ -29,7 +33,7 @@ export async function members(db:D1Database,m:Member,t:string,state:State,invent
     const row=profiles.get(values.dbId);
     if(!row)fail(409,'ROSTER_STALE');
     const p={...JSON.parse(row.profile),...values,masterNotes:row.masterNotes};
-    p.disobedience=disobedienceLevel(row.rank,row.ownerRank);
+    p.disobedience=disobedienceLevel(row.rank,progressionRankIndex(row.ownerRank));
     if(p.megaSummary){
       const device=inventory.items.find(i=>i.dbId===row.device&&i.quantity>0);
       p.megaSummary.deviceName=device?.name??null;
@@ -48,13 +52,14 @@ export async function residualMembers(db:D1Database,m:Member,t:string,inventory:
     CASE WHEN ?='master' THEN p.master_notes END masterNotes
     FROM holders h JOIN profiles p ON h.campaign=p.campaign AND h.pokemon=p.pokemon
     LEFT JOIN roster r ON r.campaign=h.campaign AND r.trainer=h.trainer
-    LEFT JOIN team_settings s ON s.campaign=h.campaign AND s.trainer=h.trainer WHERE h.campaign=? AND h.trainer=?`)
-    .bind(m.role,m.campaignId,t).all<{profile:string;pokemon:number;rank:number|null;ownerRank:number|null;
+    LEFT JOIN team_settings s ON s.campaign=h.campaign AND s.trainer=h.trainer
+    LEFT JOIN trainers tr ON tr.campaign=s.campaign AND tr.id=s.trainer WHERE h.campaign=? AND h.trainer=?`)
+    .bind(m.role,m.campaignId,t).all<{profile:string;pokemon:number;rank:number|null;ownerRank:string|null;
       porygon:number;device:number|null;entry:string|null;masterNotes:string|null}>();
   return data.results.map((row)=>{
     const values=row.entry===null?null:(JSON.parse(row.entry) as {values:Record<string,unknown>}).values;
     const p={...JSON.parse(row.profile),...(values??{}),masterNotes:row.masterNotes};
-    p.disobedience=disobedienceLevel(row.rank,row.ownerRank);
+    p.disobedience=disobedienceLevel(row.rank,progressionRankIndex(row.ownerRank));
     if(p.megaSummary){
       const device=inventory.items.find(i=>i.dbId===row.device&&i.quantity>0);
       p.megaSummary.deviceName=device?.name??null;
