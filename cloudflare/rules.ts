@@ -1,8 +1,13 @@
 import {isTeachAllowed,parseItemTriggerProfile} from './battle-item-triggers.ts';
+import {POKELAR_RANKS,TRAINER_AGE_BONUSES} from './battle-progression-helpers.ts';
 import {fail,type Member} from './auth.ts';
 
 type Rule={speciesId:number;itemId:number;moveId:number;type:string};
-type Settings={defenseMode:string;technicalMoves:Rule[];combatRules:{damageMode:string;actionLimit:number;autoRoll:boolean;autoPass:boolean}};
+type Settings={defenseMode:string;technicalMoves:Rule[];combatRules:{damageMode:string;actionLimit:number;autoRoll:boolean;autoPass:boolean};ranks?:unknown[];trainerAgeBonuses?:Record<string,{attributes:number;social:number}>};
+const defaultCombatRules=()=>({damageMode:'standard',actionLimit:5,autoRoll:false,autoPass:false});
+const defaultRanks=()=>POKELAR_RANKS.map(({name,attributes,social,skills,skillCap})=>({name,attributes,social,skills,skillCap}));
+const defaultAgeBonuses=()=>Object.fromEntries(Object.entries(TRAINER_AGE_BONUSES).map(([k,v])=>[k,{...v}]));
+export const defaultCampaignRules=():Settings=>({defenseMode:'tabletop',technicalMoves:[],combatRules:defaultCombatRules(),ranks:defaultRanks(),trainerAgeBonuses:defaultAgeBonuses()});
 async function validate(db:D1Database,rules:Rule[]){
   if(!Array.isArray(rules)||rules.length>1000)fail(400,'INVALID_MOVES');
   const keys=new Set<string>();
@@ -29,8 +34,17 @@ async function validate(db:D1Database,rules:Rule[]){
 }
 export async function rules(db:D1Database,m:Member,account:string,req:Request){
   const row=await db.prepare('SELECT settings FROM rules WHERE campaign=?').bind(m.campaignId).first<{settings:string}>();
-  if(!row)fail(409,'RULES_NOT_IMPORTED');
-  const data:Settings=JSON.parse(row.settings);
+  const base=defaultCampaignRules();
+  const raw:Partial<Settings>=row?JSON.parse(row.settings):{};
+  const data:Settings={
+    ...base,
+    ...raw,
+    defenseMode:typeof raw.defenseMode==='string'&&raw.defenseMode?raw.defenseMode:base.defenseMode,
+    combatRules:{...base.combatRules,...(raw.combatRules&&typeof raw.combatRules==='object'?raw.combatRules:{})},
+    technicalMoves:Array.isArray(raw.technicalMoves)?raw.technicalMoves:[],
+    ranks:Array.isArray(raw.ranks)&&raw.ranks.length?raw.ranks:base.ranks,
+    trainerAgeBonuses:raw.trainerAgeBonuses&&typeof raw.trainerAgeBonuses==='object'&&Object.keys(raw.trainerAgeBonuses).length?raw.trainerAgeBonuses:base.trainerAgeBonuses,
+  };
   if(req.method==='GET'){
     if(m.role!=='master')data.technicalMoves=[];
     return data;
@@ -47,8 +61,11 @@ export async function rules(db:D1Database,m:Member,account:string,req:Request){
   }
   data.defenseMode=body.defenseMode;
   data.combatRules=r;
+  const write=row
+    ?db.prepare('UPDATE rules SET settings=? WHERE campaign=? AND settings=?').bind(JSON.stringify(data),m.campaignId,row.settings)
+    :db.prepare('INSERT INTO rules(campaign,settings) VALUES(?,?) ON CONFLICT(campaign) DO NOTHING').bind(m.campaignId,JSON.stringify(data));
   const [saved]=await db.batch([
-    db.prepare('UPDATE rules SET settings=? WHERE campaign=? AND settings=?').bind(JSON.stringify(data),m.campaignId,row.settings),
+    write,
     db.prepare("INSERT INTO audit(campaign,account,action) SELECT ?,?,'/progression/rules' WHERE changes()>0").bind(m.campaignId,account)
   ]);
   if(!saved.meta.changes)fail(409,'RULES_CHANGED');

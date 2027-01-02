@@ -149,7 +149,8 @@ export function AudioProvider({
   }
   useEffect(() => {
     if (!client) return;
-    const engine = new AudioDesk(client, warn);
+    const clearPlayError = (message: string) => warn((previous) => (previous === message ? '' : previous));
+    const engine = new AudioDesk(client, warn, clearPlayError);
     desk.current = engine;
     let live = true;
     async function poll() {

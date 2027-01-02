@@ -50,9 +50,11 @@ export class AudioDesk {
   private received = 0;
   private volume = 1;
   private closed = false;
+  private readonly playError = 'Audio non disponibile o formato non supportato.';
   constructor(
     private client: BoundCampaignClient,
     private warn: (message: string) => void,
+    private clearWarn?: (message: string) => void,
   ) {}
   unlock(previewOnly = false) {
     if (!this.ctx) this.ctx = new AudioContext();
@@ -155,6 +157,7 @@ export class AudioDesk {
       (p.loop ? Math.min(drift % length, length - (drift % length)) : drift) < 1.2
     ) {
       this.pending.delete(ch);
+      this.clearWarn?.(this.playError);
       if (voice.level !== level) {
         voice.level = level;
         voice.gain.gain.cancelScheduledValues(ctx.currentTime);
@@ -184,6 +187,7 @@ export class AudioDesk {
       this.fadeEnd(next, p.loop);
       node.start(0, pos % buffer.duration);
       if (p.event) this.events.set(ch, key);
+      this.clearWarn?.(this.playError);
       node.onended = () => {
         if (this.voices.get(ch) === next) this.voices.delete(ch);
         node.disconnect();
@@ -193,7 +197,7 @@ export class AudioDesk {
       if (this.pending.get(ch) === key) {
         this.pending.delete(ch);
         this.stop(ch);
-        this.warn('Audio non disponibile o formato non supportato.');
+        this.warn(this.playError);
       }
     }
   }

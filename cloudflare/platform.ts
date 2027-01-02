@@ -1,5 +1,6 @@
 import {editableItemFields,platformItem} from './platform-items.ts';
 import {Hono,type Context} from 'hono';
+import {defaultCampaignRules} from './rules.ts';
 import {fail,hash} from './auth.ts';
 import {ok,type ApiEnv} from './http.ts';
 
@@ -196,7 +197,10 @@ platform.post('/campaigns',async c=>{
     // Every campaign starts with a clock row: without it the master time panel stays locked.
     db.prepare(`INSERT INTO campaign_clock(campaign,hour,revision,rate,effects)
       SELECT ?,NULL,0,11,'[]' WHERE EXISTS(SELECT 1 FROM campaigns WHERE id=?)
-      AND NOT EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=?)`).bind(id,id,id)
+      AND NOT EXISTS(SELECT 1 FROM campaign_clock WHERE campaign=?)`).bind(id,id,id),
+    db.prepare(`INSERT INTO rules(campaign,settings)
+      SELECT ?,? WHERE EXISTS(SELECT 1 FROM campaigns WHERE id=?)
+      AND NOT EXISTS(SELECT 1 FROM rules WHERE campaign=?)`).bind(id,JSON.stringify(defaultCampaignRules()),id,id)
   ]);
   const receipt=results[5].results[0];
   if(!receipt)fail(422,'ACCOUNT_NOT_VERIFIED');

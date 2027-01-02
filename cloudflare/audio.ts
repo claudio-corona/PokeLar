@@ -10,7 +10,9 @@ const validId=/^[a-f0-9]{32}$/;
 const privateHeaders={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
 const response=(data:object)=>Response.json({ok:true,...data},{headers:privateHeaders});
 
-export async function playCue(s:State,cue:Source,now:number):Promise<Playing|undefined>{
+const SHORT_WINDOW=5000;
+const DOWNLOAD_GRACE=10000;
+export async function playCue(s:State,cue:Source,now:number,graceMs=0):Promise<Playing|undefined>{
   const source=cue.source||'';
   if(!source)return;
   const list=s.lists?.[source];
@@ -26,9 +28,10 @@ export async function playCue(s:State,cue:Source,now:number):Promise<Playing|und
   const total=durations.reduce((n,d)=>n+d,0);
   const elapsed=Math.max(0,cue.paused??(now-start));
   const loop=cue.loop??list?.loop??s.tracks[source]?.loop??false;
-  const short=!loop&&cue.event&&total<2500;
-  if(!loop&&elapsed>=(short?2500:total))return;
-  let offset=short?0:elapsed%total,i=0;
+  const short=!loop&&total<SHORT_WINDOW&&(!!cue.event||total<1000);
+  const windowEnd=short?SHORT_WINDOW:total;
+  if(!loop&&elapsed>=windowEnd+graceMs)return;
+  let offset=short?0:Math.min(elapsed,Math.max(0,total-1))%total,i=0;
   while(i<ids.length-1 && offset>=durations[i])offset-=durations[i++];
   const id=ids[i],track=s.tracks[id];
   return {id,event:!!short,start,offset,duration:track.duration,elapsed,paused:cue.paused!=null,
@@ -230,7 +233,24 @@ export async function audio(env:Env,req:Request,m:Member,path:string,ctx:Executi
     play[ch]=playing;
   }
   if(file){
-    if(!playable.tracks?.[file]||!master&&!Object.values(play).some(p=>p.id===file))fail(404,'MEDIA_NOT_AVAILABLE');
+    let authorized=!!master||Object.values(play).some(p=>p.id===file);
+    if(!authorized&&playable.tracks?.[file]){
+      // Keep strict per-recipient authorization while allowing a short download grace window
+      // after a sound effect or short clip finishes so /api/audio/file does not race /api/audio/state.
+      const candidates:Source[]=[];
+      for(const ch of channels){
+        const cue=state.channels?.[ch];
+        const applies=cue&&(cue.target==='all'||cue.target==='pg'&&cue.ids.includes(tid)||
+          cue.target==='place'&&cue.place===location||cue.target==='battle'&&encounters.some(e=>e.id===cue.battle));
+        if(applies)candidates.push({...cue,event:ch==='fx'});
+        if(base[ch])candidates.push(base[ch]!);
+      }
+      for(const c of candidates){
+        const recent=await playCue(playable,c,now,DOWNLOAD_GRACE);
+        if(recent?.id===file){authorized=true;break;}
+      }
+    }
+    if(!playable.tracks?.[file]||!authorized)fail(404,'MEDIA_NOT_AVAILABLE');
     const r=await query('SELECT object_key,mime FROM audio_files WHERE campaign=? AND track=?',file).first<{object_key:string;mime:string}>();
     if(!r)fail(404,'MEDIA_NOT_AVAILABLE');
     const track=await env.MEDIA.get(r.object_key);
