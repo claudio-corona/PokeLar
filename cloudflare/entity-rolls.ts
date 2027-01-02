@@ -1,16 +1,20 @@
 import {trainerSkillEntries,canonicalSkill,pokemonSkillGroups,skillLabel,skillValue,type TrainerSkillProfile} from '../src/data/pokeroleSkills.ts';
 import {projectItemTraits,trainerAttributeFields,type ItemProgression} from './item-progression.ts';
+import {progressionRankIndex} from './battle-progression-helpers.ts';
 import {fail} from './auth.ts';
 
 type Effect=Parameters<typeof projectItemTraits>[1][number];
 export type RollProfile={
-  profile:string|null;progression:string|null;rank:number|null;vitals:string;
+  profile:string|null;progression:string|null;rank:string|null;vitals:string;
   clockRevision:number|null;effects:string|null;hour:number|null
 };
+// Il rango dell'allenatore è la colonna autorevole trainers.rank (campo unico, come in
+// PHP rank_label); lo specchio team_settings.rank_index non è più letto da questa
+// proiezione né da altri lettori regolamentari.
 export const profileColumns=`p.profile,coalesce(nullif(r.state->'$.trainer.progression','null'),g.profile) progression,
-  s.rank_index rank,r.state->'$.trainer' vitals,k.revision clockRevision,k.effects,k.hour`;
+  tr.rank rank,r.state->'$.trainer' vitals,k.revision clockRevision,k.effects,k.hour`;
 export const profileJoins=`LEFT JOIN scene_trainer_roll_profiles p ON p.campaign=r.campaign AND p.trainer=r.trainer
-  LEFT JOIN team_settings s ON s.campaign=r.campaign AND s.trainer=r.trainer
+  LEFT JOIN trainers tr ON tr.campaign=r.campaign AND tr.id=r.trainer
   LEFT JOIN item_progression g ON g.campaign=r.campaign AND g.subject=r.trainer AND g.kind='trainer'
   LEFT JOIN campaign_clock k ON k.campaign=r.campaign`;
 
@@ -37,7 +41,8 @@ export function trainerTest(profile:RollProfile,trainerId:string,skill:unknown){
   if(!trainer)return null;
   const stat=trainerSkillEntries(trainer).find(row=>row.key===key);
   if(!stat)return null;
-  const bonus=profile.rank!==null&&profile.rank>=6?2:0;
+  const ownerRank=progressionRankIndex(profile.rank);
+  const bonus=ownerRank!==null&&ownerRank>=6?2:0;
   const pool=stat.baseAttrVal+stat.value+bonus;
   if(!Number.isSafeInteger(pool)||pool<1||pool>50)return null;
   return {pool,formula:`${stat.baseAttrName} ${stat.baseAttrVal} + ${stat.name} ${stat.value}${bonus?' + grado '+bonus:''} = ${pool}d6`};

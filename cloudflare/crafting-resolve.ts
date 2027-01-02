@@ -37,7 +37,7 @@ const stateSQL=`SELECT json_array(
    (SELECT inventory,quantity FROM reservations WHERE campaign=t.campaign AND trainer=t.id ORDER BY inventory)),
  (SELECT json_group_array(json_array(item,metadata)) FROM
    (SELECT item,metadata FROM held_catalog WHERE campaign=t.campaign ORDER BY item)),
- (SELECT json_group_array(json_array(device,rank_index)) FROM team_settings WHERE campaign=t.campaign AND trainer=t.id)
+ (SELECT json_group_array(json_array(device,t.rank)) FROM team_settings WHERE campaign=t.campaign AND trainer=t.id)
  ) value FROM trainers t JOIN roster r ON r.campaign=t.campaign AND r.trainer=t.id
  LEFT JOIN campaign_clock k ON k.campaign=t.campaign
  LEFT JOIN scene_trainer_roll_profiles p ON p.campaign=t.campaign AND p.trainer=t.id

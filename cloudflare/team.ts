@@ -47,7 +47,7 @@ export async function members(db:D1Database,m:Member,t:string,state:State,invent
 // la squadra viene ricostruita da holders+profili (valori vivi dal roster se ancora presente),
 // senza il controllo di coerenza squadra/roster di members().
 export async function residualMembers(db:D1Database,m:Member,t:string,inventory:Awaited<ReturnType<typeof bag>>){
-  const data=await db.prepare(`SELECT p.profile,p.pokemon,p.rank_index rank,p.porygon,s.rank_index ownerRank,s.device,
+  const data=await db.prepare(`SELECT p.profile,p.pokemon,p.rank_index rank,p.porygon,tr.rank ownerRank,s.device,
     (SELECT j.value FROM json_each(r.state,'$.pokemon') j WHERE j.value->>'$.values.dbId'=p.pokemon) entry,
     CASE WHEN ?='master' THEN p.master_notes END masterNotes
     FROM holders h JOIN profiles p ON h.campaign=p.campaign AND h.pokemon=p.pokemon
