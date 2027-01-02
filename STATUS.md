@@ -8,7 +8,7 @@ Branch `cloudflare`, riferimento per lo sviluppo. La migrazione Cloudflare è ch
 |---|---|---|
 | 2.04 | Codex | Battle organizer: la bozza da Regia Luoghi è verificata in locale (PG e PNG, visibilità, blocco duplicati, controllo presenze all'avvio); restano il collaudo multiutente e D1 su staging |
 | 3.01 | Qwen locale | Progressione (`/api/progression/*`): implementata e verificata localmente, resta il collaudo D1 su staging |
-| 3.08 | Qwen locale | Collaudo funzionale su staging (COLLAUDO CLOUDFLARE): lato Master verificato via UI (clock con `ee40687`, creazione PG con `fc3e532`, account assegnato, ricetta, incontro); restano lato giocatore (login curiepergine), flussi battaglia/attività profondi; Enciclopedie bloccata dal gate 501 del bootstrap Master non migrato |
+| 3.08 | Qwen locale | Collaudo funzionale su staging (COLLAUDO CLOUDFLARE): lato Master verificato via UI (clock con `ee40687`, creazione PG con `fc3e532`, account assegnato, ricetta, incontro); restano lato giocatore (login curiepergine) e flussi battaglia/attività profondi. Bootstrap Master migrato (`master-bootstrap.ts`: cataloghi da D1, moduli/DEX live) — Enciclopedie in consultazione e modifica; i cataloghi globali di staging restano vuoti fino all'import dati del proprietario |
 
 Registrare solo prese in carico effettive e preservare quelle altrui. Riservare qui numero e ambito prima di introdurre migrazioni D1, dopo verifica dei numeri già assegnati su GitHub.
 
@@ -22,6 +22,7 @@ Registrare solo prese in carico effettive e preservare quelle altrui. Riservare 
 - 3.08: collaudo finale applicativo completo (flussi reali per ruolo su desktop e touch).
 - 2.01: validazione residua di chiamanti e cataloghi; 2.02: casi selvatici e D1.
 - Se su staging `held_catalog` fosse vuoto (import precedente a `cdaba5e`) serve un re-import delle attrezzature.
+- Enciclopedie su staging: letture/scritture D1 funzionanti (`/api/master/bootstrap` e CRUD admin), ma i cataloghi globali (specie, mosse, abilità, strumenti, naturalezze, proprietà mosse) sono vuoti fino all'import dei dati da parte del proprietario; il client usa i database bundled solo come fallback locale.
 - Strumenti già aggiunti alla borsa senza metadati d'uso: `bag()` ora li recupera dal modello del catalogo a ogni lettura (stessa logica di `adminAddItem`), quindi il tasto «Mangia/Bevi/Usa» compare anche per le voci storiche; da collaudare su staging.
 - 1.09: esecuzione isolata della procedura di backup e ripristino coordinato D1+R2 (documentata in [DATABASE](docs/DATABASE.md)) su copia di staging in ambiente autorizzato.
 - Produzione: non autorizzata; richiede approvazione esplicita e separata. Conservare il vecchio ambiente per il ripristino fino alla dismissione approvata.

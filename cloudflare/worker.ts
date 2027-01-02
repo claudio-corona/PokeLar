@@ -17,6 +17,7 @@ import {entitiesRouter} from './entities-router.ts';
 import {legacyDistributionRouter} from './legacy-distribution.ts';
 import {adminCatalogRouter} from './admin-catalog-router.ts';
 import {adminWorkspaceRouter} from './admin-workspace-router.ts';
+import {masterBootstrapRouter} from './master-bootstrap.ts';
 import {progressionRouter} from './progression-router.ts';
 export {CampaignRoom} from './sync.ts';
 import {createApi,headers} from './http.ts';
@@ -42,6 +43,7 @@ api.route('/',archiveRouter);
 api.route('/',comRouter);
 api.route('/',adminCatalogRouter);
 api.route('/',adminWorkspaceRouter);
+api.route('/',masterBootstrapRouter);
 api.route('/',resourcesRouter);
 api.all('*',()=>fail(501,'NOT_MIGRATED','Funzione non ancora disponibile nella versione Cloudflare.'));
 
