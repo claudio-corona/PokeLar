@@ -139,7 +139,7 @@ export async function advanceClock(db:D1Database,m:Member,req:Request,notify:(ta
     .first<{hour:number|null;effects:string}>();
   // Campaigns created before clocks existed self-heal on the first time write.
   await db.prepare(`INSERT INTO campaign_clock(campaign,hour,revision,rate,effects)
-    VALUES (?,NULL,0,11,'[]') ON CONFLICT(campaign) DO NOTHING`).bind(c);
+    VALUES (?,NULL,0,11,'[]') ON CONFLICT(campaign) DO NOTHING`).bind(c).run();
   const checkpoints=new Set<number>();
   if(current?.hour!=null&&hour>current.hour){
     const from=current.hour;
