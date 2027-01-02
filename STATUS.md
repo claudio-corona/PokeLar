@@ -20,7 +20,7 @@ Registrare solo prese in carico effettive e preservare quelle altrui. Riservare 
 - 3.08: collaudo finale applicativo completo (flussi reali per ruolo su desktop e touch).
 - 2.01: validazione residua di chiamanti e cataloghi; 2.02: casi selvatici e D1.
 - Se su staging `held_catalog` fosse vuoto (import precedente a `cdaba5e`) serve un re-import delle attrezzature.
-- Strumenti già aggiunti alla borsa senza metadati d'uso: eliminarli e riaggiungerli dopo il deploy.
+- Strumenti già aggiunti alla borsa senza metadati d'uso: `bag()` ora li recupera dal modello del catalogo a ogni lettura (stessa logica di `adminAddItem`), quindi il tasto «Mangia/Bevi/Usa» compare anche per le voci storiche; da collaudare su staging.
 - 1.09: esecuzione isolata della procedura di backup e ripristino coordinato D1+R2 (documentata in [DATABASE](docs/DATABASE.md)) su copia di staging in ambiente autorizzato.
 - Produzione: non autorizzata; richiede approvazione esplicita e separata. Conservare il vecchio ambiente per il ripristino fino alla dismissione approvata.
 - Codice morto nel client (funzioni senza uso nei componenti montati): import-csv, CRUD admin warehouse/mensa, diagnostics e migrazioni additive, transfer inventario, update/save loot, `fetchRocketTerminal`.

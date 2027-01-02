@@ -43,6 +43,27 @@ export async function bag(db:D1Database,c:string,t:string){
       if(kind==='held'||kind==='megaStone')item.equipmentKind=kind;
     }
   }
+  // Stessa logica per i metadati d'uso: le voci più vecchie (aggiunte prima della
+  // copia dal catalogo o importate) non portano consumable/useProfile, quindi il
+  // tasto «Mangia/Bevi/Usa» non compare e l'endpoint di consumo rifiuta. Li
+  // recuperiamo dal modello del catalogo come fa adminAddItem.
+  const useMissing=items.filter(item=>item.itemId&&item.consumable===undefined&&
+    !item.useProfile&&!item.medicine&&!item.equipmentKind);
+  if(useMissing.length){
+    const {results}=await db.prepare(`SELECT id,record FROM catalog_metadata WHERE kind='items'
+      AND id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify(useMissing.map(item=>item.itemId))).all<{id:number;record:string}>();
+    const models=new Map(results.map(entry=>[entry.id,JSON.parse(entry.record) as Record<string,unknown>]));
+    for(const item of useMissing){
+      const model=models.get(item.itemId!);
+      if(!model||(model.consumable??model.isConsumable)!==true)continue;
+      const useProfile=(model.useProfile??null) as Item['useProfile'];
+      item.consumable=true;
+      item.useProfile=useProfile;
+      item.medicine=(doseMedicineFromProfile(useProfile)??itemMedicine(item.name)) as Item['medicine'];
+      item.useAction=typeof model.useAction==='string'?model.useAction:(itemActionCategory(String(model.category??''))??'Usa');
+    }
+  }
   return {...row,items};
 }
 function stale():never{fail(409,'INVENTORY_CHANGED','Borsa modificata. Aggiorna la scheda.');}
