@@ -8,7 +8,7 @@
 // sessions.php/control.php/operations.php. D1 has no FOR UPDATE, so the guards
 // run without row locks; the trainer archive state is not checked (no
 // Cloudflare flow sets it — activity-day.ts precedent). The request/decide/
-// reconcile endpoints complete the module (see TRAINING_IMPLEMENTATION_STATUS.md).
+// reconcile endpoints complete the module.
 
 import {fail,hash,membershipSQL,type Member} from './auth.ts';
 import {trainerInBattle} from './locations.ts';

@@ -1,6 +1,5 @@
 // GET payload assembly for /api/progression/{me,pokemon/:id,trainer/:id} (3.01).
 // PHP contract: public/api/progression.php (pokelar_progression_payload, lines 522+);
-// field-by-field mapping in cloudflare/PROGRESSION_SPEC.md sections B.1–B.4.
 // Permissions, ownership and idempotency live in the router; this module only reads.
 // Pure helpers come from progression-planner.ts / battle-progression-helpers.ts.
 

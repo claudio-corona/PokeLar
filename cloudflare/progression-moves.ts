@@ -1,4 +1,4 @@
-// Move options for progression (spec PROGRESSION_SPEC.md §B.5, PHP
+// Move options for progression (legacy PHP spec §B.5, PHP
 // pokelar_move_options progression.php:410-470). Shared by the GET `moves`
 // section and the learn action. Pure D1 reads only; no writes.
 

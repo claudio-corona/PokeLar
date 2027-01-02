@@ -1,5 +1,5 @@
 import {evaluateCraftRoll} from './battle-craft-rules.ts';
-import table from '../database/seeds/activities/FORAGING_TABLES.json' with {type:'json'};
+import table from './seeds/FORAGING_TABLES.json' with {type:'json'};
 import {trainerSkillEntries} from '../src/data/pokeroleSkills.ts';
 import {fail,hash,type Member} from './auth.ts';
 import {equippedModuleLevel,type Module} from './devices.ts';

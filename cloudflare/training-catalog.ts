@@ -3,8 +3,7 @@
 // public/api/campaign_activity_training_api.php, including the per-entry
 // session projection and the suspended flag. Read-only projection: never
 // creates daily rows, never mutates the clock (PHP parity, line 89 of
-// campaign_activities.php). Cutover is intentionally omitted (see
-// TRAINING_IMPLEMENTATION_STATUS.md §5): the ready path is the only path.
+// campaign_activities.php). Cutover is intentionally omitted (legacy cutover decision): the ready path is the only path.
 
 import {fail,type Member} from './auth.ts';
 import {trainerInBattle} from './locations.ts';

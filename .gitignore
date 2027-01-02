@@ -27,3 +27,4 @@ dist-cloudflare/
 .wrangler/
 .dev.vars*
 cloudflare/.npm-cache/
+*.tsbuildinfo

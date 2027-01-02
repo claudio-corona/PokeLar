@@ -1,6 +1,6 @@
 import {masterCraftingStations} from './crafting-catalogue.ts';
-import table from '../database/seeds/activities/FORAGING_TABLES.json' with {type:'json'};
-import catalogue from '../database/seeds/activities/CATALOGO_RIFERIMENTI.json' with {type:'json'};
+import table from './seeds/FORAGING_TABLES.json' with {type:'json'};
+import catalogue from './seeds/CATALOGO_RIFERIMENTI.json' with {type:'json'};
 import {fail,membershipSQL,type Member} from './auth.ts';
 
 type Slot={group?:string;slug?:string;quantity:number;d10:number};

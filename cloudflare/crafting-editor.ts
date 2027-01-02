@@ -1,4 +1,4 @@
-import references from '../database/seeds/activities/CATALOGO_RIFERIMENTI.json' with {type:'json'};
+import references from './seeds/CATALOGO_RIFERIMENTI.json' with {type:'json'};
 import {fail,membershipSQL,type Member} from './auth.ts';
 import {craftingModelSQL,craftingRecipes,craftingSpecializations,editableCraftingFormula,type ItemModel} from './crafting-catalogue.ts';
 

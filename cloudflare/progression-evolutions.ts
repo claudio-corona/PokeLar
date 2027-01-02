@@ -1,4 +1,4 @@
-// Mega sheet + shared evolution battle block (spec B.2/B.3, PROGRESSION_SPEC.md).
+// Mega sheet + shared evolution battle block (legacy mega/evolution contract).
 // PHP contract: public/api/pokemon_mega.php — catalog :43-72, options :74-105,
 // profile validation :107-136, sheet summary :138-170, preview build :241-248 —
 // plus the shared battle block public/api/pokemon_evolution.php:220-234 and

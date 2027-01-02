@@ -1,6 +1,6 @@
-import recipeSeed from '../database/seeds/activities/RICETTE.json' with {type:'json'};
-import stationSeed from '../database/seeds/activities/POSTAZIONI.json' with {type:'json'};
-import referenceSeed from '../database/seeds/activities/CATALOGO_RIFERIMENTI.json' with {type:'json'};
+import recipeSeed from './seeds/RICETTE.json' with {type:'json'};
+import stationSeed from './seeds/POSTAZIONI.json' with {type:'json'};
+import referenceSeed from './seeds/CATALOGO_RIFERIMENTI.json' with {type:'json'};
 import {fail,type Member} from './auth.ts';
 import {bag} from './inventory.ts';
 import {interactionScene} from './locations.ts';

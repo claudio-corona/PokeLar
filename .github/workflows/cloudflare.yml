@@ -4,16 +4,8 @@ on:
     branches: [cloudflare]
   workflow_dispatch:
     inputs:
-      import_content:
-        description: Sincronizza contenuti verificati dal dump privato
-        type: boolean
-        default: false
       audit_maps:
         description: Verifica le planimetrie D1 e R2 in sola lettura
-        type: boolean
-        default: false
-      restore_media:
-        description: Recupera uploads.zip dal bucket privato di staging
         type: boolean
         default: false
       prepare_d1:
@@ -49,23 +41,8 @@ jobs:
           npx tsc -p cloudflare
           node tests/cam_session_client.mjs
           node cloudflare/smoke.mjs
-          php -l cloudflare/export.php
           npm run build:cloudflare
           npx --yes wrangler@4.50.0 deploy --dry-run
-      - name: Verify conversion on disposable MariaDB
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IMPORT_INITIAL_DATA: verify
-          SAVE_BASELINE: ${{ inputs.import_content && 'yes' || 'no' }}
-        run: bash cloudflare/staging.sh
-      - name: Reconcile staging content
-        if: github.event_name == 'workflow_dispatch' && inputs.import_content
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          PREPARE_D1: 'yes'
-          IMPORT_INITIAL_DATA: content
-        run: bash cloudflare/staging.sh
       - name: Audit staging maps
         if: github.event_name == 'workflow_dispatch' && inputs.audit_maps
         env:
@@ -99,22 +76,12 @@ jobs:
           console.log('Mappe D1',maps.length,'complete',complete,'senza originale',maps.filter(m=>!m.original).length,
             'senza proiezione',maps.filter(m=>!m.player).length,'oggetti R2 verificati',keys.size);
           JS
-      - name: Restore verified staging media
-        if: github.event_name == 'workflow_dispatch' && inputs.restore_media
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          PREPARE_D1: 'yes'
-          IMPORT_INITIAL_DATA: media
-        run: bash cloudflare/staging.sh
       - name: Prepare D1 and optionally publish the Worker
         if: github.event_name == 'workflow_dispatch' && (inputs.prepare_d1 || inputs.publish_worker)
         env:
-          GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           PREPARE_D1: 'yes'
           PUBLISH_WORKER: ${{ inputs.publish_worker && 'yes' || 'no' }}
-          IMPORT_INITIAL_DATA: ${{ vars.POKELAR_CF_INITIAL_IMPORT || 'no' }}
         run: bash cloudflare/staging.sh
       - name: Verify staging health and anonymous access
         if: github.event_name == 'workflow_dispatch' && inputs.publish_worker

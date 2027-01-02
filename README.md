@@ -2,7 +2,7 @@
 
 PWA per gestire campagne Pokérole, schede, esplorazione e combattimenti dalle viste Master e giocatore.
 
-Il ramo `cloudflare` usa React 19, TypeScript, Vite, Tailwind, Workers con Hono, D1, R2 e Durable Objects. La migrazione è parziale.
+App nativa Cloudflare: React 19, TypeScript, Vite, Tailwind, Workers con Hono, D1, R2 e Durable Objects. Il ramo `cloudflare` è il riferimento per lo sviluppo; la migrazione dal vecchio ambiente PHP/MariaDB è chiusa.
 
 ## Sviluppo locale
 
@@ -28,4 +28,4 @@ Aprire `http://localhost:3000`. Vite avvia il frontend. Per login e dati serve a
 
 `wrangler.jsonc` punta allo staging. I push eseguono solo verifiche. La preparazione di D1 richiede un avvio manuale. La pubblicazione del Worker è manuale e richiede autorizzazione.
 
-[Stato](STATUS.md) · [Roadmap](ROADMAP.md) · [Agenti](AGENTS.md) · [Architettura](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [Regole](docs/GAME_RULES.md) · [UI Silph](SILPH_UI_GUIDELINES.md)
+[Stato](STATUS.md) · [Roadmap](ROADMAP.md) · [Agenti](AGENTS.md) · [Architettura](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [Regole](docs/GAME_RULES.md) · [Collaudo Cloudflare](docs/COLLAUDO_CLOUDFLARE.md)

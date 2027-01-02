@@ -2,7 +2,7 @@
 //
 // PHP contract: public/api/progression.php:806-1156 (pokelar_progression_service).
 // Pipeline order, permission gates and user-facing Italian texts follow the PHP
-// verbatim. Storage/layout decisions are documented in PROGRESSION_SPEC.md, section D:
+// verbatim. Storage/layout decisions (legacy spec, section D):
 //   D.1  trainer TP is never persisted; trainer spends validate against 0 points
 //        (PHP parity, progression.php:892) — retrain on a trainer always answers
 //        "Training Points insufficienti.";

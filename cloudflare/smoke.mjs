@@ -3137,7 +3137,7 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
 // Use the same catalogue profiles as the import, with distinct per-card move IDs.
 {
   sql.exec('SAVEPOINT scene_moves');
-  const catalogue=(await import('../packages/mosse-v2-v3/completamento/01_profili.json',{with:{type:'json'}})).default;
+  const catalogue=(await import('./move-profiles/completamento.json',{with:{type:'json'}})).default;
   const moves=new Map();
   for(const record of catalogue.filter(r=>['taunt','torment','imprison','last-resort','power-swap','skill-swap','conversion','grudge','thrash','future-sight'].includes(r.slug))){
     const base=record.mechanics.mechanics[0];
@@ -3146,7 +3146,7 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
       name_it:record.name,target:record.target,mechanics_json:JSON.stringify(record.mechanics)}));
     moves.set(record.slug,{moveId,name:record.name,category:base.category,isPrepared:true,isLearned:true});
   }
-  const wishProfile=(await import('../packages/mosse-v2-v3/v6/04_profili_runtime.json',{with:{type:'json'}})).default.find(p=>p.slug==='wish');
+  const wishProfile=(await import('./move-profiles/runtime-v6.json',{with:{type:'json'}})).default.find(p=>p.slug==='wish');
   sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(100258,JSON.stringify({id:100258,slug:'wish',
     target:'Chi la usa o un alleato',mechanics_json:JSON.stringify(wishProfile.mechanics)}));
   moves.set('wish',{moveId:100258,name:'Desiderio',category:'Supporto',accuracyFormula:'Volontà + Canalizzazione',isPrepared:true,isLearned:true});
@@ -3262,7 +3262,7 @@ sql.prepare('INSERT INTO battle_move_catalog VALUES (?,?)').run(880,JSON.stringi
 // Canonical V6 profiles must go through the Worker, including the split multi-target resolution.
 {
   sql.exec('SAVEPOINT advanced_moves');
-  const catalogue=(await import('../packages/mosse-v2-v3/v6/04_profili_runtime.json',{with:{type:'json'}})).default;
+  const catalogue=(await import('./move-profiles/runtime-v6.json',{with:{type:'json'}})).default;
   const moves=new Map();
   for(const [slug,target] of Object.entries({
     stockpile:'Chi la usa',swallow:'Chi la usa','aqua-ring':'Chi la usa',ingrain:'Chi la usa',

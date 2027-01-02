@@ -1,2 +1,0 @@
-ALTER TABLE trainer_pokemon
-  ADD COLUMN IF NOT EXISTS training_points INT UNSIGNED NOT NULL DEFAULT 0;
