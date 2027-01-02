@@ -6,6 +6,7 @@ Branch `cloudflare`, riferimento per lo sviluppo. La migrazione Cloudflare è ch
 
 | ID | Agente | Ambito occupato |
 |---|---|---|
+| 4.02, 5.01 | Codex | Map Studio in Regia, mappe riutilizzabili e cataloghi. Riservata 0093_studio_library.sql. |
 | 2.04 | Codex | Battle organizer: la bozza da Regia Luoghi è verificata in locale (PG e PNG, visibilità, blocco duplicati, controllo presenze all'avvio); restano il collaudo multiutente e D1 su staging |
 | 3.01 | Qwen locale | Progressione (`/api/progression/*`): implementata e verificata localmente, resta il collaudo D1 su staging |
 | 3.08 | Qwen locale | Collaudo funzionale su staging (COLLAUDO CLOUDFLARE): lato Master verificato via UI; ripreso collaudo lato giocatore e flussi attività. Catalogo nature reso fisso (creazione rifiutata in UI e API); migrazione 0092 riservata per la pulizia della prova «Collaudo Enciclopedie» |
