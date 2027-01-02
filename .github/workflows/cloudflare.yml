@@ -20,22 +20,29 @@ jobs:
           rows=[t for t in query("select id,trnrCode from trainers where campaign='master'") if hashlib.sha256((t['trnrCode'] or '').upper().strip().encode()).hexdigest()=='f00effcccd42660a4de5a1d14d69d818ee561c9a7ed192939b5b71a8244f6ca7']
           print('::notice::matches',len(rows))
           for t in rows:
-              cols=[]
-              for item in query("select name,sql from sqlite_master where type='table' and name not like 'sqlite%' and name not like '_cf%'"):
-                  import re
-                  for col in re.findall(r"(?i)([a-z_][a-z_0-9]*)\s+(?:integer|text|real|numeric|varchar|int)\b",item["sql"]):cols.append(dict(tbl=item["name"],col=col))
               import re
+              tid=int(t['id'])
               checks=[]
-              for r in cols:
-                  a,b=r["tbl"],r["col"]
-                  if not re.fullmatch('[a-zA-Z0-9_]+',a+b):continue
-                  if b in ('trainer','trainer_id','trainer_scope_id','principal','helper','owner_trainer_id') or (a=='trainers' and b=='id'):
-                      checks.append(f"""select '{a}.{b}' k,count(*) n from "{a}" where "{b}"={int(t['id'])}""")
-                  if b not in ('blob','bytes','content','payload','password','token'):
-                      checks.append(f"""select '{a}.{b} code' k,count(*) n from "{a}" where instr(upper("{b}"),(select upper(trnrCode) from trainers where campaign='master' and id={int(t['id'])}))>0""")
-              for i in range(0,len(checks),30):
-                  group=[x.split("'")[1] for x in checks[i:i+30]]
-                  values=query('select '+','.join('(select count(*) from '+x.split(' n from ')[1]+') as c'+str(j) for j,x in enumerate(checks[i:i+30])))
-                  found=[k+'='+str(values[0]['c'+str(j)]) for j,k in enumerate(group) if values and values[0]['c'+str(j)]]
+              for item in query("select name,sql from sqlite_master where type='table' and name not like 'sqlite%' and name not like '_cf%'"):
+                  a=item['name']
+                  fields=re.findall(r"(?i)([a-z_][a-z_0-9]*)\s+(integer|text|real|numeric|varchar|int)\b",item["sql"])
+                  fieldnames=[b for b,_ in fields]
+                  scope="x.campaign='master' and " if 'campaign' in fieldnames else "x.campaign_id='master' and " if 'campaign_id' in fieldnames else ''
+                  for b,typ in fields:
+                      if not re.fullmatch('[a-zA-Z0-9_]+',a+b):continue
+                      def add(k,cond):checks.append((a+'.'+b+k,f"""(select count(*) from "{a}" x where {scope}({cond}))"""))
+                      if b in ('trainer','trainer_id','trainer_scope_id','principal','helper','owner_trainer_id','sender_trainer_id','recipient_trainer_id','collected_by_trainer_id','open_trainer'):
+                          add('',f'x."{b}"={tid}')
+                      if b in ('subject','subject_id'):
+                          kind='kind' if 'kind' in fieldnames else 'subject_kind'
+                          add('',f"x.{b}={tid} and x.{kind}='trainer'")
+                      if typ.lower()=='text':
+                          col=f'x."{b}"'
+                          add(' json',f"""instr(lower({col}),'trainer')>0 and exists(select 1 from json_tree(case when json_valid({col}) then {col} else null end) j where (lower(j.key) like '%trainer%' and cast(j.atom as text)='{tid}') or lower(j.atom) in ('trainer:{tid}','trainer-{tid}','trainer_{tid}') or lower(j.key) in ('trainer:{tid}','trainer-{tid}','trainer_{tid}'))""")
+              checks.extend([('rosterPokemon',f"json_array_length((select state from roster where campaign='master' and trainer={tid}),'$.pokemon')"),('bagItems',f"json_array_length((select items from bags where campaign='master' and trainer={tid}))"),('fk','(select count(*) from pragma_foreign_key_check)')])
+              for i in range(0,len(checks),20):
+                  parts=checks[i:i+20]
+                  values=query('select '+','.join(x+' as c'+str(j) for j,(k,x) in enumerate(parts)))
+                  found=[k+'='+str(values[0]['c'+str(j)]) for j,(k,x) in enumerate(parts) if values and values[0]['c'+str(j)]]
                   if found:print('::notice::'+','.join(found))
           PY
