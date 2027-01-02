@@ -20,7 +20,7 @@ jobs:
               return json.load(urllib.request.urlopen(req))['result'][0]['results']
           rows=[t for t in query("select id,trnrCode from trainers where campaign='master'") if hashlib.sha256((t['trnrCode'] or '').upper().strip().encode()).hexdigest()=='f00effcccd42660a4de5a1d14d69d818ee561c9a7ed192939b5b71a8244f6ca7']
           print('::notice::matches',len(rows))
-          import time
+          import time,re
           assert not rows
           groups=query("""select cast(record->>'$.trainer_id' as integer) tid,count(*) n from legacy_excluded_effects e where campaign='master' and not exists(select 1 from trainers t where t.campaign=e.campaign and t.id=e.record->>'$.trainer_id') group by 1""")
           print('::notice::Orphan group sizes',[x['n'] for x in groups])
