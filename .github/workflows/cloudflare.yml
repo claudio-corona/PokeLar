@@ -22,18 +22,11 @@ jobs:
           for t in rows:
               import re
               tid=int(t['id'])
-              print('::notice::',query(f"""select count(*) equipped,count(h.trainer) assigned from bags b,json_each(b.items) i,json_each(i.value,'$.equippedTo') e left join holders h on h.campaign=b.campaign and h.pokemon=e.value->>'$.pokemonId' where b.campaign='master' and b.trainer={tid}"""))
-              results=[]
-              for item in query("select name,sql from sqlite_master where type='table' and name not like 'sqlite%' and name not like '_cf%'"):
-                  a=item['name']
-                  fields=re.findall(r"(?i)([a-z_][a-z_0-9]*)\s+(?:text|varchar)\b",item["sql"])
-                  for b in fields:
-                      if re.fullmatch('[a-zA-Z0-9_]+',a+b):
-                          results.append((a+'.'+b,f"""(select count(*) from "{a}" where instr(lower("{b}"),(select lower(name) from trainers where campaign='master' and id={tid}))>0)"""))
-              report=[]
-              for i in range(0,len(results),24):
-                  parts=results[i:i+24]
-                  values=query('select '+','.join(x+' as c'+str(j) for j,(k,x) in enumerate(parts)))[0]
-                  report.extend([k+'='+str(values['c'+str(j)]) for j,(k,x) in enumerate(parts) if values['c'+str(j)]])
-              print('::notice::',report)
+              q=f"""select i.value item,e.value equip,other.items inventory,h.trainer owner,t.name=(select name from trainers where campaign='master' and id={tid}) sameName from bags b,json_each(b.items) i,json_each(i.value,'$.equippedTo') e join holders h on h.campaign=b.campaign and h.pokemon=e.value->>'$.pokemonId' join trainers t on t.campaign=h.campaign and t.id=h.trainer left join bags other on other.campaign=h.campaign and other.trainer=h.trainer where b.campaign='master' and b.trainer={tid}"""
+              for row in query(q):
+                  i=json.loads(row['item'])
+                  p=json.loads(row['equip'])['pokemonId']
+                  linked=[x for x in json.loads(row['inventory']) if any(int(y['pokemonId'])==int(p) for y in x.get('equippedTo',[]))]
+                  print('::notice::',row['sameName'],len(linked),[k for k in i.keys() if re.fullmatch('[a-zA-Z_]+',k)],[k for k in i.keys() if linked and i[k]==linked[0].get(k) and re.fullmatch('[a-zA-Z_]+',k)])
+              print('::notice::',query(f"""select count(*) n from trainers where campaign='master' and name=(select name from trainers where campaign='master' and id={tid})"""))
           PY
