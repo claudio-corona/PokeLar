@@ -22,27 +22,19 @@ jobs:
           for t in rows:
               import re
               tid=int(t['id'])
-              checks=[]
-              for item in query("select name,sql from sqlite_master where type='table' and name not like 'sqlite%' and name not like '_cf%'"):
-                  a=item['name']
-                  fields=re.findall(r"(?i)([a-z_][a-z_0-9]*)\s+(integer|text|real|numeric|varchar|int)\b",item["sql"])
-                  fieldnames=[b for b,_ in fields]
-                  scope="x.campaign='master' and " if 'campaign' in fieldnames else "x.campaign_id='master' and " if 'campaign_id' in fieldnames else ''
-                  for b,typ in fields:
-                      if not re.fullmatch('[a-zA-Z0-9_]+',a+b):continue
-                      def add(k,cond):checks.append((a+'.'+b+k,f"""(select count(*) from "{a}" x where {scope}({cond}))"""))
-                      if b in ('trainer','trainer_id','trainer_scope_id','principal','helper','owner_trainer_id','sender_trainer_id','recipient_trainer_id','collected_by_trainer_id','open_trainer'):
-                          add('',f'x."{b}"={tid}')
-                      if b in ('subject','subject_id'):
-                          kind='kind' if 'kind' in fieldnames else 'subject_kind'
-                          add('',f"x.{b}={tid} and x.{kind}='trainer'")
-                      if typ.lower()=='text':
-                          col=f'x."{b}"'
-                          add(' json',f"""instr(lower({col}),'trainer')>0 and exists(select 1 from json_tree(case when json_valid({col}) then {col} else null end) j where (lower(j.key) like '%trainer%' and cast(j.atom as text)='{tid}') or lower(j.atom) in ('trainer:{tid}','trainer-{tid}','trainer_{tid}') or lower(j.key) in ('trainer:{tid}','trainer-{tid}','trainer_{tid}'))""")
-              checks.extend([('rosterPokemon',f"json_array_length((select state from roster where campaign='master' and trainer={tid}),'$.pokemon')"),('bagItems',f"json_array_length((select items from bags where campaign='master' and trainer={tid}))"),('fk','(select count(*) from pragma_foreign_key_check)')])
-              for i in range(0,len(checks),20):
-                  parts=checks[i:i+20]
-                  values=query('select '+','.join(x+' as c'+str(j) for j,(k,x) in enumerate(parts)))
-                  found=[k+'='+str(values[0]['c'+str(j)]) for j,(k,x) in enumerate(parts) if values and values[0]['c'+str(j)]]
-                  if found:print('::notice::'+','.join(found))
+              for a,b in [('legacy_operations','details_json'),('scene_distribution_history','event'),('scene_master_state','data'),('scene_entity_operations','result_json'),('roster','state')]:
+                  paths=set()
+                  def walk(x,path):
+                      if type(x)==list:
+                          for e in x:walk(e,path+'[]')
+                      if type(x)==dict:
+                          for k,v in x.items():
+                              if (('trainer' in k.lower() or k=='id' and 'trainer' in path.lower()) and str(v)==str(tid)) or str(v).lower() in [f'trainer:{tid}',f'trainer-{tid}']:
+                                  paths.add(path+'.'+k+' siblings '+','.join(z for z in x if any(w in z.lower() for w in ['name','trainer','owner','avatar'])))
+                              if type(v) in (dict,list):walk(v,path+'.'+k)
+                  for row in query(f"select {b} v from {a} where campaign='master' and {b} is not null"):
+                      walk(json.loads(row['v']),'$')
+                  for x in paths:
+                      if re.fullmatch(r'[a-zA-Z_$.,\[\] ]+',x):print('::notice::'+a+' '+x)
+              print('::notice::',query(f"select (select count(*) from scene_entity_operations where campaign='master' and trainer_id<>{tid} and result_json like '%trainer%') other_ops,(select count(*) from messages where campaign='master' and recipient_trainer_id={tid} and sender_trainer_id is null) frombase"))
           PY
