@@ -44,7 +44,7 @@ export function saveModuleRoll(
 
   memoryRolls.set(normId, record);
 
-  // Registra su MariaDB in background per storico Master & multi-dispositivo
+  // Registra su D1 in background per storico Master & multi-dispositivo
   record.persisted = logDiceRollToCloudDb({
     moduleId: normId,
     actionName: actionName || `Prova Modulo ${normId}`,

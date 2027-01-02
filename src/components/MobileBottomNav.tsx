@@ -260,7 +260,7 @@ export function MobileMoreView({
                 className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Aggiorna Dati da MariaDB</span>
+                <span>Aggiorna Dati da D1</span>
               </button>
             )}
           </div>

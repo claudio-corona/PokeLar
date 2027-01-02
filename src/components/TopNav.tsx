@@ -196,7 +196,7 @@ export function TopNav({
                     pokelarAudio.playClick();
                     onRefreshData();
                   }}
-                  title="Aggiorna dati da MariaDB"
+                  title="Aggiorna dati da D1"
                   className="shrink-0 px-1.5 py-1 rounded-md text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer border bg-slate-950/70 hover:bg-slate-800 text-slate-300 border-slate-700/80"
                 >
                   <RefreshCw className="w-3 h-3 text-cyan-400" />

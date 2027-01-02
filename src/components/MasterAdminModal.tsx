@@ -290,7 +290,7 @@ interface Resource {
 
 async function catalog(key: keyof db.CloudMasterBootstrap['encyclopedias']): Promise<RecordData[]> {
   const data = (await db.fetchMasterBootstrapFromCloudDb(true))?.encyclopedias[key];
-  if (!Array.isArray(data)) throw new Error('Catalogo MariaDB non disponibile.');
+  if (!Array.isArray(data)) throw new Error('Catalogo D1 non disponibile.');
   return data;
 }
 

@@ -86,11 +86,11 @@ export function MasterResponseCard({
       if (dbRes?.tiers && Object.keys(dbRes.tiers).length > 0) {
         setTiers(completeMasterTiers(dbRes.tiers));
         setIsLiveFromDb(true);
-        setLastUpdated(dbRes.lastUpdated || 'Live MariaDB');
+        setLastUpdated(dbRes.lastUpdated || 'Live D1');
       } else {
         setTiers({});
         setIsLiveFromDb(false);
-        setLastUpdated('Risposte MariaDB non disponibili');
+        setLastUpdated('Risposte D1 non disponibili');
       }
       if (!silent) {
         pokelarAudio.playSuccessChirp();
@@ -130,7 +130,7 @@ export function MasterResponseCard({
         if (dbRes?.tiers && Object.keys(dbRes.tiers).length > 0) {
           setTiers(completeMasterTiers(dbRes.tiers));
           setIsLiveFromDb(true);
-          setLastUpdated(dbRes.lastUpdated || 'Live MariaDB');
+          setLastUpdated(dbRes.lastUpdated || 'Live D1');
         }
       })
       .catch(() => {});
@@ -261,7 +261,7 @@ export function MasterResponseCard({
           {isLiveFromDb ? (
             <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-950/90 text-cyan-300 border border-cyan-500/40 flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-              MariaDB Cloudways: <strong>{normId}</strong>
+              Database D1: <strong>{normId}</strong>
             </span>
           ) : (
             <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-750 flex items-center gap-1">
@@ -274,7 +274,7 @@ export function MasterResponseCard({
           onClick={() => loadMasterData(false)}
           disabled={isRefreshing}
           className={`px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-750 ${colorStyles.btnHover} text-[10px] font-mono text-cyan-300 flex items-center gap-1 transition-all active:scale-95 disabled:opacity-50`}
-          title="Aggiorna le risposte del Master dal database MariaDB"
+          title="Aggiorna le risposte del Master dal database D1"
         >
           <RefreshCw className={`w-3 h-3 text-cyan-400 ${isRefreshing ? 'animate-spin' : ''}`} />
           <span>{isRefreshing ? 'Lettura...' : 'Aggiorna Dati'}</span>

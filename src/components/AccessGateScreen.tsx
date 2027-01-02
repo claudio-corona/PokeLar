@@ -55,7 +55,7 @@ export function AccessGateScreen({
           </div>
           <div>
             <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-cyan-400">
-              Silph Corporation · MariaDB
+              Silph Corporation · D1
             </div>
             <h1 className="text-lg font-bold text-white tracking-tight">
               PokéLar 3.0

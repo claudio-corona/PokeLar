@@ -214,7 +214,7 @@ export function DexTouchScreen({
   const [inspectPokemon, setInspectPokemon] = useState<PokemonOnlineDetails | null>(null);
   const [isLoadingInspect, setIsLoadingInspect] = useState(false);
 
-  // Refresh the encounter and its authorization from MariaDB
+  // Refresh the encounter and its authorization from D1
   const loadMasterDexTarget = async (silent: boolean = false) => {
     if (!silent) setIsRefreshing(true);
     try {
@@ -279,13 +279,13 @@ export function DexTouchScreen({
     const data = await fetchMasterBootstrapFromCloudDb();
     setCatalog(data);
     const rows = data?.encyclopedias.species;
-    if (!rows) throw new Error('Catalogo specie MariaDB non disponibile.');
+    if (!rows) throw new Error('Catalogo specie D1 non disponibile.');
     const value = query.trim().toLowerCase();
     const dex = /^#?\d+$/.test(value) ? '#' + value.replace('#', '').padStart(3, '0') : null;
     const found = (speciesId == null ? undefined : rows.find((row) => row.id === speciesId))
       ?? rows.find((row) => [row.catalogName, row.name, row.formName].some((name) => name?.toLowerCase() === value))
       ?? rows.find((row) => row.dexNumber === (dex ?? number));
-    if (!found) throw new Error('Specie assente nel catalogo MariaDB.');
+    if (!found) throw new Error('Specie assente nel catalogo D1.');
     return found;
   };
 
@@ -453,7 +453,7 @@ export function DexTouchScreen({
                   </span>
                 ) : (
                   <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
-                    Nessun bersaglio MariaDB
+                    Nessun bersaglio D1
                   </span>
                 )}
               </div>
@@ -464,7 +464,7 @@ export function DexTouchScreen({
                   onClick={() => loadMasterDexTarget(false)}
                   disabled={isRefreshing}
                   className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-750 text-[10px] font-mono text-cyan-300 flex items-center gap-1 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-                  title="Aggiorna la lettura del bersaglio da MariaDB senza ricaricare la pagina"
+                  title="Aggiorna la lettura del bersaglio da D1 senza ricaricare la pagina"
                 >
                   <RefreshCw className={`w-3 h-3 text-cyan-400 ${isRefreshing ? 'animate-spin' : ''}`} />
                   <span>{isRefreshing ? 'Lettura...' : 'Aggiorna Dati'}</span>
@@ -536,11 +536,11 @@ export function DexTouchScreen({
               {hasTrainer ? (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                  MariaDB collegato
+                  D1 collegato
                 </span>
               ) : (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-slate-950 text-slate-400 border border-slate-800">
-                  Catalogo MariaDB
+                  Catalogo D1
                 </span>
               )}
             </div>
@@ -567,7 +567,7 @@ export function DexTouchScreen({
                       ? 'bg-cyan-900/50 text-cyan-300 border-cyan-500/40 animate-pulse'
                       : 'bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border-cyan-500/40 hover:border-cyan-400 shadow-sm'
                   }`}
-                  title="Aggiorna il Pokédex da MariaDB"
+                  title="Aggiorna il Pokédex da D1"
                 >
                   <RefreshCw className={`w-3 h-3 ${isRefreshingPokedex ? 'animate-spin text-cyan-300' : 'text-cyan-400'}`} />
                   <span>{isRefreshingPokedex ? 'Caricamento...' : 'Aggiorna Pokédex'}</span>

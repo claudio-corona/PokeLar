@@ -605,11 +605,11 @@ export function DiceSimulatorModal({
               </div>
             </div>
 
-            {/* MariaDB Roll Log Confirmation */}
+            {/* D1 Roll Log Confirmation */}
             <div className="p-2 bg-emerald-950/40 rounded-lg border border-emerald-500/30 flex items-center justify-between text-[11px] font-mono text-emerald-300">
               <span className="flex items-center gap-1.5">
                 <Database className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Registrato su MariaDB · <strong>Registro Tiri</strong></span>
+                <span>Registrato su D1 · <strong>Registro Tiri</strong></span>
               </span>
               <span className="text-[10px] text-emerald-400/80">
                 {lastLoggedStatus ? '✓ Salvato' : 'Sincronizzazione in corso...'}
@@ -636,7 +636,7 @@ export function DiceSimulatorModal({
                   </div>
                 </div>
 
-                {/* Master Live Response from MariaDB according to roll successes */}
+                {/* Master Live Response from D1 according to roll successes */}
                 {MASTER_MODULE_DEFINITIONS[currentModule.id.toUpperCase()] && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-mono text-cyan-400 font-bold px-1">

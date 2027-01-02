@@ -280,7 +280,7 @@ export function BorsaTouchScreen({
           onRefreshMasterEncyclopedias ? Promise.resolve(onRefreshMasterEncyclopedias()).catch(() => {}) : Promise.resolve()
         ]);
         pokelarAudio.playSuccessChirp();
-        setRefreshSuccess('Sincronizzato con MariaDB');
+        setRefreshSuccess('Sincronizzato con D1');
         setSyncStatus('synced');
         const now = new Date();
         setLastSyncTime(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
@@ -581,7 +581,7 @@ export function BorsaTouchScreen({
           {syncStatus === 'synced' ? (
             <div className="flex items-center gap-1.5 text-emerald-400">
               <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-              <span>Sincronizzato con MariaDB {lastSyncTime && `(ore ${lastSyncTime})`}</span>
+              <span>Sincronizzato con D1 {lastSyncTime && `(ore ${lastSyncTime})`}</span>
             </div>
           ) : trainerStatus ? (
             <div className="flex items-center gap-1.5 text-emerald-400">
@@ -972,7 +972,7 @@ export function BorsaTouchScreen({
                   </h3>
                   <p className="text-[10px] text-slate-400 font-mono">
                     {hasMasterEncItems
-                      ? `${unifiedEncyclopediaItems.length} strumenti · MariaDB`
+                      ? `${unifiedEncyclopediaItems.length} strumenti · D1`
                       : catalog.length > 0
                         ? `${unifiedEncyclopediaItems.length} strumenti ("Catalogo strumenti" + campagna)`
                         : `${unifiedEncyclopediaItems.length} strumenti base Pokérole GDR`}
@@ -1057,7 +1057,7 @@ export function BorsaTouchScreen({
                               setAddModalItem(entry);
                             }}
                             className="min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                            title="Aggiungi in Borsa e salva su MariaDB"
+                            title="Aggiungi in Borsa e salva su D1"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Borsa</span>
@@ -1148,7 +1148,7 @@ export function BorsaTouchScreen({
           setTransferError(null);
           if (id === 'pocket' && inventory?.isStackable === false) setTransferQty(1);
         };
-        return <SilphTransferDialog icon={ArrowRightLeft} title={module ? "Trasferisci Modulo" : "Trasferisci Oggetto"} subtitle={module ? "Allenatori PG e PNG" : "TRNR, Zaino, Tasca rapida o Magazzino Silph · MariaDB"}
+        return <SilphTransferDialog icon={ArrowRightLeft} title={module ? "Trasferisci Modulo" : "Trasferisci Oggetto"} subtitle={module ? "Allenatori PG e PNG" : "TRNR, Zaino, Tasca rapida o Magazzino Silph · D1"}
           confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferring}
           canConfirm={Boolean((module || inventory?.dbId) && target && transferQty >= 1 && transferQty <= maximum)}
           onClose={() => setTransferModalItem(null)} onConfirm={handleConfirmTransfer} summary={target && <>

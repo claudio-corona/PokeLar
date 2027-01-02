@@ -212,7 +212,7 @@ export function ComTouchScreen({
         <div className="p-1.5 px-2 bg-emerald-950/40 rounded-lg border border-emerald-500/30 flex items-center justify-between text-[10px] font-mono text-emerald-300">
           <span className="flex items-center gap-1.5 truncate">
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            {loading ? 'Sincronizzazione' : synced ? 'Sincronizzato con Silph/MariaDB' : 'Silph/MariaDB · In attesa'} <strong>COM</strong>
+            {loading ? 'Sincronizzazione' : synced ? 'Sincronizzato con Silph/D1' : 'Silph/D1 · In attesa'} <strong>COM</strong>
           </span>
           <span className="text-[9px] text-slate-400 shrink-0">
             {baseMessages.length + directMessages.length} msg totali

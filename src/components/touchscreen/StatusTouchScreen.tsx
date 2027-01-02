@@ -281,7 +281,7 @@ export function StatusTouchScreen({
               disabled={isSyncing}
               className="silph-tasto-menu disabled:opacity-50"
               aria-label="Aggiorna"
-              title="Ricarica da MariaDB"
+              title="Ricarica da D1"
             >
               <RotateCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Aggiorna</span>
@@ -345,7 +345,7 @@ export function StatusTouchScreen({
             </div>
             <div className="flex items-center gap-2 text-slate-300">
               <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>Lettura e salvataggio su MariaDB (HP, WILL, Attributi, Sociali, Skill)</span>
+              <span>Lettura e salvataggio su D1 (HP, WILL, Attributi, Sociali, Skill)</span>
             </div>
           </div>
 
@@ -457,7 +457,7 @@ export function StatusTouchScreen({
                 onClick={() => handleModifyHp(-1)}
                 disabled={hp <= 0 || isSyncing}
                 className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-850 text-rose-300 border border-slate-800 flex items-center justify-center font-mono font-bold text-base cursor-pointer disabled:opacity-40 transition-colors"
-                title="Sottrai 1 HP (Salva su MariaDB)"
+                title="Sottrai 1 HP (Salva su D1)"
               >
                 -
               </button>
@@ -468,7 +468,7 @@ export function StatusTouchScreen({
                 onClick={() => handleModifyHp(1)}
                 disabled={hp >= hpMax || isSyncing}
                 className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-850 text-rose-300 border border-slate-800 flex items-center justify-center font-mono font-bold text-base cursor-pointer disabled:opacity-40 transition-colors"
-                title="Aggiungi 1 HP (Salva su MariaDB)"
+                title="Aggiungi 1 HP (Salva su D1)"
               >
                 +
               </button>
@@ -506,7 +506,7 @@ export function StatusTouchScreen({
                 onClick={() => handleModifyWill(-1)}
                 disabled={will <= 0 || isSyncing}
                 className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-850 text-purple-300 border border-slate-800 flex items-center justify-center font-mono font-bold text-base cursor-pointer disabled:opacity-40 transition-colors"
-                title="Sottrai 1 WILL (Salva su MariaDB)"
+                title="Sottrai 1 WILL (Salva su D1)"
               >
                 -
               </button>
@@ -517,7 +517,7 @@ export function StatusTouchScreen({
                 onClick={() => handleModifyWill(1)}
                 disabled={will >= willMax || isSyncing}
                 className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-850 text-purple-300 border border-slate-800 flex items-center justify-center font-mono font-bold text-base cursor-pointer disabled:opacity-40 transition-colors"
-                title="Aggiungi 1 WILL (Salva su MariaDB)"
+                title="Aggiungi 1 WILL (Salva su D1)"
               >
                 +
               </button>

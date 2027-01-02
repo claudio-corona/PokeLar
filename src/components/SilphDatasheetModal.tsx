@@ -272,7 +272,7 @@ export function SilphDatasheetModal({
     });
   }, [combinedItems, itemSearch, selectedItemCategory]);
 
-  // Legenda combinata Proprietà & Commenti delle Mosse (MariaDB e glossario Pokérole IT)
+  // Legenda combinata Proprietà & Commenti delle Mosse (D1 e glossario Pokérole IT)
   const mergedMovePropertyLegend = useMemo(() => {
     const out: Array<{ label: string; comment: string; isFromCatalog?: boolean }> = [];
     const seen = new Set<string>();
@@ -557,7 +557,7 @@ export function SilphDatasheetModal({
             onClick={handleManualMasterRefresh}
             disabled={isRefreshingMaster}
             className="ml-auto flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-semibold font-mono whitespace-nowrap bg-cyan-950/60 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
-            title="Ricarica i cataloghi da MariaDB"
+            title="Ricarica i cataloghi da D1"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingMaster ? 'animate-spin' : ''}`} />
             <span>{isRefreshingMaster ? 'Aggiornamento...' : 'Aggiorna da Master'}</span>
@@ -1054,7 +1054,7 @@ export function SilphDatasheetModal({
               )}
               <span className={isMasterWarehouseLive ? 'text-cyan-300 font-semibold' : 'text-emerald-300 font-semibold'}>
                 {isMasterWarehouseLive
-                  ? `MariaDB · ${warehouseItems.length} articoli`
+                  ? `D1 · ${warehouseItems.length} articoli`
                   : `${warehouseItems.length} articoli di reparto`}
               </span>
             </div>
@@ -1138,7 +1138,7 @@ export function SilphDatasheetModal({
                             title={
                               item.scortaIniziale <= 0
                                 ? 'Scorta esaurita nel Magazzino Silph'
-                                : 'Preleva nella Borsa e aggiorna la scorta su MariaDB'
+                                : 'Preleva nella Borsa e aggiorna la scorta su D1'
                             }
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -1273,7 +1273,7 @@ export function SilphDatasheetModal({
                 <>
                   <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   <span className="text-cyan-300 font-semibold">
-                    MariaDB · {mensaItems.length} voci
+                    D1 · {mensaItems.length} voci
                   </span>
                 </>
               ) : (
@@ -1559,7 +1559,7 @@ export function SilphDatasheetModal({
                 {isMasterMovesLive && <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400" />}
                 <span>
                   {isMasterMovesLive
-                    ? `Collegato a "Enciclopedia Mosse" (MariaDB · agg. ${masterEncyclopedias?.lastUpdated})`
+                    ? `Collegato a "Enciclopedia Mosse" (D1 · agg. ${masterEncyclopedias?.lastUpdated})`
                     : 'Parametri calibrati per GDR Pokérole & Console'}
                 </span>
               </span>
@@ -1843,7 +1843,7 @@ export function SilphDatasheetModal({
               {isMasterAbilitiesLive && <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400" />}
               <span>
                 {isMasterAbilitiesLive
-                  ? `Collegato a "Enciclopedia Abilità" (MariaDB · agg. ${masterEncyclopedias?.lastUpdated})`
+                  ? `Collegato a "Enciclopedia Abilità" (D1 · agg. ${masterEncyclopedias?.lastUpdated})`
                   : 'Regole e inneschi di attivazione per sessioni GDR'}
               </span>
             </span>

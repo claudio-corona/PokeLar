@@ -190,7 +190,7 @@ export async function fetchMasterModuleFromCloudDb(
 }
 
 // =========================================================================
-// PLAYER ENDPOINTS (100% MariaDB)
+// PLAYER ENDPOINTS (100% D1)
 // =========================================================================
 
 export async function fetchMyTrainerFromCloudDb(): Promise<CloudTrainerBundle | null> {

@@ -1546,7 +1546,7 @@ export function PokelarChassis({
                               pokelarAudio.playClick();
                               onRefreshTrainer();
                             }}
-                            title="Ricarica squadra da MariaDB"
+                            title="Ricarica squadra da D1"
                             aria-label="Aggiorna"
                             className="silph-tasto-menu"
                           >
@@ -1994,7 +1994,7 @@ export function PokelarChassis({
                                               onRefreshMasterEncyclopedias();
                                             }}
                                             className="silph-tasto-menu"
-                                            title="Aggiorna le mosse da MariaDB"
+                                            title="Aggiorna le mosse da D1"
                                           >
                                             <RefreshCw className="w-2.5 h-2.5" />
                                             <span>Aggiorna</span>
@@ -2371,7 +2371,7 @@ export function PokelarChassis({
                                               onRefreshMasterEncyclopedias();
                                             }}
                                             className="silph-tasto-menu"
-                                            title="Aggiorna le abilità da MariaDB"
+                                            title="Aggiorna le abilità da D1"
                                           >
                                             <RefreshCw className="w-2.5 h-2.5" />
                                             <span>Aggiorna</span>
@@ -2560,7 +2560,7 @@ export function PokelarChassis({
 
 
                     {transferPkmn && <SilphTransferDialog icon={ArrowRightLeft} title="Trasferisci Pokémon a TRNR"
-                      subtitle="Squadra Pokémon · MariaDB" confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferringPkmn}
+                      subtitle="Squadra Pokémon · D1" confirmLabel="Conferma Trasferimento" busyLabel="Trasferimento…" busy={isTransferringPkmn}
                       canConfirm={Boolean(selectedPkmnTargetFolderId && selectedTargetSlotNum && !isLoadingTargetSlots && !isLoadingPkmnTargets)}
                       onClose={() => setTransferPkmn(null)} onConfirm={handleConfirmTransferPokemon}>
                       <div className={`${silphTransferSummary} flex items-center gap-3`}>

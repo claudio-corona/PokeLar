@@ -228,7 +228,7 @@ export function AddToBagConfirmModal({
       onClose();
     } catch (err: any) {
       pokelarAudio.playFailBeep();
-      setErrorMsg(err?.message || 'Errore durante il salvataggio su MariaDB.');
+      setErrorMsg(err?.message || 'Errore durante il salvataggio su D1.');
     } finally {
       setIsSaving(false);
     }
