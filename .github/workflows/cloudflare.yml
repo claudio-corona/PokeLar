@@ -16,8 +16,19 @@ jobs:
               req=urllib.request.Request('https://api.cloudflare.com/client/v4/accounts/bb314225b3954171a52c740ccb438578/d1/database/5959fbb2-ae2a-44d0-baac-f50b76cf7ae3/query',json.dumps(dict(sql=s,params=p)).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
               return json.load(urllib.request.urlopen(req))['result'][0]['results']
           rows=[t for t in query("select id,trnrCode from trainers where campaign='master'") if hashlib.sha256((t['trnrCode'] or '').upper().strip().encode()).hexdigest()=='f00effcccd42660a4de5a1d14d69d818ee561c9a7ed192939b5b71a8244f6ca7']
-          print('matches',len(rows))
+          print('::notice::matches',len(rows))
           for t in rows:
-              for table in ['holders','members','roster','bags','battle_memberships','trainer_sheets','as_operations']:
-                  print(table,query("select count(*) n from "+table+" where campaign='master' and trainer=?",[t['id']])[0]['n'])
+              cols=query("select m.name tbl,p.name col from sqlite_master m join pragma_table_info(m.name) p where m.type='table' and m.name not like '\\_%' escape '\\' and m.name not like 'sqlite%'")
+              import re
+              checks=[]
+              for r in cols:
+                  a,b=r.values()
+                  if not re.fullmatch('[a-zA-Z0-9_]+',a+b):continue
+                  if b in ('trainer','trainer_id','trainer_scope_id','principal','helper','owner_trainer_id') or (a=='trainers' and b=='id'):
+                      checks.append(f"""select '{a}.{b}' k,count(*) n from "{a}" where "{b}"={int(t['id'])}""")
+                  if b not in ('blob','bytes','content','payload','password','token'):
+                      checks.append(f"""select '{a}.{b} code' k,count(*) n from "{a}" where instr(upper("{b}"),(select upper(trnrCode) from trainers where campaign='master' and id={int(t['id'])}))>0""")
+              for i in range(0,len(checks),40):
+                  found=[str(x['k'])+'='+str(x['n']) for x in query(' union all '.join(checks[i:i+40])) if x['n']]
+                  if found:print('::notice::'+','.join(found))
           PY
