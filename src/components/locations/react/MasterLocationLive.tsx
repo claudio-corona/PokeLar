@@ -1,4 +1,4 @@
-import {StudioButton} from '../../../studio/StudioButton';
+import {StudioPicker} from '../../../studio/StudioButton';
 import {visiblePoll} from '../../../services/visiblePoll';
 import {SilphLiveMaster} from './SilphLive';
 import {SceneSync,sameScene} from '../../../services/sceneSync';
@@ -190,7 +190,7 @@ export function MasterLocationLive({client,readOnly=false,onDirty,campaignId}:{c
    <div className="flex items-center justify-between gap-2"><p role="status" className="text-[11px] text-amber-200">{transferHint}</p>{placement&&<button type="button" className={silphMasterAction} disabled={busy} onClick={()=>setPlacement(null)}>Cambia punto</button>}</div>
  </div>;
  return <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden" aria-label="Sessione in corso Luoghi">
-  <header className="flex shrink-0 flex-wrap items-center gap-2"><MapIcon className="size-5 text-cyan-300"/><h3 className="font-mono text-xs font-bold uppercase text-cyan-200">Regia Luoghi</h3>{loc&&!readOnly&&<StudioButton key={loc} client={client} location={loc} master/>}<span className="text-xs text-slate-400">Sessione in corso</span><button type="button" title="Aggiorna scena" aria-label="Aggiorna scena" className={silphMasterAction+' ml-auto'} disabled={busy} onClick={()=>{if(!working.current)void load().catch(()=>{});}}><RefreshCw className="size-4"/></button></header>
+  <header className="flex shrink-0 flex-wrap items-center gap-2"><MapIcon className="size-5 text-cyan-300"/><h3 className="font-mono text-xs font-bold uppercase text-cyan-200">Regia Luoghi</h3>{loc&&!readOnly&&<StudioPicker key={loc} client={client} location={loc}/>}<span className="text-xs text-slate-400">Sessione in corso</span><button type="button" title="Aggiorna scena" aria-label="Aggiorna scena" className={silphMasterAction+' ml-auto'} disabled={busy} onClick={()=>{if(!working.current)void load().catch(()=>{});}}><RefreshCw className="size-4"/></button></header>
   {error&&<p role="alert" className="text-xs text-amber-200">{error}</p>}
   {(stale||placement!==null&&scene?.revision!==pointRevision)&&<p role="alert" className="text-xs text-amber-200">Scena non aggiornata o destinazione obsoleta. Aggiorna e annulla il punto prima di proseguire.</p>}
   {scene&&preview!==null&&<div className="min-h-0 overflow-y-auto space-y-2 [scrollbar-color:#155e75_#020617]"><button type="button" className={silphMasterAction} onClick={()=>setPreview(null)}>Torna alla vista Master</button><Preview key={preview} client={client} viewer={preview} revision={scene.revision}/></div>}

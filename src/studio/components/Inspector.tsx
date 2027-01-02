@@ -68,6 +68,8 @@ interface InspectorProps {
   brushSize: number;
   activeTerrain: TerrainType;
   activeWall: WallType;
+  floor:string|null; wall:string|null;
+  setFloor:(id:string|null)=>void; setWall:(id:string|null)=>void;
   activeProp: PropType;
   activeCustomPropAssetId: string | null;
   customAssetVersion: number;
@@ -134,7 +136,7 @@ export const Inspector: React.FC<InspectorProps> = ({
   activeTool,
   brushSize,
   activeTerrain,
-  activeWall,
+  activeWall,floor,wall,setFloor,setWall,
   activeProp,
   activeCustomPropAssetId,
   customAssetVersion,
@@ -192,7 +194,7 @@ export const Inspector: React.FC<InspectorProps> = ({
   const glbTargetDexRef = useRef<number>(activePokemonDexId);
   const mapAssetInputRef = useRef<HTMLInputElement>(null);
   const mapAssetIntentRef = useRef<
-    { mode: 'standalone' } | { mode: 'override'; propType: PropType } | { mode: 'singleProp'; propId: string }
+    { mode: 'standalone' } | { mode: 'singleProp'; propId: string }
   >({ mode: 'standalone' });
   const surfaceInputRef = useRef<HTMLInputElement>(null);
   const surfaceIntentRef = useRef<
@@ -296,10 +298,7 @@ export const Inspector: React.FC<InspectorProps> = ({
     [customAssetVersion]
   );
 
-  const activeTerrainSurfaceId =
-    map.surfaceOverrides?.terrain?.[activeTerrain] ?? customMapAssets.getTerrainOverride(activeTerrain);
-  const activeWallSurfaceId =
-    map.surfaceOverrides?.wall?.[activeWall] ?? customMapAssets.getWallOverride(activeWall);
+  const activeTerrainSurfaceId=floor, activeWallSurfaceId=wall;
 
   const filteredDriveItems = useMemo(() => {
     const q = driveQuery.trim().toLowerCase();
@@ -341,20 +340,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         setDriveBusyId((prev) => (prev === surfaceId ? null : prev));
       }
     }
-    customMapAssets.setTerrainOverride(terrain, surfaceId);
-    onPushUndoSnapshot();
-    onMapChange((prev) => {
-      const nextTerrain = { ...(prev.surfaceOverrides?.terrain ?? {}) };
-      if (surfaceId) nextTerrain[terrain] = surfaceId;
-      else delete nextTerrain[terrain];
-      return {
-        ...prev,
-        surfaceOverrides: {
-          ...prev.surfaceOverrides,
-          terrain: nextTerrain,
-        },
-      };
-    });
+    setFloor(surfaceId);
   };
 
   const handleApplyWallSurface = async (wall: WallType, surfaceId: string | null) => {
@@ -373,20 +359,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         setDriveBusyId((prev) => (prev === surfaceId ? null : prev));
       }
     }
-    customMapAssets.setWallOverride(wall, surfaceId);
-    onPushUndoSnapshot();
-    onMapChange((prev) => {
-      const nextWall = { ...(prev.surfaceOverrides?.wall ?? {}) };
-      if (surfaceId) nextWall[wall] = surfaceId;
-      else delete nextWall[wall];
-      return {
-        ...prev,
-        surfaceOverrides: {
-          ...prev.surfaceOverrides,
-          wall: nextWall,
-        },
-      };
-    });
+    setWall(surfaceId);
   };
 
   const handleActivateSurfaceItem = async (surf: Drive3dSurfaceItem) => {
@@ -413,7 +386,9 @@ export const Inspector: React.FC<InspectorProps> = ({
     setAssetImportError(null);
     try {
       const intent = surfaceIntentRef.current;
-      const meta = await customMapAssets.importSurfaceImage(file, intent.kind);
+      const displayName=prompt(intent.kind==='floor'?'Nome terreno':'Nome parete',file.name.replace(/\.[^.]+$/,''))?.trim();
+      if(!displayName)return;
+      const meta = await customMapAssets.importSurfaceImage(file, intent.kind,displayName);
       if (intent.kind === 'floor') {
         await handleApplyTerrainSurface(intent.terrain, meta.id);
       } else {
@@ -428,13 +403,31 @@ export const Inspector: React.FC<InspectorProps> = ({
     }
   };
 
-  const handleActivateDriveItem = async (item: Drive3dItem, asOverride = false) => {
+  function palette(kind:'floor'|'wall'){
+    const ground=kind==='floor', selected=ground?floor:wall;
+    const entries=[...(ground?customFloorSurfaces:customWallSurfaces),...filteredDriveSurfaces];
+    if(!ground&&activeWall===WallType.NONE)return null;
+    return <div className="space-y-2 border-t border-slate-700 pt-3">
+      <button type="button" className="w-full rounded border border-cyan-800 bg-cyan-950 p-2 text-sm text-cyan-200"
+        disabled={assetImportBusy} onClick={()=>triggerSurfaceUpload(ground?{kind:'floor',terrain:activeTerrain}:{kind:'wall',wall:activeWall})}>
+        + {ground?'Nuovo terreno':'Nuova parete'}
+      </button>
+      <p className="text-xs text-slate-400">La variante mantiene le proprietà del tipo selezionato. Dipingi solo le celle da cambiare.</p>
+      {assetImportError&&<p role="alert" className="text-red-300">{assetImportError}</p>}
+      <select className="w-full rounded border border-slate-700 bg-slate-900 p-2 text-xs" aria-label="Variante" value={selected??''}
+        onChange={e=>void (ground?handleApplyTerrainSurface(activeTerrain,e.target.value||null):handleApplyWallSurface(activeWall,e.target.value||null))}>
+        <option value="">Materiale originale</option>
+        {entries.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+      {selected&&customMapAssets.getSurfaceDataUrl(selected)&&<img className="h-16 w-full rounded object-cover" alt="Variante selezionata" src={customMapAssets.getSurfaceDataUrl(selected)!}/>}
+    </div>;
+  }
+
+  const handleActivateDriveItem = async (item: Drive3dItem) => {
     setAssetImportError(null);
     setDriveBusyId(item.id);
     try {
-      const meta = await customMapAssets.activateDriveItem(item.id, {
-        overridePropType: asOverride ? activeProp : undefined,
-      });
+      const meta = await customMapAssets.activateDriveItem(item.id);
       if (item.category === 'environments') {
         onPushUndoSnapshot();
         onMapChange((prev) => ({
@@ -451,7 +444,7 @@ export const Inspector: React.FC<InspectorProps> = ({
             hideProceduralTerrain: true,
           },
         }));
-      } else if (!asOverride) {
+      } else {
         onCustomPropAssetChange(activeCustomPropAssetId === meta.id ? null : meta.id);
       }
     } catch (err) {
@@ -464,7 +457,7 @@ export const Inspector: React.FC<InspectorProps> = ({
   };
 
   const triggerMapAssetUpload = (
-    intent: { mode: 'standalone' } | { mode: 'override'; propType: PropType } | { mode: 'singleProp'; propId: string }
+    intent: { mode: 'standalone' } | { mode: 'singleProp'; propId: string }
   ) => {
     mapAssetIntentRef.current = intent;
     setAssetImportError(null);
@@ -479,10 +472,12 @@ export const Inspector: React.FC<InspectorProps> = ({
     setAssetImportError(null);
     try {
       const intent = mapAssetIntentRef.current;
+      const displayName=prompt("Nome oggetto",file.name.replace(/\.[^.]+$/,''))?.trim();
+      if(!displayName)return;
       const meta = await customMapAssets.importFile(file, {
         sourceGame: assetSourceGame,
         targetHeightMeters: 2.6,
-        overridePropType: intent.mode === 'override' ? intent.propType : undefined,
+        displayName,
       });
       if (intent.mode === 'standalone') {
         onCustomPropAssetChange(meta.id);
@@ -611,149 +606,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                 );
               })}
             </div>
-
-            {/* Sostituzione pavimento 3D con texture Switch (Drive) o locale */}
-            <div className="space-y-2 border-t border-[#28303b] pt-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#e8edf2]">
-                  Pavimento 3D «{TERRAIN_MAP[activeTerrain].label}»
-                </span>
-                {activeTerrainSurfaceId && (
-                  <button
-                    type="button"
-                    onClick={() => void handleApplyTerrainSurface(activeTerrain, null)}
-                    className="inline-flex items-center gap-1 text-[10px] text-sky-300 hover:text-white"
-                    title="Ripristina pavimento procedurale"
-                  >
-                    <RotateCcw className="h-2.5 w-2.5" />
-                    Ripristina
-                  </button>
-                )}
-              </div>
-
-              {activeTerrainSurfaceId && (
-                <div className="flex items-center gap-2 rounded border border-sky-500/40 bg-[#131d29] px-2 py-1.5 text-[11px]">
-                  <div
-                    className="h-6 w-6 shrink-0 rounded border border-white/20 bg-cover bg-center"
-                    style={{
-                      backgroundImage: customMapAssets.getSurfaceDataUrl(activeTerrainSurfaceId)
-                        ? `url(${customMapAssets.getSurfaceDataUrl(activeTerrainSurfaceId)})`
-                        : undefined,
-                    }}
-                  />
-                  <span className="min-w-0 flex-1 truncate text-sky-200">
-                    {customMapAssets.getSurfaceName(activeTerrainSurfaceId) ?? 'Texture personalizzata'}
-                  </span>
-                </div>
-              )}
-
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#6e7d8f]" />
-                <input
-                  type="text"
-                  value={surfaceQuery}
-                  onChange={(e) => setSurfaceQuery(e.target.value)}
-                  placeholder="Cerca pavimento Switch (Silph, Rocket...)..."
-                  className="w-full rounded border border-[#28303b] bg-[#12161b] py-1 pl-7 pr-2 text-[11px] text-[#e8edf2] placeholder-[#6e7d8f] focus:border-sky-400 focus:outline-none"
-                />
-              </div>
-
-              <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
-                {customFloorSurfaces.map((s) => {
-                  const isActive = activeTerrainSurfaceId === s.id;
-                  const dataUrl = customMapAssets.getSurfaceDataUrl(s.id);
-                  return (
-                    <div
-                      key={s.id}
-                      className={`flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] ${
-                        isActive
-                          ? 'border-sky-400 bg-[#1a2736] text-white'
-                          : 'border-[#28303b] bg-[#12161b] text-[#c5d0dc]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleApplyTerrainSurface(activeTerrain, isActive ? null : s.id)
-                        }
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                      >
-                        <span
-                          className="h-5 w-5 shrink-0 rounded-sm border border-white/15 bg-cover bg-center"
-                          style={dataUrl ? { backgroundImage: `url(${dataUrl})` } : undefined}
-                        />
-                        <span className="truncate font-medium">{s.name}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void customMapAssets.deleteCustomSurface(s.id)}
-                        className="rounded p-1 text-[#7e8d9e] hover:text-red-300"
-                        title="Elimina texture"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  );
-                })}
-
-                {filteredDriveSurfaces.map((surf) => {
-                  const isActive = activeTerrainSurfaceId === surf.id;
-                  const isBusy = driveBusyId === surf.id || customMapAssets.isItemBusy(surf.id);
-                  const isCached = customMapAssets.isArchiveCached(surf.archiveId);
-                  const dataUrl = customMapAssets.getSurfaceDataUrl(surf.id);
-                  return (
-                    <button
-                      key={surf.id}
-                      type="button"
-                      disabled={Boolean(driveBusyId)}
-                      onClick={() =>
-                        void handleApplyTerrainSurface(activeTerrain, isActive ? null : surf.id)
-                      }
-                      className={`flex w-full items-center gap-2 rounded border px-2 py-1 text-left text-[11px] transition-colors ${
-                        isActive
-                          ? 'border-sky-400 bg-[#1a2736] text-white'
-                          : 'border-[#28303b] bg-[#12161b] text-[#c5d0dc] hover:border-[#3c4858]'
-                      }`}
-                    >
-                      <span
-                        className="h-5 w-5 shrink-0 rounded-sm border border-white/15 bg-[#1d242e] bg-cover bg-center"
-                        style={dataUrl ? { backgroundImage: `url(${dataUrl})` } : undefined}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{surf.name}</span>
-                        <span className="block truncate text-[9px] text-[#7e8d9e]">
-                          {surf.subtitle}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-[#7e8d9e]">
-                        {isBusy ? (
-                          <Loader2 className="h-3 w-3 animate-spin text-sky-400" />
-                        ) : isActive || isCached ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
-                        ) : (
-                          <Download className="h-3 w-3" />
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                disabled={assetImportBusy}
-                onClick={() => triggerSurfaceUpload({ kind: 'floor', terrain: activeTerrain })}
-                className="flex w-full items-center justify-center gap-1.5 rounded border border-[#28303b] bg-[#12161b] px-2.5 py-1.5 text-[11px] font-medium text-[#d6dee7] transition-colors hover:border-sky-400 hover:text-white"
-              >
-                <Upload className="h-3 w-3" />
-                Carica texture pavimento (.png/.jpg)
-              </button>
-              {assetImportError && (
-                <p className="rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[10px] text-red-200">
-                  {assetImportError}
-                </p>
-              )}
-            </div>
+{palette("floor")}
           </section>
         )}
 
@@ -793,149 +646,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                 );
               })}
             </div>
-
-            {/* Sostituzione parete 3D con texture Switch (Drive) o locale */}
-            <div className="space-y-2 border-t border-[#28303b] pt-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#e8edf2]">
-                  Parete 3D «{WALL_META[activeWall].label}»
-                </span>
-                {activeWallSurfaceId && (
-                  <button
-                    type="button"
-                    onClick={() => void handleApplyWallSurface(activeWall, null)}
-                    className="inline-flex items-center gap-1 text-[10px] text-sky-300 hover:text-white"
-                    title="Ripristina parete procedurale"
-                  >
-                    <RotateCcw className="h-2.5 w-2.5" />
-                    Ripristina
-                  </button>
-                )}
-              </div>
-
-              {activeWallSurfaceId && (
-                <div className="flex items-center gap-2 rounded border border-sky-500/40 bg-[#131d29] px-2 py-1.5 text-[11px]">
-                  <div
-                    className="h-6 w-6 shrink-0 rounded border border-white/20 bg-cover bg-center"
-                    style={{
-                      backgroundImage: customMapAssets.getSurfaceDataUrl(activeWallSurfaceId)
-                        ? `url(${customMapAssets.getSurfaceDataUrl(activeWallSurfaceId)})`
-                        : undefined,
-                    }}
-                  />
-                  <span className="min-w-0 flex-1 truncate text-sky-200">
-                    {customMapAssets.getSurfaceName(activeWallSurfaceId) ?? 'Texture personalizzata'}
-                  </span>
-                </div>
-              )}
-
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#6e7d8f]" />
-                <input
-                  type="text"
-                  value={surfaceQuery}
-                  onChange={(e) => setSurfaceQuery(e.target.value)}
-                  placeholder="Cerca parete Switch (Silph, Rocket, Grotta...)..."
-                  className="w-full rounded border border-[#28303b] bg-[#12161b] py-1 pl-7 pr-2 text-[11px] text-[#e8edf2] placeholder-[#6e7d8f] focus:border-sky-400 focus:outline-none"
-                />
-              </div>
-
-              <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
-                {customWallSurfaces.map((s) => {
-                  const isActive = activeWallSurfaceId === s.id;
-                  const dataUrl = customMapAssets.getSurfaceDataUrl(s.id);
-                  return (
-                    <div
-                      key={s.id}
-                      className={`flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] ${
-                        isActive
-                          ? 'border-sky-400 bg-[#1a2736] text-white'
-                          : 'border-[#28303b] bg-[#12161b] text-[#c5d0dc]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleApplyWallSurface(activeWall, isActive ? null : s.id)
-                        }
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                      >
-                        <span
-                          className="h-5 w-5 shrink-0 rounded-sm border border-white/15 bg-cover bg-center"
-                          style={dataUrl ? { backgroundImage: `url(${dataUrl})` } : undefined}
-                        />
-                        <span className="truncate font-medium">{s.name}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void customMapAssets.deleteCustomSurface(s.id)}
-                        className="rounded p-1 text-[#7e8d9e] hover:text-red-300"
-                        title="Elimina texture"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  );
-                })}
-
-                {filteredDriveSurfaces.map((surf) => {
-                  const isActive = activeWallSurfaceId === surf.id;
-                  const isBusy = driveBusyId === surf.id || customMapAssets.isItemBusy(surf.id);
-                  const isCached = customMapAssets.isArchiveCached(surf.archiveId);
-                  const dataUrl = customMapAssets.getSurfaceDataUrl(surf.id);
-                  return (
-                    <button
-                      key={surf.id}
-                      type="button"
-                      disabled={Boolean(driveBusyId)}
-                      onClick={() =>
-                        void handleApplyWallSurface(activeWall, isActive ? null : surf.id)
-                      }
-                      className={`flex w-full items-center gap-2 rounded border px-2 py-1 text-left text-[11px] transition-colors ${
-                        isActive
-                          ? 'border-sky-400 bg-[#1a2736] text-white'
-                          : 'border-[#28303b] bg-[#12161b] text-[#c5d0dc] hover:border-[#3c4858]'
-                      }`}
-                    >
-                      <span
-                        className="h-5 w-5 shrink-0 rounded-sm border border-white/15 bg-[#1d242e] bg-cover bg-center"
-                        style={dataUrl ? { backgroundImage: `url(${dataUrl})` } : undefined}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{surf.name}</span>
-                        <span className="block truncate text-[9px] text-[#7e8d9e]">
-                          {surf.subtitle}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-[#7e8d9e]">
-                        {isBusy ? (
-                          <Loader2 className="h-3 w-3 animate-spin text-sky-400" />
-                        ) : isActive || isCached ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
-                        ) : (
-                          <Download className="h-3 w-3" />
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                disabled={assetImportBusy}
-                onClick={() => triggerSurfaceUpload({ kind: 'wall', wall: activeWall })}
-                className="flex w-full items-center justify-center gap-1.5 rounded border border-[#28303b] bg-[#12161b] px-2.5 py-1.5 text-[11px] font-medium text-[#d6dee7] transition-colors hover:border-sky-400 hover:text-white"
-              >
-                <Upload className="h-3 w-3" />
-                Carica texture parete (.png/.jpg)
-              </button>
-              {assetImportError && (
-                <p className="rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[10px] text-red-200">
-                  {assetImportError}
-                </p>
-              )}
-            </div>
+{palette("wall")}
           </section>
         )}
 
@@ -966,6 +677,68 @@ export const Inspector: React.FC<InspectorProps> = ({
 
         {activeTool === EditorTool.PROP && (
           <section className="space-y-3">
+              {/* Importazione file locale manuale (.zip / .dae / .fbx / .obj / .glb) */}
+              <div className="space-y-1.5 border-t border-[#28303b] pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#b1bcc9]">Importa pacchetto locale</span>
+                  <select
+                    value={assetSourceGame}
+                    onChange={(e) => setAssetSourceGame(e.target.value as SwitchSourceGame)}
+                    className="rounded border border-[#28303b] bg-[#12161b] px-1.5 py-0.5 text-[10px] text-[#c5d0dc] focus:border-[#d97706] focus:outline-none"
+                    title="Origine pacchetto"
+                  >
+                    <option value="letsgo">Let&apos;s Go</option>
+                    <option value="swsh">Sword / Shield</option>
+                    <option value="sv">Scarlet / Violet</option>
+                    <option value="custom">Altro</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={assetImportBusy}
+                  onClick={() => triggerMapAssetUpload({ mode: 'standalone' })}
+                  className="flex w-full items-center justify-center gap-1.5 rounded border border-[#28303b] bg-[#12161b] px-2.5 py-1.5 text-[11px] font-medium text-[#d6dee7] transition-colors hover:border-sky-400 hover:text-white disabled:opacity-50"
+                >
+                  <Upload className="h-3 w-3" />
+                  {assetImportBusy ? 'Importazione...' : '+ Nuovo oggetto · ZIP, DAE, FBX, GLB'}
+                </button>
+
+                {importedMapAssets.length > 0 && (
+                  <div className="max-h-32 space-y-1 overflow-y-auto pr-0.5">
+                    {importedMapAssets.map((asset) => {
+                      const isSelectedStandalone = activeCustomPropAssetId === asset.id;
+
+                      return (
+                        <div
+                          key={asset.id}
+                          className={`flex items-center justify-between gap-1 rounded border px-2 py-1 text-[11px] ${
+                            isSelectedStandalone
+                              ? 'border-sky-400 bg-[#1b2735]'
+                              : 'border-[#28303b] bg-[#12161b]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onCustomPropAssetChange(isSelectedStandalone ? null : asset.id)
+                            }
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <p className="truncate font-medium text-[#e8edf2]">{asset.name}</p>
+                            <p className="font-mono text-[9px] text-[#8c99a8]">
+                              {asset.ext.toUpperCase()} · {asset.textureCount} tex ·{' '}
+                              {asset.targetHeightMeters.toFixed(1)}m
+                            </p>
+                          </button>
+
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+              </div>
             <h3 className="text-xs font-semibold text-[#d6dee7]">Oggetti consigliati</h3>
             <div className="grid grid-cols-2 gap-1.5">
               {recommendedProps.map((p) => {
@@ -1036,7 +809,7 @@ export const Inspector: React.FC<InspectorProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#e8edf2]">
                   <Package className="h-3.5 w-3.5 text-sky-400" />
-                  Libreria 3D Switch (Drive)
+                  Libreria privata 3D
                 </h4>
 
               </div>
@@ -1045,8 +818,8 @@ export const Inspector: React.FC<InspectorProps> = ({
               <div className="grid grid-cols-2 gap-1 rounded border border-[#28303b] bg-[#12161b] p-0.5">
                 {(
                   [
-                    { id: 'props', label: 'Oggetti (58)' },
-                    { id: 'doors', label: 'Porte (40)' },
+                    { id: 'props', label: 'Oggetti' },
+                    { id: 'doors', label: 'Porte' },
                     { id: 'surfaces', label: 'Pavim. / Pareti' },
                     { id: 'environments', label: 'Mappe 3D' },
                   ] as const
@@ -1089,7 +862,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                 {driveCategory === 'surfaces' ? (
                   <>
                     <p className="px-0.5 text-[10px] text-[#8c99a8]">
-                      Clicca per associare al tipo attivo:{' '}
+                      Seleziona la variante e dipingi con il relativo strumento.{' '}
                       <span className="text-sky-300">
                         {TERRAIN_MAP[activeTerrain].label} / {WALL_META[activeWall].label}
                       </span>
@@ -1151,7 +924,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                       const isSelectedProp = activeCustomPropAssetId === item.id;
                       const isActiveEnv =
                         item.category === 'environments' && map.environment3d?.assetId === item.id;
-                      const isOverride = propOverrides[activeProp] === item.id;
+
                       const activeHighlight = isSelectedProp || isActiveEnv;
 
                       return (
@@ -1166,7 +939,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                           <button
                             type="button"
                             disabled={Boolean(driveBusyId)}
-                            onClick={() => void handleActivateDriveItem(item, false)}
+                            onClick={() => void handleActivateDriveItem(item)}
                             className="min-w-0 flex-1 text-left"
                           >
                             <div className="flex items-center gap-1.5">
@@ -1183,21 +956,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                             </p>
                           </button>
 
-                          {item.category !== 'environments' && (
-                            <button
-                              type="button"
-                              disabled={Boolean(driveBusyId)}
-                              onClick={() => void handleActivateDriveItem(item, true)}
-                              className={`rounded border px-1.5 py-0.5 text-[9px] transition-colors ${
-                                isOverride
-                                  ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                                  : 'border-[#28303b] text-[#8c99a8] hover:border-[#3c4858] hover:text-white'
-                              }`}
-                              title={`Sostituisci tutti i «${PROP_MAP[activeProp].label}» in 3D`}
-                            >
-                              {isOverride ? 'Tipo ✓' : 'Su tipo'}
-                            </button>
-                          )}
+
 
                           <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[#7e8d9e]">
                             {isBusy ? (
@@ -1386,22 +1145,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                 </div>
               )}
 
-              {propOverrides[activeProp] && !activeCustomPropAssetId && (
-                <div className="flex items-center justify-between rounded border border-sky-500/30 bg-[#121922] px-2 py-1 text-[11px]">
-                  <span className="truncate text-sky-200">
-                    Tipo «{PROP_MAP[activeProp].label}» →{' '}
-                    {customMapAssets.getAssetMeta(propOverrides[activeProp])?.name ?? 'Custom'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => customMapAssets.setOverrideForPropType(activeProp, null)}
-                    className="ml-2 text-[#9aa7b6] hover:text-red-300"
-                    title="Ripristina modello 3D integrato"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                  </button>
-                </div>
-              )}
+
 
               {assetImportError && (
                 <p className="rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] text-red-200">
@@ -1409,91 +1153,7 @@ export const Inspector: React.FC<InspectorProps> = ({
                 </p>
               )}
 
-              {/* Importazione file locale manuale (.zip / .dae / .fbx / .obj / .glb) */}
-              <div className="space-y-1.5 border-t border-[#28303b] pt-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[#b1bcc9]">Importa pacchetto locale</span>
-                  <select
-                    value={assetSourceGame}
-                    onChange={(e) => setAssetSourceGame(e.target.value as SwitchSourceGame)}
-                    className="rounded border border-[#28303b] bg-[#12161b] px-1.5 py-0.5 text-[10px] text-[#c5d0dc] focus:border-[#d97706] focus:outline-none"
-                    title="Origine pacchetto"
-                  >
-                    <option value="letsgo">Let&apos;s Go</option>
-                    <option value="swsh">Sword / Shield</option>
-                    <option value="sv">Scarlet / Violet</option>
-                    <option value="custom">Altro</option>
-                  </select>
-                </div>
 
-                <button
-                  type="button"
-                  disabled={assetImportBusy}
-                  onClick={() => triggerMapAssetUpload({ mode: 'standalone' })}
-                  className="flex w-full items-center justify-center gap-1.5 rounded border border-[#28303b] bg-[#12161b] px-2.5 py-1.5 text-[11px] font-medium text-[#d6dee7] transition-colors hover:border-sky-400 hover:text-white disabled:opacity-50"
-                >
-                  <Upload className="h-3 w-3" />
-                  {assetImportBusy ? 'Importazione...' : 'Carica .zip / .dae / .fbx / .glb'}
-                </button>
-
-                {importedMapAssets.length > 0 && (
-                  <div className="max-h-32 space-y-1 overflow-y-auto pr-0.5">
-                    {importedMapAssets.map((asset) => {
-                      const isSelectedStandalone = activeCustomPropAssetId === asset.id;
-                      const isOverrideForCurrent = propOverrides[activeProp] === asset.id;
-                      return (
-                        <div
-                          key={asset.id}
-                          className={`flex items-center justify-between gap-1 rounded border px-2 py-1 text-[11px] ${
-                            isSelectedStandalone
-                              ? 'border-sky-400 bg-[#1b2735]'
-                              : 'border-[#28303b] bg-[#12161b]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onCustomPropAssetChange(isSelectedStandalone ? null : asset.id)
-                            }
-                            className="min-w-0 flex-1 text-left"
-                          >
-                            <p className="truncate font-medium text-[#e8edf2]">{asset.name}</p>
-                            <p className="font-mono text-[9px] text-[#8c99a8]">
-                              {asset.ext.toUpperCase()} · {asset.textureCount} tex ·{' '}
-                              {asset.targetHeightMeters.toFixed(1)}m
-                            </p>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              customMapAssets.setOverrideForPropType(
-                                activeProp,
-                                isOverrideForCurrent ? null : asset.id
-                              )
-                            }
-                            className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                              isOverrideForCurrent
-                                ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                                : 'border-[#28303b] text-[#9aa7b6] hover:text-white'
-                            }`}
-                          >
-                            {isOverrideForCurrent ? 'Tipo ✓' : 'Su tipo'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void customMapAssets.deleteAsset(asset.id)}
-                            className="rounded p-1 text-[#7e8d9e] hover:text-red-300"
-                            title="Elimina asset"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-              </div>
             </div>
           </section>
         )}

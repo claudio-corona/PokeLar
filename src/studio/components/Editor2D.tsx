@@ -49,7 +49,7 @@ interface Editor2DProps {
   activeTool: EditorTool;
   brushSize: number;
   activeTerrain: TerrainType;
-  activeWall: WallType;
+  activeWall: WallType; floor:string|null; wall:string|null;
   activeProp: PropType;
   activeCustomPropAssetId: string | null;
   activePokemonDexId: number;
@@ -78,7 +78,7 @@ export const Editor2D: React.FC<Editor2DProps> = ({
   activeTool,
   brushSize,
   activeTerrain,
-  activeWall,
+  activeWall,floor,wall,
   activeProp,
   activeCustomPropAssetId,
   activePokemonDexId,
@@ -501,7 +501,7 @@ export const Editor2D: React.FC<Editor2DProps> = ({
       for (let x = 0; x < cols; x++) {
         const idx = y * cols + x;
         const tType = map.terrain[idx];
-        const customFloorSid = map.surfaceOverrides?.terrain?.[tType] ?? customMapAssets.getTerrainOverride(tType);
+        const customFloorSid = map.floorTiles?.[idx] ?? map.surfaceOverrides?.terrain?.[tType] ?? customMapAssets.getTerrainOverride(tType);
         const customFloorImg = customFloorSid ? customMapAssets.getSurfaceImage(customFloorSid) : null;
         if (customFloorImg) {
           ctx.drawImage(customFloorImg, x * cellPx, y * cellPx, cellPx + 0.5, cellPx + 0.5);
@@ -601,7 +601,7 @@ export const Editor2D: React.FC<Editor2DProps> = ({
         if (wt === WallType.NONE) continue;
         const px = x * cellPx;
         const py = y * cellPx;
-        const customWallSid = map.surfaceOverrides?.wall?.[wt] ?? customMapAssets.getWallOverride(wt);
+        const customWallSid = map.wallTiles?.[y*cols+x] ?? map.surfaceOverrides?.wall?.[wt] ?? customMapAssets.getWallOverride(wt);
         const customWallImg = customWallSid ? customMapAssets.getSurfaceImage(customWallSid) : null;
         if (customWallImg) {
           ctx.drawImage(customWallImg, px, py, cellPx + 0.5, cellPx + 0.5);
@@ -1092,6 +1092,7 @@ export const Editor2D: React.FC<Editor2DProps> = ({
         const { cols, rows } = prev.grid;
         if (activeTool === EditorTool.TERRAIN) {
           const nextTerrain = prev.terrain.slice();
+          const tiles={...prev.floorTiles};
           let changed = false;
           for (let dy = -half; dy < brushSize - half; dy++) {
             for (let dx = -half; dx < brushSize - half; dx++) {
@@ -1099,17 +1100,19 @@ export const Editor2D: React.FC<Editor2DProps> = ({
               const ty = cy + dy;
               if (!inBounds(tx, ty, prev.grid)) continue;
               const idx = cellIndex(tx, ty, cols);
-              if (nextTerrain[idx] !== activeTerrain) {
+              if (nextTerrain[idx] !== activeTerrain || (tiles[idx]??null)!==floor) {
+                if(floor)tiles[idx]=floor;else delete tiles[idx];
                 nextTerrain[idx] = activeTerrain;
                 changed = true;
               }
             }
           }
-          return changed ? { ...prev, terrain: nextTerrain } : prev;
+          return changed ? { ...prev, terrain: nextTerrain, floorTiles:tiles } : prev;
         }
 
         if (activeTool === EditorTool.WALL) {
           const nextWalls = prev.walls.slice();
+          const tiles={...prev.wallTiles};
           let changed = false;
           for (let dy = -half; dy < brushSize - half; dy++) {
             for (let dx = -half; dx < brushSize - half; dx++) {
@@ -1117,13 +1120,14 @@ export const Editor2D: React.FC<Editor2DProps> = ({
               const ty = cy + dy;
               if (!inBounds(tx, ty, prev.grid)) continue;
               const idx = cellIndex(tx, ty, cols);
-              if (nextWalls[idx] !== activeWall) {
+              if (nextWalls[idx] !== activeWall || (tiles[idx]??null)!==wall) {
+                if(wall)tiles[idx]=wall;else delete tiles[idx];
                 nextWalls[idx] = activeWall;
                 changed = true;
               }
             }
           }
-          return changed ? { ...prev, walls: nextWalls } : prev;
+          return changed ? { ...prev, walls: nextWalls, wallTiles:tiles } : prev;
         }
 
         if (activeTool === EditorTool.ELEVATION) {
@@ -1170,6 +1174,7 @@ export const Editor2D: React.FC<Editor2DProps> = ({
 
         if (activeTool === EditorTool.ERASE) {
           const nextWalls = prev.walls.slice();
+          const tiles={...prev.wallTiles};
           let changed = false;
           for (let dy = -half; dy < brushSize - half; dy++) {
             for (let dx = -half; dx < brushSize - half; dx++) {
@@ -1178,7 +1183,7 @@ export const Editor2D: React.FC<Editor2DProps> = ({
               if (!inBounds(tx, ty, prev.grid)) continue;
               const idx = cellIndex(tx, ty, cols);
               if (nextWalls[idx] !== WallType.NONE) {
-                nextWalls[idx] = WallType.NONE;
+                delete tiles[idx];nextWalls[idx] = WallType.NONE;
                 changed = true;
               }
             }
@@ -1193,14 +1198,14 @@ export const Editor2D: React.FC<Editor2DProps> = ({
             nextPokemon.length !== (prev.pokemon ?? []).length ||
             nextLights.length !== prev.lights.length
           ) {
-            return { ...prev, walls: nextWalls, props: nextProps, pokemon: nextPokemon, lights: nextLights };
+            return { ...prev, walls: nextWalls, wallTiles:tiles, props: nextProps, pokemon: nextPokemon, lights: nextLights };
           }
         }
 
         return prev;
       });
     },
-    [activeTool, activeTerrain, activeWall, activeElevationMode, brushSize, onMapChange]
+    [activeTool, activeTerrain, activeWall,floor,wall, activeElevationMode, brushSize, onMapChange]
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {

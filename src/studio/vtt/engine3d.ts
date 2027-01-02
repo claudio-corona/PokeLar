@@ -21,6 +21,7 @@ import {
 import { getEnvironment, isCellBlockedForMovement, isLightEffectivelyOn } from './livingWorld';
 import { POKEMON_MAP } from './pokemonData';
 import { CachedGlbAsset, pokemonAssets } from './pokemonAssets';
+import { DRIVE_3D_SURFACES } from './drive3dCatalog';
 import { customMapAssets } from './customMapAssets';
 import { buildHumanPlayerReference, buildPokemonModel3D } from './pokemonModels3d';
 import { buildCompositeProp, createPropMaterials, PropMaterialLibrary } from './props3d';
@@ -775,30 +776,22 @@ export class MapEngine3D {
       this.mapGroup.add(terrainMesh);
 
       // 2b. Pavimenti sostituiti (Switch / Drive / Custom PNG associati ai singoli TerrainType)
-      const overriddenTerrains = new Map<TerrainType, THREE.Texture>();
-      for (const tVal of Object.values(TerrainType)) {
-        const sid = map.surfaceOverrides?.terrain?.[tVal] ?? customMapAssets.getTerrainOverride(tVal);
-        if (sid) {
-          const tex = customMapAssets.getSurfaceTexture(sid);
-          if (tex) overriddenTerrains.set(tVal, tex);
+      const floors=new Map(Object.values(TerrainType).map(t=>[t,
+        map.surfaceOverrides?.terrain?.[t] ?? customMapAssets.getTerrainOverride(t) ??
+        (t===TerrainType.DIRT?undefined:DRIVE_3D_SURFACES.find(s=>s.suggestedTerrain===t)?.id)]));
+      {
+        const bucketCells=new Map<string,Array<{cx:number;rz:number}>>();
+        for(let rz=0;rz<rows;rz++)for(let cx=0;cx<cols;cx++){
+          const i=rz*cols+cx,base=map.terrain[i];
+          const id=map.floorTiles?.[i]??floors.get(base);
+          if(!id||base===TerrainType.VOID)continue;
+          const key=base+'|'+id;
+          if(!bucketCells.has(key))bucketCells.set(key,[]);
+          bucketCells.get(key)!.push({cx,rz});
         }
-      }
-      if (overriddenTerrains.size > 0) {
-        const bucketCells = new Map<TerrainType, Array<{ cx: number; rz: number }>>();
-        for (let rz = 0; rz < rows; rz++) {
-          for (let cx = 0; cx < cols; cx++) {
-            const tType = map.terrain[rz * cols + cx];
-            if (!overriddenTerrains.has(tType)) continue;
-            let list = bucketCells.get(tType);
-            if (!list) {
-              list = [];
-              bucketCells.set(tType, list);
-            }
-            list.push({ cx, rz });
-          }
-        }
-        bucketCells.forEach((cells, tType) => {
-          const tex = overriddenTerrains.get(tType);
+        bucketCells.forEach((cells,key)=>{
+          const [tType,sid]=key.split('|');
+          const tex=customMapAssets.getSurfaceTexture(sid);
           if (!tex || cells.length === 0) return;
           const posArr = new Float32Array(cells.length * 18);
           const normArr = new Float32Array(cells.length * 18);
@@ -929,21 +922,26 @@ export class MapEngine3D {
 
     // 5. Muri / pareti con InstancedMesh raggruppati per WallType (supporta override Switch/Drive PNG)
     if (!hideProc) {
-      const wallBuckets = new Map<WallType, Array<{ x: number; y: number }>>();
+      const wallBuckets = new Map<string, Array<{ x: number; y: number }>>();
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
           const wt = map.walls[y * cols + x];
           if (wt === WallType.NONE) continue;
-          if (!wallBuckets.has(wt)) wallBuckets.set(wt, []);
-          wallBuckets.get(wt)!.push({ x, y });
+          const sid=map.wallTiles?.[y*cols+x]??map.surfaceOverrides?.wall?.[wt]??customMapAssets.getWallOverride(wt)
+            ??DRIVE_3D_SURFACES.find(s=>s.suggestedWall===wt)?.id;
+          const key=wt+'|'+(sid??'');
+          if (!wallBuckets.has(key)) wallBuckets.set(key, []);
+          wallBuckets.get(key)!.push({ x, y });
         }
       }
 
       const wallH = map.atmosphere.wallHeight;
-      wallBuckets.forEach((cells, wt) => {
+      wallBuckets.forEach((cells, key) => {
+        const [type,wallSurfaceId]=key.split('|');
+        const wt=Number(type) as WallType;
         const geo = new THREE.BoxGeometry(cellSizeMeters * 1.01, wallH, cellSizeMeters * 1.01);
         const isBulkhead = wt === WallType.BULKHEAD || wt === WallType.REINFORCED;
-        const wallSurfaceId = map.surfaceOverrides?.wall?.[wt] ?? customMapAssets.getWallOverride(wt);
+
         const customWallTex = wallSurfaceId ? customMapAssets.getSurfaceTexture(wallSurfaceId) : null;
         const mat = customWallTex
           ? new THREE.MeshStandardMaterial({

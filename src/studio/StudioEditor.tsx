@@ -35,6 +35,7 @@ export default function StudioEditor({initial,preview,onEdit}:{initial:VttMapDoc
   const [viewMode, setViewMode] = useState<ViewMode>(ViewMode.PLAN_2D);
   const [activeTool, setActiveTool] = useState<EditorTool>(EditorTool.SELECT);
   const [brushSize, setBrushSize] = useState<number>(2);
+  const [floor,setFloor]=useState<string|null>(null),[wall,setWall]=useState<string|null>(null);
   const [activeTerrain, setActiveTerrain] = useState<TerrainType>(() => BIOME_META[map.biome].defaultTerrain);
   const [activeWall, setActiveWall] = useState<WallType>(() => {
     const def = BIOME_META[map.biome].defaultWall;
@@ -158,6 +159,7 @@ export default function StudioEditor({initial,preview,onEdit}:{initial:VttMapDoc
 
   const applyBiomeDefaults = useCallback((biome: BiomeType) => {
     const meta = BIOME_META[biome];
+    setFloor(null);setWall(null);
     setActiveTerrain(meta.defaultTerrain);
     setActiveWall(meta.defaultWall === WallType.NONE ? WallType.CLIFF : meta.defaultWall);
     const firstProp = PROP_CATALOG.find((p) => p.biomes.includes(biome));
@@ -339,7 +341,7 @@ export default function StudioEditor({initial,preview,onEdit}:{initial:VttMapDoc
                 map={map}
                 activeTool={preview?EditorTool.PAN:activeTool}
                 brushSize={brushSize}
-                activeTerrain={activeTerrain}
+                activeTerrain={activeTerrain} floor={floor} wall={wall}
                 activeWall={activeWall}
                 activeProp={activeProp}
                 activeCustomPropAssetId={activeCustomPropAssetId}
@@ -366,7 +368,7 @@ export default function StudioEditor({initial,preview,onEdit}:{initial:VttMapDoc
               map={map}
               activeTool={preview?EditorTool.PAN:activeTool}
               brushSize={brushSize}
-              activeTerrain={activeTerrain}
+              activeTerrain={activeTerrain} floor={floor} wall={wall}
               activeWall={activeWall}
               activeProp={activeProp}
               activeCustomPropAssetId={activeCustomPropAssetId}
@@ -387,8 +389,9 @@ export default function StudioEditor({initial,preview,onEdit}:{initial:VttMapDoc
               showFog={showFog}
               selection={selection}
               onBrushSizeChange={setBrushSize}
-              onTerrainChange={setActiveTerrain}
-              onWallChange={setActiveWall}
+              setFloor={setFloor} setWall={setWall}
+              onTerrainChange={t=>{setFloor(null);setActiveTerrain(t)}}
+              onWallChange={w=>{setWall(null);setActiveWall(w)}}
               onPropChange={(p) => {
                 setActiveProp(p);
                 setActiveCustomPropAssetId(null);

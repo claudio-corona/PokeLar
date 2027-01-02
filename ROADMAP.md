@@ -26,7 +26,7 @@ Attività successive alla migrazione, nell'ordine indicato dal proprietario. Nes
 | ID | Task e obiettivo | Dipende da | Stato | Criterio di completamento |
 | --- | --- | --- | --- | --- |
 | 4.01 | Verificare provenienza e diritti delle risorse 2D e 3D | — | DONE | Uso privato nella campagna confermato dal proprietario. Asset e manifest esclusi da Git |
-| 4.02 | MapStudio 2D ed editor delle mappe | 4.01 | IN_PROGRESS | Mappa creata, salvata e riaperta con sprite nello stile di Rosso Fuoco. Posizioni e visibilità corrispondono a Luoghi |
+| 4.02 | MapStudio 2D ed editor delle mappe | 4.01 | IN_PROGRESS | Mappa creata in Regia, salvata, associata a Luoghi e riaperta con sprite nello stile di Rosso Fuoco. Posizioni e visibilità corrispondono a Luoghi |
 
 ### 5.00 · MapStudio 3D
 

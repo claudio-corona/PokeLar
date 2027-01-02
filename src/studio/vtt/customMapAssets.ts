@@ -930,7 +930,7 @@ class CustomMapAssetService {
 
   public async importSurfaceImage(
     file: File,
-    surfaceKind: 'floor' | 'wall'
+    surfaceKind: 'floor' | 'wall', displayName?:string
   ): Promise<CustomSurfaceMeta> {
     const ext = getExt(file.name);
     if (!['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
@@ -941,7 +941,7 @@ class CustomMapAssetService {
     const id = createId('surf');
     const meta: CustomSurfaceMeta = {
       id,
-      name: cleanDisplayName(file.name),
+      name: displayName||cleanDisplayName(file.name),
       surfaceKind,
       addedAt: new Date().toISOString(),
     };
@@ -1156,6 +1156,7 @@ class CustomMapAssetService {
   public async importFile(
     file: File,
     options?: {
+      displayName?:string;
       sourceGame?: SwitchSourceGame;
       targetHeightMeters?: number;
       overridePropType?: PropType;
@@ -1172,7 +1173,7 @@ class CustomMapAssetService {
     const parsedPreview = await this.parseRawArchiveOrModel(buffer, file.name, options?.entryPath);
     const meta: CustomMapAssetMeta = {
       id,
-      name: cleanDisplayName(parsedPreview.primaryModelPath || file.name),
+      name: options?.displayName||cleanDisplayName(parsedPreview.primaryModelPath || file.name),
       fileName: file.name,
       ext: parsedPreview.ext,
       sourceGame: options?.sourceGame ?? 'letsgo',

@@ -332,6 +332,8 @@ export interface VttMapDocument {
   atmosphere: AtmosphereConfig;
   environment?: EnvironmentState;
   environment3d?: MapEnvironment3dConfig;
+  floorTiles?: Record<number,string>;
+  wallTiles?: Record<number,string>;
   surfaceOverrides?: MapSurfaceOverrides;
   events?: LivingEvent[];
   /** Segmenti murali derivati automaticamente per LOS/illuminazione VTT */
@@ -624,6 +626,9 @@ export function validateVttMap(raw: unknown): VttMapDocument | null {
     return null;
   }
   const total = obj.grid.cols * obj.grid.rows;
+  const tiles=(record?:Record<number,string>)=>Object.fromEntries(Object.entries(record??{}).filter(
+    ([key,id])=>String(Number(key))===key&&Number.isInteger(+key)&&+key>=0&&+key<total&&typeof id==='string'&&/^[a-z0-9_:.-]{1,140}$/i.test(id)
+  ));
   if (!Array.isArray(obj.terrain) || obj.terrain.length !== total) return null;
   if (!Array.isArray(obj.elevation) || obj.elevation.length !== total) return null;
   if (!Array.isArray(obj.walls) || obj.walls.length !== total) return null;
@@ -640,7 +645,7 @@ export function validateVttMap(raw: unknown): VttMapDocument | null {
       rows: obj.grid.rows,
       cellSizeMeters: typeof obj.grid.cellSizeMeters === 'number' ? obj.grid.cellSizeMeters : 1.5,
     },
-    terrain: obj.terrain,
+    terrain: obj.terrain, floorTiles:tiles(obj.floorTiles),wallTiles:tiles(obj.wallTiles),
     elevation: obj.elevation,
     walls: obj.walls,
     props: obj.props.map((p) => ({

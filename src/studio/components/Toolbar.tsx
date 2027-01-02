@@ -61,55 +61,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 }) => {
   return (
     <div className="shrink-0">
-      {/* Header principale 3 zone pulite */}
-      <header className="flex h-12 items-center justify-between gap-8 border-b border-[#28303b] bg-[#13171c] px-4">
-        {/* Zona 1: wordmark puro su singola riga */}
-        <span className="font-display text-base font-semibold tracking-tight text-[#f1f5f9] whitespace-nowrap shrink-0">
-          Map Studio
-        </span>
-
-        {/* Zona 2: biomi / tipologie di planimetria */}
-        <nav aria-label="Ambienti" className="hidden md:flex items-center gap-6 text-sm font-medium">
-          {BIOME_ORDER.map((b) => {
-            const active = biome === b;
-            return (
-              <button
-                key={b}
-                type="button"
-                onClick={() => onSelectBiome(b)}
-                className={`relative py-3 transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'text-[#f8fafc]'
-                    : 'text-[#8c99a8] hover:text-[#e2e8f0]'
-                }`}
-              >
-                {BIOME_META[b].shortLabel}
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#d97706]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Zona 3: Export VTT */}
-        <div className="flex items-center gap-2 shrink-0">
-
-          <button
-            type="button"
-            onClick={onOpenVttModal}
-            className="rounded-md bg-[#d97706] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#ea8814] whitespace-nowrap shrink-0"
-          >
-            Esporta VTT
-          </button>
-        </div>
-      </header>
-
       {/* Barra operativa del workspace */}
-      <div className="flex h-11 items-center justify-between gap-4 border-b border-[#28303b] bg-[#161a20] px-4">
+      <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-[#28303b] bg-[#161a20] px-4">
+        <select aria-label="Genera ambiente" className="max-w-40 rounded bg-slate-900 p-1 text-xs text-cyan-200" value=""
+          onChange={e=>{if(e.target.value&&confirm('Generare una nuova mappa al posto di quella aperta?'))onSelectBiome(e.target.value as BiomeType)}}>
+          <option value="">Genera ambiente…</option>
+          {BIOME_ORDER.map(b=><option key={b} value={b}>{BIOME_META[b].shortLabel}</option>)}
+        </select>
+        <button type="button" onClick={onOpenVttModal} className="text-xs text-cyan-200">Esporta</button>
         <div className="flex min-w-0 items-center gap-3">
           <input
             type="text"
@@ -121,19 +80,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
           <span className="hidden h-4 w-px bg-[#28303b] sm:block" aria-hidden="true" />
 
-          {/* Selettore bioma compatto su schermi piccoli */}
-          <select
-            aria-label="Seleziona ambiente"
-            value={biome}
-            onChange={(e) => onSelectBiome(e.target.value as BiomeType)}
-            className="rounded border border-[#2c3542] bg-[#101419] px-2 py-1 text-xs text-[#d6dee7] focus:border-[#d97706] focus:outline-none md:hidden"
-          >
-            {BIOME_ORDER.map((b) => (
-              <option key={b} value={b}>
-                {BIOME_META[b].shortLabel}
-              </option>
-            ))}
-          </select>
+
 
           <div className="flex items-center gap-1">
             <button
@@ -158,7 +105,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             </button>
             <button
               type="button"
-              onClick={onRegenerate}
+              onClick={()=>{if(confirm('Rigenerare la mappa corrente?'))onRegenerate()}}
               className="ml-1 flex items-center gap-1.5 rounded border border-[#2c3542] bg-[#1c222b] px-2.5 py-1 text-xs font-medium text-[#d6dee7] transition-colors hover:border-[#3d4857] hover:text-white whitespace-nowrap shrink-0"
               title="Genera una nuova mappa casuale per questo ambiente"
             >

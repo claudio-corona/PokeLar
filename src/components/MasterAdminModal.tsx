@@ -1,3 +1,4 @@
+import {StudioArchive} from '../studio/StudioButton';
 import {isFixedHealingPotion} from '../data/healingPotions';
 import {QuickMusic,RegiaAudio} from './audio/RegiaAudio';
 import PlatformCampaignConsole from './PlatformCampaignConsole';
@@ -961,6 +962,7 @@ function MasterAdminSession({ isOpen, accountScope, onClose, onEncyclopediasUpda
             {client&&membership?.role==='master'&&page==='Centro richieste'&&<MasterRequestCenter model={requests} readOnly={readOnly}/>}
             {client&&page==='Musica'&&<RegiaAudio/>}
             {client&&page==='Regia Luoghi'&&<MasterLocationLive key={membership?.campaignId} campaignId={membership?.campaignId} client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
+            {client&&page==='Map Studio'&&<StudioArchive key={membership?.campaignId} client={client} readOnly={readOnly}/>}
             {client&&page==='Archivio Luoghi'&&<MasterLocationArchive fill client={client} readOnly={readOnly} onDirty={setNotesDirty}/>}
             {client&&(['Entità','Regia Entità','Regia Istanze','Modelli'].includes(page))&&<MasterEntities key={page} client={client} readOnly={readOnly} section={page==='Modelli'?'models':'instances'} initialView={page==='Regia Entità'?'queue':'archive'} onDirty={setNotesDirty}/>}
             {client&&membership&&page==='Regia Attività'&&<ActivitiesWorkspace client={client} membership={membership}/>}
